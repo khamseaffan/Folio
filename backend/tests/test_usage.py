@@ -539,3 +539,16 @@ def test_apply_is_idempotent() -> None:
     assert "usage_account_id_at" in index_by_name
     assert "usage_account_id_provider_model" in index_by_name
     assert "WHERE (account_id IS NOT NULL)" in index_by_name["usage_account_id_at"]
+
+
+def test_expected_cost_for_an_anthropic_model(account) -> None:
+    account_id, email = account
+    with connect() as connection:
+        row = record_usage(
+            connection, account_id, email, "chat", "anthropic", "claude-haiku-5-5", 1000, 100, 1100
+        )
+    assert (
+        row[9]
+        == Decimal("1000") * Decimal("0.10") / 1_000_000
+        + Decimal("100") * Decimal("0.50") / 1_000_000
+    )

@@ -5,69 +5,88 @@ from collections.abc import Sequence
 from langchain.chat_models import init_chat_model
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 
+from app.catalog import CATALOG, DEFAULT_TIERS, TIERS, CatalogError, ModelSpec, tier_specs
 from app.model import (
-    CONTEXT_TOKENS,
-    MODEL_ID,
-    THINKING,
     Block,
     FakeModel,
     Image,
     Model,
     ModelError,
+    ModelSet,
     Reply,
     TextStream,
     ToolCall,
     ToolSpec,
-    _api_key,
+    provider_key,
+    provider_key_name,
 )
 from app.runtime import on_cloud_run
-
-PROVIDER = "openai"
-_LANGCHAIN_PROVIDER = "openai"
-NOT_CONFIGURED = "The model is not set up on this server (missing OPENAI_API_KEY)."
-
 
 _Message = SystemMessage | HumanMessage | AIMessage | ToolMessage
 
 
 class NotConfiguredModel:
-    """Stands in on Cloud Run when the key is missing. Every call fails, so the person sees it."""
+    """Stands in on Cloud Run when no model key is set. Every call fails, so the person sees it."""
 
-    provider = PROVIDER
-    model_id = MODEL_ID
-    context_tokens = CONTEXT_TOKENS
+    def __init__(self, spec: ModelSpec, missing: Sequence[str]) -> None:
+        self.provider = spec.provider
+        self.model_id = spec.model_id
+        self.context_tokens = spec.context_tokens
+        self.label = spec.label
+        self._message = f"The model is not set up on this server (missing {', '.join(missing)})."
 
     def complete(self, prompt: str, blocks: list[Block], tools: Sequence[ToolSpec] = ()) -> Reply:
-        raise ModelError(NOT_CONFIGURED)
+        raise ModelError(self._message)
 
     def count_tokens(self, prompt: str, blocks: list[Block]) -> int:
-        raise ModelError(NOT_CONFIGURED)
+        raise ModelError(self._message)
 
     def stream(
         self, prompt: str, blocks: list[Block], tools: Sequence[ToolSpec] = ()
     ) -> TextStream:
-        raise ModelError(NOT_CONFIGURED)
+        raise ModelError(self._message)
 
 
-def open_brain() -> Model:
-    if _api_key() is None:
+def open_model_for(spec: ModelSpec) -> Model:
+    kwargs = dict(spec.init_kwargs)
+    if spec.provider == "xai":
+        # The xAI package reads XAI_API_KEY by itself, so the key Folio holds is passed in.
+        kwargs["api_key"] = provider_key("xai")
+    chat = init_chat_model(f"{spec.provider}:{spec.model_id}", **kwargs)
+    return LangChainBrain(chat, spec)
+
+
+def open_model_set() -> ModelSet:
+    try:
+        specs = tier_specs()
+    except CatalogError as error:
+        raise ModelError(str(error)) from None
+    keyed = {spec.provider: provider_key(spec.provider) is not None for spec in specs.values()}
+    if not any(keyed.values()):
         # A canned reply is fine on a laptop. On Cloud Run it would pass for a real answer.
         if on_cloud_run():
-            return NotConfiguredModel()
-        return FakeModel(reply="Noted.")
-    chat = init_chat_model(
-        f"{_LANGCHAIN_PROVIDER}:{MODEL_ID}",
-        reasoning_effort=THINKING,
+            missing = sorted({provider_key_name(provider) for provider in keyed})
+            return ModelSet.single(NotConfiguredModel(specs["standard"], missing))
+        return ModelSet.single(FakeModel(reply="Noted."))
+    for tier in TIERS:
+        provider = specs[tier].provider
+        if not keyed[provider]:
+            raise ModelError(f"the {tier} tier uses {provider}, but its API key is not set")
+    return ModelSet(
+        strong=open_model_for(specs["strong"]),
+        standard=open_model_for(specs["standard"]),
+        light=open_model_for(specs["light"]),
     )
-    return LangChainBrain(chat)
 
 
 class LangChainBrain:
-    def __init__(self, chat: object) -> None:
+    def __init__(self, chat: object, spec: ModelSpec | None = None) -> None:
+        chosen = spec if spec is not None else CATALOG[DEFAULT_TIERS["strong"]]
         self._chat = chat
-        self.provider = PROVIDER
-        self.model_id = MODEL_ID
-        self.context_tokens = CONTEXT_TOKENS
+        self.provider = chosen.provider
+        self.model_id = chosen.model_id
+        self.context_tokens = chosen.context_tokens
+        self.label = chosen.label
 
     def complete(
         self,

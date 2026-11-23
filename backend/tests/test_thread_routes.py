@@ -7,11 +7,12 @@ from datetime import UTC, datetime, timedelta
 import psycopg
 import pytest
 from app.account import ensure_account
+from app.catalog import CATALOG, DEFAULT_TIERS
 from app.db import connect
 from app.loop import ROUNDS_REACHED
 from app.main import app
 from app.message import insert_message
-from app.model import CONTEXT_TOKENS, Block, Reply, ToolCall
+from app.model import Block, Reply, ToolCall
 from app.model import FakeModel as ScriptedModel
 from app.session import apply as apply_session
 from app.session import end_session
@@ -19,6 +20,8 @@ from app.sign_in_proof import VerifiedSignIn
 from app.turn import MEMORY, RESEARCH
 from app.turn import name_thread as real_name_thread
 from fastapi.testclient import TestClient
+
+_CONTEXT_TOKENS = CATALOG[DEFAULT_TIERS["strong"]].context_tokens
 
 ALLOWED = "khamseaffan@gmail.com"
 STOPPED = "A system admin has stopped your account. Contact khamseaffan@gmail.com."
@@ -137,7 +140,7 @@ class FakeModel:
             and any(block.text == self._overflow_text for block in blocks)
             and len(blocks) > 1
         ):
-            return CONTEXT_TOKENS + 1
+            return _CONTEXT_TOKENS + 1
         return self._token_count
 
 

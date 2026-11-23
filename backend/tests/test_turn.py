@@ -3,14 +3,17 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from app.account import ensure_account
+from app.catalog import CATALOG, DEFAULT_TIERS
 from app.db import connect
 from app.message import insert_message, list_messages
-from app.model import CONTEXT_TOKENS, Block, ModelError, Reply
+from app.model import Block, ModelError, Reply
 from app.session import apply as apply_session
 from app.thread import create_thread
 from app.turn import TurnResult, run_turn
 from app.usage import apply as apply_usage
 from app.usage import record_usage
+
+_CONTEXT_TOKENS = CATALOG[DEFAULT_TIERS["strong"]].context_tokens
 
 ALLOWED_EMAIL = "khamseaffan@gmail.com"
 STOPPED = "A system admin has stopped your account. Contact khamseaffan@gmail.com."
@@ -52,7 +55,7 @@ class FakeModel:
         self.counted.append(list(blocks))
         texts = [block.text for block in blocks]
         if self._overflow_text is not None and self._overflow_text in texts and len(blocks) > 1:
-            return CONTEXT_TOKENS + 1
+            return _CONTEXT_TOKENS + 1
         if (
             self._later_mark is not None
             and self._later_text is not None
@@ -60,7 +63,7 @@ class FakeModel:
             and self._later_text in texts
             and len(blocks) > 1
         ):
-            return CONTEXT_TOKENS + 1
+            return _CONTEXT_TOKENS + 1
         return self._token_count
 
 
@@ -494,7 +497,7 @@ def test_thread_summary_is_in_the_prompt_and_not_a_message(accounts) -> None:
 def test_short_thread_sends_every_chat_message(accounts) -> None:
     owner_id = accounts["owner_id"]
     thread_id = accounts["thread_id"]
-    model = FakeModel(token_count=CONTEXT_TOKENS + 1, reply=Reply("next", 1, 1, 2))
+    model = FakeModel(token_count=_CONTEXT_TOKENS + 1, reply=Reply("next", 1, 1, 2))
     base = datetime(2020, 1, 1, tzinfo=UTC)
     with connect() as connection:
         earlier = insert_message(connection, owner_id, thread_id, "person", "chat", "earlier")

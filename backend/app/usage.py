@@ -5,19 +5,11 @@ from pathlib import Path
 
 import psycopg
 
+from app.catalog import spec_for
 from app.db import table_exists
 from app.message import apply as apply_message
-from app.model import MODEL_ID
 
 _MIGRATION = Path(__file__).resolve().parent.parent / "migrations" / "usage.sql"
-
-# https://developers.openai.com/api/docs/pricing short context input $2 output $10 per 1M.
-_PRICES: dict[tuple[str, str], tuple[Decimal, Decimal]] = {
-    ("openai", MODEL_ID): (
-        Decimal("2.00") / Decimal(1_000_000),
-        Decimal("10.00") / Decimal(1_000_000),
-    ),
-}
 
 # https://www.tavily.com/pricing pay as you go $0.008 per credit, and a basic search is 1 credit
 # (https://docs.tavily.com/documentation/api-reference/endpoint/search).
@@ -68,10 +60,9 @@ def record_usage(
     usage_missing = input_tokens is None or output_tokens is None or total_tokens is None
     expected_cost: Decimal | None = None
     if input_tokens is not None and output_tokens is not None and total_tokens is not None:
-        price = _PRICES.get((provider, model))
-        if price is not None:
-            input_price, output_price = price
-            expected_cost = input_tokens * input_price + output_tokens * output_price
+        spec = spec_for(provider, model)
+        if spec is not None:
+            expected_cost = input_tokens * spec.input_price + output_tokens * spec.output_price
     stored = connection.execute(
         """
         INSERT INTO usage (

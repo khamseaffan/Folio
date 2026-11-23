@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo
 import psycopg
 
 from app import operations
+from app.catalog import CATALOG, DEFAULT_TIERS
 from app.db import connect
 from app.knowledge_file import PROFILE, get_file
 from app.live import LiveReply, register, unregister
@@ -20,12 +21,12 @@ from app.message import (
     list_messages,
     update_message_body,
 )
-from app.model import CONTEXT_TOKENS, MODEL_ID, Block, Model, Reply, ToolCall, ToolOutput
+from app.model import Block, Model, Reply, ToolCall, ToolOutput
 from app.session import set_last_active_at
 from app.thread import ThreadRow, get_thread, rename_if_default, set_summary
 from app.usage import record_usage, tokens_for_email
 
-_PROVIDER = "openai"
+_STRONG = CATALOG[DEFAULT_TIERS["strong"]]
 _log = logging.getLogger("folio.turn")
 
 
@@ -33,16 +34,16 @@ def _window(model: Model) -> int:
     context = getattr(model, "context_tokens", None)
     if isinstance(context, int):
         return context
-    return CONTEXT_TOKENS
+    return _STRONG.context_tokens
 
 
 def _who(model: Model) -> tuple[str, str]:
     provider = getattr(model, "provider", None)
     model_id = getattr(model, "model_id", None)
     if not isinstance(provider, str) or provider == "":
-        provider = _PROVIDER
+        provider = _STRONG.provider
     if not isinstance(model_id, str) or model_id == "":
-        model_id = MODEL_ID
+        model_id = _STRONG.model_id
     return provider, model_id
 
 

@@ -4,12 +4,14 @@ from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from typing import Literal, Protocol
 
-MODEL_ID = "gpt-6.1-sol"
-THINKING = "medium"
-CONTEXT_TOKENS = 1_050_000
+from app.catalog import Tier
 
-_KEY_ENV = "OPENAI_API_KEY"
-_KEY_ENVS = (_KEY_ENV, "GEMINI_API_KEY", "GOOGLE_API_KEY", "ANTHROPIC_API_KEY")
+_PROVIDER_KEYS = {
+    "openai": "OPENAI_API_KEY",
+    "anthropic": "ANTHROPIC_API_KEY",
+    "xai": "GROK_AI_API_KEY",
+}
+_KEY_ENVS = (*_PROVIDER_KEYS.values(), "GEMINI_API_KEY", "GOOGLE_API_KEY")
 
 
 class ModelError(Exception):
@@ -33,8 +35,15 @@ def _without_key(message: str) -> str:
     return cleaned
 
 
-def _api_key() -> str | None:
-    raw = os.environ.get(_KEY_ENV)
+def provider_key_name(provider: str) -> str:
+    return _PROVIDER_KEYS[provider]
+
+
+def provider_key(provider: str) -> str | None:
+    name = _PROVIDER_KEYS.get(provider)
+    if name is None:
+        return None
+    raw = os.environ.get(name)
     if raw is None:
         return None
     key = raw.strip()
@@ -228,7 +237,30 @@ class FakeModel:
         return _FakeStream(chunks, self._pauses, usage)
 
 
-def open_model() -> Model:
-    from app.brain import open_brain
+@dataclass(frozen=True)
+class ModelSet:
+    strong: Model
+    standard: Model
+    light: Model
 
-    return open_brain()
+    def for_tier(self, tier: Tier) -> Model:
+        if tier == "strong":
+            return self.strong
+        if tier == "standard":
+            return self.standard
+        return self.light
+
+    @staticmethod
+    def single(model: Model) -> "ModelSet":
+        return ModelSet(strong=model, standard=model, light=model)
+
+
+def open_models() -> ModelSet:
+    from app.brain import open_model_set
+
+    return open_model_set()
+
+
+def open_model() -> Model:
+    # Chat and scheduled runs use the standard tier to keep everyday cost down.
+    return open_models().standard
