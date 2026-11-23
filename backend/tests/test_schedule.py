@@ -145,3 +145,43 @@ def test_due_schedules_returns_only_rows_whose_time_has_come(connection, account
     due = {row[0] for row in due_schedules(connection, limit=500) if row[1] == account_id}
 
     assert due == {past[0]}
+
+
+def test_a_schedule_stores_the_bot_and_lists_by_bot(connection, account):
+    from app.bot import create_bot, current_thread, default_bot
+
+    account_id, _ = account
+    folio = default_bot(connection, account_id)
+    ann = create_bot(connection, account_id, "Ann")
+    folio_thread = current_thread(connection, account_id, folio[0])
+    ann_thread = current_thread(connection, account_id, ann[0])
+
+    mine = create_schedule(
+        connection, account_id, folio_thread[0], "a", "w", _in(1), bot_id=folio[0]
+    )
+    hers = create_schedule(connection, account_id, ann_thread[0], "b", "w", _in(2), bot_id=ann[0])
+
+    assert mine is not None and hers is not None
+    assert mine[8] == folio[0] and hers[8] == ann[0]
+    assert {row[0] for row in list_schedules(connection, account_id)} == {mine[0], hers[0]}
+    assert [row[0] for row in list_schedules(connection, account_id, folio[0])] == [mine[0]]
+    assert [row[0] for row in list_schedules(connection, account_id, ann[0])] == [hers[0]]
+    assert get_schedule(connection, account_id, hers[0])[8] == ann[0]
+    assert {row[0] for row in due_schedules(connection)} <= {mine[0], hers[0]}
+
+    # A bot's schedules go with the bot.
+    connection.execute("DELETE FROM bot WHERE id = %s", (ann[0],))
+    assert get_schedule(connection, account_id, hers[0]) is None
+    assert get_schedule(connection, account_id, mine[0]) is not None
+
+
+def test_a_schedule_with_no_bot_given_takes_its_threads_bot(connection, account):
+    from app.bot import create_bot
+
+    account_id, _ = account
+    ann = create_bot(connection, account_id, "Ann")
+    own = create_thread(connection, account_id, None, ann[0])
+
+    made = create_schedule(connection, account_id, own[0], "a", "w", _in(1))
+
+    assert made is not None and made[8] == ann[0]

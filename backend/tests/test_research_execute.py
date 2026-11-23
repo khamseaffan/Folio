@@ -747,3 +747,45 @@ def test_a_run_with_no_plan_plans_first_and_still_saves_its_report(
     assert len(_reports(connection, account_id)) == 1
     rows = _usage(connection, email)
     assert len(rows) == 7 and all(row[0] == "research" and row[1] == run_id for row in rows)
+
+
+def test_a_research_runs_report_and_usage_carry_the_bot(connection, account, world) -> None:
+    from app.bot import create_bot
+
+    account_id, email = account
+    ann = create_bot(connection, account_id, "Ann")
+    thread = create_thread(connection, account_id, None, ann[0])
+    created = create_run(
+        connection, account_id, thread[0], None, "research", QUESTION, plan=PLAN, bot_id=ann[0]
+    )
+    assert created is not None
+
+    assert execute(created[0], FakeModel(script=_happy())) == "ready"
+
+    reports = _reports(connection, account_id)
+    assert len(reports) == 1 and reports[0][12] == ann[0]
+    rows = connection.execute("SELECT bot_id FROM usage WHERE email = %s", (email,)).fetchall()
+    assert rows and {row[0] for row in rows} == {ann[0]}
+
+
+def test_a_report_source_links_the_runs_bots_private_note_only(connection, account) -> None:
+    from app.bot import create_bot, default_bot
+    from app.report_source import NewSource
+
+    account_id, _ = account
+    folio = default_bot(connection, account_id)
+    ann = create_bot(connection, account_id, "Ann")
+    shared = put_file(connection, account_id, "shared.md", "s")
+    own = put_file(connection, account_id, "own.md", "o", ann[0])
+    hers = put_file(connection, account_id, "hers.md", "h", folio[0])
+    sources = (
+        NewSource("file", "shared.md", None, "x"),
+        NewSource("file", "own.md", None, "x"),
+        NewSource("file", "hers.md", None, "x"),
+        NewSource("page", "A page", "https://example.com", "x"),
+    )
+
+    linked = research._with_file_ids(connection, account_id, sources, ann[0])
+
+    assert [source.knowledge_file_id for source in linked] == [shared[0], own[0], None, None]
+    assert hers[0] not in {source.knowledge_file_id for source in linked}

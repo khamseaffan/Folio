@@ -289,3 +289,37 @@ def test_the_database_refuses_a_bad_status_and_a_bad_kind(connection, account):
             "VALUES (%s, %s, 9, 'video', 't', 'u')",
             (account_id, report[0]),
         )
+
+
+def test_a_report_is_tagged_with_the_bot_that_wrote_it(connection, account):
+    from app.bot import create_bot, default_bot
+
+    account_id, _ = account
+    folio = default_bot(connection, account_id)
+    ann = create_bot(connection, account_id, "Ann")
+    thread_id, run_id = _run(connection, account_id)
+
+    tagged = create_report(
+        connection, account_id, run_id, thread_id, "Heat pumps", "Which?", "Body.",
+        "Stopped.", (PAGE,), bot_id=ann[0],
+    )  # fmt: skip
+    assert tagged is not None
+    _, other_run = _run(connection, account_id)
+    plain = create_report(
+        connection, account_id, other_run, None, "Plain", "Which?", "Body.", "Stopped.", (PAGE,)
+    )
+    assert plain is not None
+
+    assert tagged[12] == ann[0]
+    assert plain[12] is None
+    assert get_report(connection, account_id, tagged[0])[12] == ann[0]
+    assert {row[0]: row[12] for row in list_reports(connection, account_id)} == {
+        tagged[0]: ann[0],
+        plain[0]: None,
+    }
+    assert folio[0] != ann[0]
+
+    # A report outlives its bot, with the tag cleared.
+    connection.execute("DELETE FROM bot WHERE id = %s", (ann[0],))
+    kept = get_report(connection, account_id, tagged[0])
+    assert kept is not None and kept[12] is None

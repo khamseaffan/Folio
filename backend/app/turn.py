@@ -280,6 +280,7 @@ def _cover(
             folded.total_tokens,
             None,
             None,
+            bot_id=bot_id,
         )
         covered.update(message[0] for message in included)
         summary = folded.text
@@ -405,6 +406,7 @@ def _fail(
     email: str,
     omitted: list[MessageRow],
     model: Model,
+    bot_id: uuid.UUID | None = None,
 ) -> TurnResult:
     stored = insert_message(
         connection,
@@ -427,6 +429,7 @@ def _fail(
         None,
         None,
         None,
+        bot_id=bot_id,
     )
     return TurnResult(body=_FAILED, kind="failure", omitted=tuple(omitted))
 
@@ -443,6 +446,7 @@ def name_thread(
     model: Model,
     said: str,
     reply: str,
+    bot_id: uuid.UUID | None = None,
 ) -> None:
     """Give a new thread a short title from its first exchange. Never raises: a missing title is
     only a name left as it was."""
@@ -474,6 +478,7 @@ def name_thread(
                 None,
                 None,
                 titled.estimated,
+                bot_id,
             )
             title = _tidy_title(titled.text)
             if title != "":
@@ -504,6 +509,7 @@ def run_turn(
             prepared.email,
             prepared.omitted,
             prepared.model,
+            prepared.bot_id,
         )
     assistant = insert_message(
         connection,
@@ -527,6 +533,7 @@ def run_turn(
         reply.total_tokens,
         assistant[0],
         None,
+        bot_id=prepared.bot_id,
     )
     return TurnResult(body=reply.text, kind="chat", omitted=tuple(prepared.omitted))
 
@@ -557,6 +564,7 @@ def _record(
             message_id,
             None,
             reply.estimated,
+            prepared.bot_id,
         )
 
 
@@ -904,7 +912,15 @@ def start_reply(
         _save(prepared, text, replies, failed, stopped)
 
     def after(reply: str) -> None:
-        name_thread(prepared.account_id, prepared.thread_id, prepared.email, model, text, reply)
+        name_thread(
+            prepared.account_id,
+            prepared.thread_id,
+            prepared.email,
+            model,
+            text,
+            reply,
+            prepared.bot_id,
+        )
 
     return _start(connection, prepared, model, persist, after)
 

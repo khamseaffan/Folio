@@ -331,3 +331,51 @@ def test_deleting_the_thread_removes_its_schedules(connection, account):
 
     assert deleted["ok"] is True
     assert list_schedules(connection, account_id) == []
+
+
+def test_a_bot_writes_and_lists_its_own_schedules(connection, account):
+    from app.bot import create_bot, current_thread, default_bot
+
+    account_id, _ = account
+    folio = default_bot(connection, account_id)
+    ann = create_bot(connection, account_id, "Ann")
+    folio_thread = current_thread(connection, account_id, folio[0])
+    ann_thread = current_thread(connection, account_id, ann[0])
+
+    def write(thread_id, bot_id, task):
+        return call(
+            connection,
+            account_id,
+            Context(thread_id, Turn(opened=set()), bot_id=bot_id),
+            "write_schedule",
+            {"task": task, "when_text": "daily 09:00, UTC", "next_run_at": _soon()},
+        )
+
+    mine = write(folio_thread[0], folio[0], "folio task")
+    hers = write(ann_thread[0], ann[0], "ann task")
+
+    assert mine["ok"] is True and hers["ok"] is True
+    assert get_schedule(connection, account_id, uuid.UUID(mine["schedule"]["id"]))[8] == folio[0]
+    assert get_schedule(connection, account_id, uuid.UUID(hers["schedule"]["id"]))[8] == ann[0]
+    folio_list = call(
+        connection, account_id, Context(folio_thread[0], bot_id=folio[0]), "list_schedules", {}
+    )
+    ann_list = call(
+        connection, account_id, Context(ann_thread[0], bot_id=ann[0]), "list_schedules", {}
+    )
+    assert [item["id"] for item in folio_list["schedules"]] == [mine["schedule"]["id"]]
+    assert [item["id"] for item in ann_list["schedules"]] == [hers["schedule"]["id"]]
+
+
+def test_a_schedule_written_with_no_bot_belongs_to_the_default_bot(connection, account):
+    from app.bot import default_bot
+
+    account_id, _ = account
+    folio = default_bot(connection, account_id)
+    thread = create_thread(connection, account_id)
+
+    made = _write(connection, account_id, thread[0])
+
+    assert made["ok"] is True
+    stored = get_schedule(connection, account_id, uuid.UUID(made["schedule"]["id"]))
+    assert stored is not None and stored[8] == folio[0]

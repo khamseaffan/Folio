@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 import psycopg
 import pytest
 from app.account import ensure_account
-from app.bot import create_bot, default_bot
+from app.bot import create_bot, current_thread, default_bot
 from app.db import connect
 from app.knowledge_file import put_file
 from app.message import list_messages
@@ -78,10 +78,13 @@ def _model(text: str | None = None) -> FakeModel:
 
 
 def _due_schedule(connection, account_id, task=TASK, when="daily at 9, UTC"):
-    thread = create_thread(connection, account_id)
+    # A schedule fires into its bot's current thread, so the schedule is made there.
+    folio = default_bot(connection, account_id)
+    thread = current_thread(connection, account_id, folio[0])
     made = create_schedule(
-        connection, account_id, thread[0], task, when, datetime.now(UTC) + timedelta(hours=1)
-    )
+        connection, account_id, thread[0], task, when, datetime.now(UTC) + timedelta(hours=1),
+        bot_id=folio[0],
+    )  # fmt: skip
     assert made is not None
     connection.execute(
         "UPDATE schedule SET next_run_at = now() - interval '1 minute' WHERE id = %s", (made[0],)
@@ -980,3 +983,70 @@ def test_a_research_run_queued_for_too_long_is_given_up_with_the_research_line(
 
     assert counts["stuck"] == 1 and enqueued == []
     assert _lines(connection, account_id, thread_id, "result") == [RESEARCH_FAILED_LINE]
+
+
+def test_a_schedule_made_by_a_bot_fires_into_its_current_thread(connection, account, enqueued):
+    account_id, email = account
+    ann = create_bot(connection, account_id, "Ann")
+    first = current_thread(connection, account_id, ann[0])
+    made = create_schedule(
+        connection, account_id, first[0], TASK, "daily", datetime.now(UTC) + timedelta(hours=1),
+        bot_id=ann[0],
+    )  # fmt: skip
+    assert made is not None
+    connection.execute(
+        "UPDATE schedule SET next_run_at = now() - interval '1 minute' WHERE id = %s", (made[0],)
+    )
+    # The bot began a new conversation after the schedule was made.
+    newer = create_thread(connection, account_id, "newer", ann[0])
+    connection.execute("UPDATE bot SET current_thread_id = %s WHERE id = %s", (newer[0], ann[0]))
+
+    counts = tick(_model())
+
+    assert counts["started"] == 1
+    runs = connection.execute(
+        "SELECT thread_id, bot_id, schedule_id FROM run WHERE account_id = %s", (account_id,)
+    ).fetchall()
+    assert runs == [(newer[0], ann[0], made[0])]
+    usage = connection.execute(
+        "SELECT bot_id FROM usage WHERE email = %s AND operation = 'schedule'", (email,)
+    ).fetchall()
+    assert usage == [(ann[0],)]
+
+
+def test_a_schedule_whose_bot_lost_its_thread_fires_into_a_new_one(connection, account, enqueued):
+    account_id, _ = account
+    ann = create_bot(connection, account_id, "Ann")
+    gone = create_thread(connection, account_id, "gone", ann[0])
+    made = create_schedule(
+        connection, account_id, gone[0], TASK, "daily", datetime.now(UTC) + timedelta(hours=1),
+        bot_id=ann[0],
+    )  # fmt: skip
+    assert made is not None
+    connection.execute(
+        "UPDATE schedule SET next_run_at = now() - interval '1 minute' WHERE id = %s", (made[0],)
+    )
+    connection.execute("UPDATE bot SET current_thread_id = NULL WHERE id = %s", (ann[0],))
+
+    counts = tick(_model())
+
+    assert counts["started"] == 1
+    run = connection.execute(
+        "SELECT thread_id, bot_id FROM run WHERE account_id = %s", (account_id,)
+    ).fetchone()
+    assert run is not None and run[1] == ann[0] and run[0] is not None
+    owner = connection.execute("SELECT bot_id FROM thread WHERE id = %s", (run[0],)).fetchone()
+    assert owner == (ann[0],)
+
+
+def test_a_scheduled_runs_usage_carries_its_bot(connection, account):
+    account_id, email = account
+    ann = create_bot(connection, account_id, "Ann")
+    thread = create_thread(connection, account_id, None, ann[0])
+    run = create_run(connection, account_id, thread[0], None, "schedule", TASK, bot_id=ann[0])
+    assert run is not None
+
+    assert execute(run[0], _model(RESULT)) == "ready"
+
+    rows = connection.execute("SELECT bot_id FROM usage WHERE email = %s", (email,)).fetchall()
+    assert rows and {row[0] for row in rows} == {ann[0]}

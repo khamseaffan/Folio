@@ -7,6 +7,7 @@ from datetime import UTC, datetime, timedelta
 import psycopg
 
 from app import operations
+from app.bot import current_thread
 from app.browser import PageOpener
 from app.db import connect
 from app.knowledge_file import PROFILE, get_file
@@ -122,6 +123,7 @@ def _record(
     replies: list[Reply],
     run_id: uuid.UUID | None,
     message_id: uuid.UUID | None,
+    bot_id: uuid.UUID | None = None,
 ) -> None:
     # The account can be deleted meanwhile. The row is kept for the email without it.
     present = connection.execute("SELECT id FROM account WHERE id = %s", (account_id,)).fetchone()
@@ -139,11 +141,13 @@ def _record(
             message_id,
             run_id,
             reply.estimated,
+            bot_id,
         )
 
 
 def _fire(model: Model, schedule: ScheduleRow, counts: dict[str, int]) -> None:
     schedule_id, account_id, thread_id, task, when_text, due_at = schedule[:6]
+    bot_id = schedule[8]
     if due_at is None:
         return
     with connect() as connection:
@@ -166,11 +170,22 @@ def _fire(model: Model, schedule: ScheduleRow, counts: dict[str, int]) -> None:
             [reply or Reply("", None, None, None)],
             None,
             None,
+            bot_id,
         )
         if not set_next_run(connection, account_id, schedule_id, due_at, following):
             # Another tick took this occurrence.
             return
-        new_run = create_run(connection, account_id, thread_id, schedule_id, "schedule", task)
+        if bot_id is not None:
+            # A schedule fires into its bot's conversation as it is now. This can write, when
+            # the bot has lost its thread and gets a new one, so it runs in this transaction.
+            current = current_thread(connection, account_id, bot_id)
+            if current is not None:
+                thread_id = current[0]
+        # COMPAT(bots): a schedule with no bot (made by old code during a rollout) fires into
+        # its own thread; the cleanup change makes the bot required.
+        new_run = create_run(
+            connection, account_id, thread_id, schedule_id, "schedule", task, bot_id=bot_id
+        )
         if failed:
             _write_line(connection, account_id, thread_id, NO_NEXT_LINE)
     if failed:
@@ -284,7 +299,12 @@ def _answer(
                 "SELECT id FROM account WHERE id = %s", (account_id,)
             ).fetchone()
             record_search(
-                connection, account_id if present is not None else None, email, run[0], _OPERATION
+                connection,
+                account_id if present is not None else None,
+                email,
+                run[0],
+                _OPERATION,
+                bot_id,
             )
 
     web = ScheduledWeb(run[6], model, replies, record_one_search, search, opener)
@@ -384,7 +404,8 @@ def _execute(
                 _write_line(connection, account_id, thread_id, line, run_id)
             return "cancelled"
         display_name = profile = summary = own_profile = None
-        bot_id = operations.thread_context(connection, account_id, thread_id).bot_id
+        # COMPAT(bots): a run made by old code has no bot and acts as its thread's bot.
+        bot_id = run[13] or operations.thread_context(connection, account_id, thread_id).bot_id
         if run[4] != "research":
             display_name = _account(connection, account_id)[1]
             profile_file = get_file(connection, account_id, PROFILE)
@@ -415,7 +436,7 @@ def _execute(
         with connect() as connection:
             if not hold_working(connection, run_id):
                 # The tick marked this run dead while it worked. The late result is dropped.
-                _record(connection, account_id, email, chosen, replies, run_id, None)
+                _record(connection, account_id, email, chosen, replies, run_id, None, bot_id)
                 return _status(connection, run_id)
             message = None
             if thread_id is not None:
@@ -430,11 +451,12 @@ def _execute(
                 replies,
                 run_id,
                 message[0] if message is not None else None,
+                bot_id,
             )
             finish_run(connection, run_id, "ready", work_ms, True)
         return "ready"
     with connect() as connection:
-        _record(connection, account_id, email, chosen, replies, run_id, None)
+        _record(connection, account_id, email, chosen, replies, run_id, None, bot_id)
         if run[8] < MAX_ATTEMPTS:
             if hold_working(connection, run_id):
                 return "retry"

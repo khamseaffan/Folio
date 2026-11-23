@@ -4,6 +4,7 @@ from pathlib import Path
 
 import psycopg
 
+from app.bot import apply as apply_bot
 from app.db import table_exists
 from app.message import apply as apply_message
 from app.schedule import apply as apply_schedule
@@ -12,7 +13,7 @@ from app.usage import apply as apply_usage
 _MIGRATION = Path(__file__).resolve().parent.parent / "migrations" / "run.sql"
 
 # id, account_id, thread_id, schedule_id, kind, status, task, work_ms, attempt_count,
-# delivered_at, created_at, started_at, plan
+# delivered_at, created_at, started_at, plan, bot_id, from_bot_id, depth
 RunRow = tuple[
     uuid.UUID,
     uuid.UUID,
@@ -27,6 +28,9 @@ RunRow = tuple[
     datetime,
     datetime | None,
     str | None,
+    uuid.UUID | None,
+    uuid.UUID | None,
+    int,
 ]
 
 MAX_ATTEMPTS = 4
@@ -43,7 +47,7 @@ REQUEUE_AFTER_MINUTES = 2
 
 _COLUMNS = (
     "id, account_id, thread_id, schedule_id, kind, status, task, work_ms, attempt_count, "
-    "delivered_at, created_at, started_at, plan"
+    "delivered_at, created_at, started_at, plan, bot_id, from_bot_id, depth"
 )
 
 
@@ -53,6 +57,7 @@ def apply(connection: psycopg.Connection, force: bool = False) -> None:
     if not force and table_exists(connection, "run"):
         return
     apply_schedule(connection, force)
+    apply_bot(connection, force)
     apply_message(connection, force)
     apply_usage(connection, force)
     connection.execute(_MIGRATION.read_text())
@@ -66,17 +71,23 @@ def create_run(
     kind: str,
     task: str,
     plan: str | None = None,
+    # COMPAT(bots): None means no bot was named; the run then acts as its thread's bot, and the
+    # cleanup change makes the bot required.
+    bot_id: uuid.UUID | None = None,
+    from_bot_id: uuid.UUID | None = None,
+    depth: int = 0,
 ) -> RunRow | None:
     apply(connection)
     # The unique index decides, so two ticks at once cannot both insert.
     return connection.execute(
         f"""
-        INSERT INTO run (account_id, thread_id, schedule_id, kind, status, task, plan)
-        VALUES (%s, %s, %s, %s, 'queued', %s, %s)
+        INSERT INTO run (account_id, thread_id, schedule_id, kind, status, task, plan,
+                         bot_id, from_bot_id, depth)
+        VALUES (%s, %s, %s, %s, 'queued', %s, %s, %s, %s, %s)
         ON CONFLICT DO NOTHING
         RETURNING {_COLUMNS}
         """,
-        (account_id, thread_id, schedule_id, kind, task, plan),
+        (account_id, thread_id, schedule_id, kind, task, plan, bot_id, from_bot_id, depth),
     ).fetchone()
 
 

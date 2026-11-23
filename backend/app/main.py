@@ -701,6 +701,7 @@ def get_schedules(request: Request) -> Response:
     _, account_id = opened
     try:
         with connect() as connection:
+            # COMPAT(bots): the panel lists every bot's schedules until the interface is per bot.
             rows = schedule.list_schedules(connection, account_id)
             names = {row[0]: row[2] for row in list_threads(connection, account_id)}
     except Exception:

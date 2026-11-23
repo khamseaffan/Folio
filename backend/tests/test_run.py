@@ -291,3 +291,58 @@ def test_a_run_of_another_accounts_thread_is_refused(connection, account):
             create_run(connection, account_id, thread[0], None, "research", "a")
     finally:
         _remove(other_id, other_email)
+
+
+def test_a_run_row_has_the_bot_columns_after_the_plan(connection, account):
+    from app.bot import create_bot, default_bot
+
+    account_id, _ = account
+    folio = default_bot(connection, account_id)
+    ann = create_bot(connection, account_id, "Ann")
+    thread = create_thread(connection, account_id, None, folio[0])
+
+    plain = create_run(connection, account_id, thread[0], None, "research", "q", plan="p")
+    assert plain is not None
+    assert len(plain) == 16
+    assert plain[12] == "p"
+    assert plain[13:16] == (None, None, 0)
+
+    given = create_run(
+        connection, account_id, thread[0], None, "research", "q",
+        bot_id=ann[0], from_bot_id=folio[0], depth=2,
+    )  # fmt: skip
+    assert given is not None
+    assert given[13:16] == (ann[0], folio[0], 2)
+    assert get_run(connection, given[0])[13:16] == (ann[0], folio[0], 2)
+    assert start_attempt(connection, given[0])[13:16] == (ann[0], folio[0], 2)
+
+
+def test_create_run_stores_the_bot_and_depth(connection, account):
+    from app.bot import create_bot, default_bot
+
+    account_id, _ = account
+    folio = default_bot(connection, account_id)
+    ann = create_bot(connection, account_id, "Ann")
+    thread = create_thread(connection, account_id, None, ann[0])
+
+    created = create_run(
+        connection, account_id, thread[0], None, "research", "q",
+        bot_id=ann[0], from_bot_id=folio[0], depth=1,
+    )  # fmt: skip
+    assert created is not None
+    stored = connection.execute(
+        "SELECT bot_id, from_bot_id, depth FROM run WHERE id = %s", (created[0],)
+    ).fetchone()
+    assert stored == (ann[0], folio[0], 1)
+
+    # Deleting a bot keeps its runs, with the tags cleared.
+    connection.execute("DELETE FROM bot WHERE id = %s", (ann[0],))
+    kept = connection.execute(
+        "SELECT bot_id, from_bot_id, depth FROM run WHERE id = %s", (created[0],)
+    ).fetchone()
+    assert kept == (None, folio[0], 1)
+    connection.execute("DELETE FROM bot WHERE id = %s", (folio[0],))
+    kept = connection.execute(
+        "SELECT bot_id, from_bot_id, depth FROM run WHERE id = %s", (created[0],)
+    ).fetchone()
+    assert kept == (None, None, 1)

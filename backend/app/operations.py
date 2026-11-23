@@ -638,7 +638,8 @@ def _list_schedules(
     context: Context,
     given: _NoInput,
 ) -> Result:
-    rows = schedule.list_schedules(connection, account_id)
+    # COMPAT(bots): a call with no bot (a route) lists every bot's schedules.
+    rows = schedule.list_schedules(connection, account_id, context.bot_id)
     return {
         "ok": True,
         "schedules": [{**_schedule_item(row), "thread_id": str(row[2])} for row in rows],
@@ -661,8 +662,10 @@ def _write_schedule(
     if given.schedule_id is None:
         if context.thread_id is None:
             return _refused("not_found", NOT_FOUND)
+        # COMPAT(bots): with no bot in the Context the schedule takes its thread's bot, and
+        # the default bot when the thread has none.
         row = schedule.create_schedule(
-            connection, account_id, context.thread_id, task, when_text, next_run_at
+            connection, account_id, context.thread_id, task, when_text, next_run_at, context.bot_id
         )
         if row is None:
             return _refused("not_found", NOT_FOUND)
@@ -717,7 +720,14 @@ def _start_research(
     if turn.tokens_for_email(connection, email) >= cap:
         return _refused("limit", turn._CAPPED)
     row = run_table.create_run(
-        connection, account_id, context.thread_id, None, "research", question, plan
+        connection,
+        account_id,
+        context.thread_id,
+        None,
+        "research",
+        question,
+        plan,
+        bot_id=context.bot_id,
     )
     if row is None:
         return _refused("not_found", NOT_FOUND)

@@ -2803,6 +2803,10 @@ def _make_no_next_time_line(email: str, thread_id: str, monkeypatch: pytest.Monk
             datetime.now(UTC) + timedelta(hours=1),
         )
         assert made is not None
+        # A schedule fires into its bot's current thread, so this thread is made that one.
+        connection.execute(
+            "UPDATE bot SET current_thread_id = %s WHERE id = %s", (thread_id, made[8])
+        )
         connection.execute(
             "UPDATE schedule SET next_run_at = now() - interval '1 minute' WHERE id = %s",
             (made[0],),
