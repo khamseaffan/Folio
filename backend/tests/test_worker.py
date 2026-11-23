@@ -198,7 +198,8 @@ def test_schedules_and_working_show_only_the_callers_rows(
         ]
         assert threads.status_code == 200
         marks = {item["name"]: item["working"] for item in threads.json()}
-        assert marks == {"Mine": True, "Quiet": False}
+        # Folio's own thread is there too, and idle.
+        assert marks == {"Folio": False, "Mine": True, "Quiet": False}
     finally:
         _remove(other_id, other_email)
 

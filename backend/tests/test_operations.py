@@ -150,8 +150,10 @@ def test_list_returns_only_this_accounts_threads(connection, account, other) -> 
     create_thread(connection, other[0])
     result = call(connection, account_id, Context(None), "list_threads", {})
     assert result["ok"] is True
-    assert [item["id"] for item in result["threads"]] == [str(mine[0])]
-    assert set(result["threads"][0]) == {"id", "name", "created_at"}
+    # Every account starts with Folio's own thread.
+    made = [item for item in result["threads"] if item["name"] != "Folio"]
+    assert [item["id"] for item in made] == [str(mine[0])]
+    assert set(made[0]) == {"id", "name", "created_at"}
 
 
 def test_delete_removes_messages_and_keeps_usage(connection, account) -> None:

@@ -499,7 +499,8 @@ def test_create_and_list_only_the_callers_threads(monkeypatch: pytest.MonkeyPatc
             )
         listed = caller.get("/threads")
         assert listed.status_code == 200
-        rows = listed.json()
+        # Every account starts with Folio's own thread.
+        rows = [item for item in listed.json() if item["name"] != "Folio"]
         assert [item["id"] for item in rows] == [first_id, second_id]
         for item in rows:
             assert item.pop("working") is False
@@ -511,7 +512,7 @@ def test_create_and_list_only_the_callers_threads(monkeypatch: pytest.MonkeyPatc
         assert their_id not in {item["id"] for item in rows}
         assert SUMMARY not in listed.text
         assert "summary" not in listed.text
-        other_rows = other.get("/threads").json()
+        other_rows = [item for item in other.get("/threads").json() if item["name"] != "Folio"]
         assert [item["id"] for item in other_rows] == [their_id]
     finally:
         _remove(caller_email)
@@ -1894,7 +1895,7 @@ def test_patch_renames_and_trims(monkeypatch: pytest.MonkeyPatch) -> None:
         _assert_item(renamed.json())
         assert renamed.json()["name"] == "Tax"
         assert renamed.json()["id"] == thread_id
-        assert [item["name"] for item in client.get("/threads").json()] == ["Tax"]
+        assert [item["name"] for item in client.get("/threads").json()] == ["Folio", "Tax"]
     finally:
         _remove(email)
 
@@ -1950,7 +1951,8 @@ def test_delete_returns_204_and_the_thread_is_gone(monkeypatch: pytest.MonkeyPat
         assert deleted.status_code == 204
         assert deleted.content == b""
         assert client.get(f"/threads/{thread_id}").status_code == 404
-        assert [item["id"] for item in client.get("/threads").json()] == [kept]
+        listed = [item for item in client.get("/threads").json() if item["name"] != "Folio"]
+        assert [item["id"] for item in listed] == [kept]
         assert client.delete(f"/threads/{thread_id}").status_code == 404
     finally:
         _remove(email)
@@ -1967,7 +1969,8 @@ def test_post_thread_with_a_name(monkeypatch: pytest.MonkeyPatch) -> None:
         refused = client.post("/threads", json={"name": "x" * 81})
         assert refused.status_code == 400
         assert refused.json() == {"error": BAD_NAME}
-        assert len(client.get("/threads").json()) == 1
+        # Folio's own thread and the one made here.
+        assert len(client.get("/threads").json()) == 2
     finally:
         _remove(email)
 
@@ -2166,7 +2169,8 @@ def test_a_change_from_another_site_is_refused(monkeypatch: pytest.MonkeyPatch) 
             assert response.status_code == 403
             assert response.json() == {"error": FOREIGN}
         assert _thread_name(client, thread_id) == "New thread"
-        assert len(client.get("/threads").json()) == 1
+        # Folio's own thread and the one made here.
+        assert len(client.get("/threads").json()) == 2
         assert client.get("/session").status_code == 200
     finally:
         _remove(email)
@@ -2765,7 +2769,7 @@ def test_the_latest_message_time_never_shows_another_accounts_threads(
         other, their_thread = _open_thread(monkeypatch, theirs)
         _use_model(monkeypatch, FakeModel(reply=Reply("Hi.", 1, 1, 2)))
         other.post(f"/threads/{their_thread}/messages", json={"text": "hello"})
-        ids = {item["id"] for item in client.get("/threads").json()}
+        ids = {item["id"] for item in client.get("/threads").json() if item["name"] != "Folio"}
         assert ids == {my_thread}
         assert _latest_of(client, my_thread) is None
     finally:
@@ -2783,8 +2787,9 @@ def test_the_agent_list_threads_result_is_unchanged(monkeypatch: pytest.MonkeyPa
         with connect() as connection:
             result = call(connection, _account_id(email), Context(None), "list_threads", {})
         assert result["ok"] is True
-        assert [set(item) for item in result["threads"]] == [{"id", "name", "created_at"}]
-        assert result["threads"][0]["id"] == thread_id
+        made = [item for item in result["threads"] if item["name"] != "Folio"]
+        assert [set(item) for item in made] == [{"id", "name", "created_at"}]
+        assert made[0]["id"] == thread_id
     finally:
         _remove(email)
 

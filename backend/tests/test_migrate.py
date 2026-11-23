@@ -15,6 +15,7 @@ TABLES = {
     "report",
     "report_source",
     "integration",
+    "bot",
 }
 
 
@@ -105,3 +106,24 @@ def test_setup_is_skipped_when_the_table_exists():
         ):
             module.apply(spy)
     assert not [text for text in spy.statements if "CREATE" in text.upper()]
+
+
+def test_migrate_run_twice_is_safe_with_bots():
+    def _counts() -> tuple[int, int]:
+        with connect() as connection:
+            bots = connection.execute("SELECT count(*) FROM bot").fetchone()
+            threads = connection.execute("SELECT count(*) FROM thread").fetchone()
+        assert bots is not None and threads is not None
+        return bots[0], threads[0]
+
+    run()
+    first = _counts()
+    run()
+
+    assert _counts() == first
+    with connect() as connection:
+        lacking = connection.execute(
+            "SELECT count(*) FROM account a WHERE NOT EXISTS "
+            "(SELECT 1 FROM bot b WHERE b.account_id = a.id)"
+        ).fetchone()
+    assert lacking == (0,)

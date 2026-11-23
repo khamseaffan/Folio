@@ -1,5 +1,6 @@
 from app import (
     ability,
+    bot,
     file,
     integration,
     knowledge_file,
@@ -19,6 +20,7 @@ def run() -> None:
     with connect() as connection:
         usage.apply(connection, force=True)
         session.apply(connection, force=True)
+        bot.apply(connection, force=True)
         knowledge_file.apply(connection, force=True)
         ability.apply(connection, force=True)
         schedule.apply(connection, force=True)

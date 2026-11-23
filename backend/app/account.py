@@ -41,6 +41,10 @@ def ensure_account(firebase_uid: str, email: str) -> uuid.UUID:
             if created is None:
                 raise RuntimeError("account was not stored")
             account_id = created[0]
+            # Imported here because bot imports thread, which imports this module.
+            from app.bot import ensure_default_bot
+
+            ensure_default_bot(connection, account_id)
     return account_id
 
 

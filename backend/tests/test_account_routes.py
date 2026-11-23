@@ -340,7 +340,8 @@ def test_firebase_refusal_keeps_the_account(monkeypatch, email) -> None:
     assert response.status_code == 502
     assert response.json() == {"error": REFUSED}
     assert _account_id(email) == account_id
-    assert _count("thread", "account_id", account_id) == 1
+    # Folio's own thread and the one made here.
+    assert _count("thread", "account_id", account_id) == 2
     assert client.get("/session").status_code == 200
 
 

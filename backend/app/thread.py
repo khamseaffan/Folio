@@ -27,15 +27,16 @@ def create_thread(
     connection: psycopg.Connection,
     account_id: uuid.UUID,
     name: str | None = None,
+    bot_id: uuid.UUID | None = None,
 ) -> ThreadRow:
     apply(connection)
     created = connection.execute(
         """
-        INSERT INTO thread (account_id, name)
-        VALUES (%s, COALESCE(%s, 'New thread'))
+        INSERT INTO thread (account_id, name, bot_id)
+        VALUES (%s, COALESCE(%s, 'New thread'), %s)
         RETURNING id, account_id, name, summary, created_at
         """,
-        (account_id, name),
+        (account_id, name, bot_id),
     ).fetchone()
     if created is None:
         raise RuntimeError("thread was not stored")

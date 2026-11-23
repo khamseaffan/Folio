@@ -1,0 +1,288 @@
+import uuid
+from datetime import datetime
+from pathlib import Path
+
+import psycopg
+
+from app import thread
+from app.db import table_exists
+
+_MIGRATION = Path(__file__).resolve().parent.parent / "migrations" / "bot.sql"
+
+# id, account_id, name, job, heartbeat_every_minutes, heartbeat_next_at, current_thread_id,
+# created_at.
+BotRow = tuple[
+    uuid.UUID, uuid.UUID, str, str, int | None, datetime | None, uuid.UUID | None, datetime
+]
+
+MAX_BOTS = 20
+NAME_LIMIT = 40
+DEFAULT_NAME = "Folio"
+HEARTBEAT_CHOICES = (30, 60, 180, 360, 720, 1440)
+
+_COLUMNS = (
+    "id, account_id, name, job, heartbeat_every_minutes, heartbeat_next_at, "
+    "current_thread_id, created_at"
+)
+
+
+class BotError(Exception):
+    def __init__(self, code: str) -> None:
+        super().__init__(code)
+        # One of bad_name, name_taken, limit, bad_heartbeat, last_bot.
+        self.code = code
+
+
+def apply(connection: psycopg.Connection, force: bool = False) -> None:
+    # CREATE statements take table locks, and held inside a request they block other writers.
+    # The migration job passes force, so a change to an existing table still lands.
+    if not force and table_exists(connection, "bot"):
+        return
+    thread.apply(connection, force)
+    connection.execute(_MIGRATION.read_text())
+
+
+def _clean_name(name: str) -> str:
+    stripped = name.strip()
+    if not 1 <= len(stripped) <= NAME_LIMIT or "\x00" in stripped:
+        raise BotError("bad_name")
+    return stripped
+
+
+def create_bot(
+    connection: psycopg.Connection,
+    account_id: uuid.UUID,
+    name: str,
+    job: str = "",
+) -> BotRow:
+    apply(connection)
+    clean = _clean_name(name)
+    # Holding the account row makes two creations of the same account take turns, so the count
+    # below is not raced.
+    connection.execute("SELECT id FROM account WHERE id = %s FOR UPDATE", (account_id,))
+    total = connection.execute(
+        "SELECT count(*) FROM bot WHERE account_id = %s", (account_id,)
+    ).fetchone()
+    if total is not None and total[0] >= MAX_BOTS:
+        raise BotError("limit")
+    taken = connection.execute(
+        "SELECT 1 FROM bot WHERE account_id = %s AND lower(name) = lower(%s)",
+        (account_id, clean),
+    ).fetchone()
+    if taken is not None:
+        raise BotError("name_taken")
+    created = connection.execute(
+        """
+        INSERT INTO bot (account_id, name, job)
+        VALUES (%s, %s, %s)
+        RETURNING id
+        """,
+        (account_id, clean, job),
+    ).fetchone()
+    if created is None:
+        raise RuntimeError("bot was not stored")
+    made = thread.create_thread(connection, account_id, clean, created[0])
+    row = connection.execute(
+        f"""
+        UPDATE bot
+        SET current_thread_id = %s
+        WHERE id = %s
+          AND account_id = %s
+        RETURNING {_COLUMNS}
+        """,  # noqa: S608
+        (made[0], created[0], account_id),
+    ).fetchone()
+    if row is None:
+        raise RuntimeError("bot was not stored")
+    return row
+
+
+def list_bots(connection: psycopg.Connection, account_id: uuid.UUID) -> list[BotRow]:
+    apply(connection)
+    rows = connection.execute(
+        f"""
+        SELECT {_COLUMNS}
+        FROM bot
+        WHERE account_id = %s
+        ORDER BY created_at ASC, id ASC
+        """,  # noqa: S608
+        (account_id,),
+    ).fetchall()
+    return list(rows)
+
+
+def get_bot(
+    connection: psycopg.Connection, account_id: uuid.UUID, bot_id: uuid.UUID
+) -> BotRow | None:
+    apply(connection)
+    return connection.execute(
+        f"""
+        SELECT {_COLUMNS}
+        FROM bot
+        WHERE id = %s
+          AND account_id = %s
+        """,  # noqa: S608
+        (bot_id, account_id),
+    ).fetchone()
+
+
+def get_bot_by_name(
+    connection: psycopg.Connection, account_id: uuid.UUID, name: str
+) -> BotRow | None:
+    apply(connection)
+    return connection.execute(
+        f"""
+        SELECT {_COLUMNS}
+        FROM bot
+        WHERE account_id = %s
+          AND lower(name) = lower(%s)
+        """,  # noqa: S608
+        (account_id, name.strip()),
+    ).fetchone()
+
+
+def rename_bot(
+    connection: psycopg.Connection,
+    account_id: uuid.UUID,
+    bot_id: uuid.UUID,
+    name: str,
+) -> BotRow | None:
+    apply(connection)
+    clean = _clean_name(name)
+    taken = connection.execute(
+        """
+        SELECT 1
+        FROM bot
+        WHERE account_id = %s
+          AND lower(name) = lower(%s)
+          AND id <> %s
+        """,
+        (account_id, clean, bot_id),
+    ).fetchone()
+    if taken is not None:
+        raise BotError("name_taken")
+    return connection.execute(
+        f"""
+        UPDATE bot
+        SET name = %s
+        WHERE id = %s
+          AND account_id = %s
+        RETURNING {_COLUMNS}
+        """,  # noqa: S608
+        (clean, bot_id, account_id),
+    ).fetchone()
+
+
+def set_job(
+    connection: psycopg.Connection,
+    account_id: uuid.UUID,
+    bot_id: uuid.UUID,
+    job: str,
+) -> BotRow | None:
+    apply(connection)
+    return connection.execute(
+        f"""
+        UPDATE bot
+        SET job = %s
+        WHERE id = %s
+          AND account_id = %s
+        RETURNING {_COLUMNS}
+        """,  # noqa: S608
+        (job, bot_id, account_id),
+    ).fetchone()
+
+
+def set_heartbeat(
+    connection: psycopg.Connection,
+    account_id: uuid.UUID,
+    bot_id: uuid.UUID,
+    every_minutes: int | None,
+) -> BotRow | None:
+    apply(connection)
+    if every_minutes is not None and every_minutes not in HEARTBEAT_CHOICES:
+        raise BotError("bad_heartbeat")
+    return connection.execute(
+        f"""
+        UPDATE bot
+        SET heartbeat_every_minutes = %(every)s::integer,
+            heartbeat_next_at = CASE
+                WHEN %(every)s::integer IS NULL THEN NULL
+                ELSE now() + make_interval(mins => %(every)s::integer)
+            END
+        WHERE id = %(id)s
+          AND account_id = %(account)s
+        RETURNING {_COLUMNS}
+        """,  # noqa: S608
+        {"every": every_minutes, "id": bot_id, "account": account_id},
+    ).fetchone()
+
+
+def default_bot(connection: psycopg.Connection, account_id: uuid.UUID) -> BotRow:
+    """The oldest bot of the account, which an account always has."""
+    apply(connection)
+    row = connection.execute(
+        f"""
+        SELECT {_COLUMNS}
+        FROM bot
+        WHERE account_id = %s
+        ORDER BY created_at ASC, id ASC
+        LIMIT 1
+        """,  # noqa: S608
+        (account_id,),
+    ).fetchone()
+    if row is None:
+        raise RuntimeError("account has no bot")
+    return row
+
+
+def ensure_default_bot(connection: psycopg.Connection, account_id: uuid.UUID) -> BotRow:
+    apply(connection)
+    # The account row is held so two first requests do not both create Folio.
+    connection.execute("SELECT id FROM account WHERE id = %s FOR UPDATE", (account_id,))
+    existing = connection.execute(
+        f"""
+        SELECT {_COLUMNS}
+        FROM bot
+        WHERE account_id = %s
+        ORDER BY created_at ASC, id ASC
+        LIMIT 1
+        """,  # noqa: S608
+        (account_id,),
+    ).fetchone()
+    if existing is not None:
+        return existing
+    return create_bot(connection, account_id, DEFAULT_NAME)
+
+
+def bot_for_thread(
+    connection: psycopg.Connection, account_id: uuid.UUID, thread_id: uuid.UUID
+) -> BotRow | None:
+    apply(connection)
+    return connection.execute(
+        """
+        SELECT b.id, b.account_id, b.name, b.job, b.heartbeat_every_minutes,
+               b.heartbeat_next_at, b.current_thread_id, b.created_at
+        FROM bot b
+        JOIN thread t ON t.bot_id = b.id AND t.account_id = b.account_id
+        WHERE t.id = %s
+          AND t.account_id = %s
+        """,
+        (thread_id, account_id),
+    ).fetchone()
+
+
+def current_thread(
+    connection: psycopg.Connection, account_id: uuid.UUID, bot_id: uuid.UUID
+) -> thread.ThreadRow | None:
+    apply(connection)
+    row = connection.execute(
+        """
+        SELECT t.id, t.account_id, t.name, t.summary, t.created_at
+        FROM bot b
+        JOIN thread t ON t.id = b.current_thread_id AND t.account_id = b.account_id
+        WHERE b.id = %s
+          AND b.account_id = %s
+        """,
+        (bot_id, account_id),
+    ).fetchone()
+    return row

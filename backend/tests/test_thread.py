@@ -123,7 +123,8 @@ def test_list_threads_returns_only_that_account_oldest_first(accounts) -> None:
         )
         owner_threads = list_threads(connection, owner_id)
         allowed_threads = list_threads(connection, allowed_id)
-    assert [row[0] for row in owner_threads] == [older[0], newer[0]]
+    # Every account starts with Folio's own thread, which is newer than these.
+    assert [row[0] for row in owner_threads if row[2] != "Folio"] == [older[0], newer[0]]
     assert all(row[1] == owner_id for row in owner_threads)
     assert allowed_thread[0] in {row[0] for row in allowed_threads}
     assert newer[0] not in {row[0] for row in allowed_threads}
@@ -172,5 +173,6 @@ def test_apply_is_idempotent() -> None:
         ("name",),
         ("summary",),
         ("created_at",),
+        ("bot_id",),
     ]
     assert index == ("thread_account_id_created_at",)
