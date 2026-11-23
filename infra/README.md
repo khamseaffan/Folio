@@ -41,13 +41,26 @@ The AssemblyAI key (voice) is added the same way. Do it before the API deploys, 
 grep '^ASSEMBLYAI_API_KEY=' ../.env | cut -d= -f2- | gcloud secrets versions add assemblyai-api-key --data-file=-
 ```
 
+The Anthropic and Grok keys are added once by hand, in the same way. Do this before the next apply, because the api, worker, and research services bind both secrets and will fail to start while a secret has no version. The existing services are live, so the order matters:
+
+1. Make the secrets first: `terraform apply -target=google_secret_manager_secret.anthropic_api_key -target=google_secret_manager_secret.grok_ai_api_key`. A secret has to exist before it can get a value.
+2. Add a value to each, with the commands below.
+3. Apply Terraform as above.
+
+```bash
+grep '^ANTHROPIC_API_KEY=' ../.env | cut -d= -f2- | gcloud secrets versions add anthropic-api-key --data-file=-
+grep '^GROK_AI_API_KEY=' ../.env | cut -d= -f2- | gcloud secrets versions add grok-ai-api-key --data-file=-
+```
+
+A service reads a provider's key only when a tier is mapped to that provider. If you add a placeholder value, do not map a tier to that provider later without replacing it with the real key, because a fake-looking key would then be sent to the provider.
+
 ## Research
 
 Research runs use a second service and a second queue. All of them are in `research.tf`.
 
 - `folio-research` is a Cloud Run service. It uses its own image, built from `backend/Dockerfile.research`, which is the API image plus Chrome. It starts `app.research_worker:app`. It is not public. Only `folio-invoker` may call it. A call can last up to 30 minutes. It takes one call at a time per instance, has 4 GiB of memory and 2 CPUs, and runs 0 to 3 instances. The memory and CPU are a first guess. Measure a real run and change them.
 - `folio-research` is also a Cloud Tasks queue. It tries a task up to 4 times and runs at most 3 at once, so Chrome's memory stays bounded.
-- `folio-research` is also the service account of that service. It can read only the database URL, the OpenAI key, and the Tavily key.
+- `folio-research` is also the service account of that service. It can read only the database URL, the three model keys (OpenAI, Anthropic, and Grok), and the Tavily key.
 
 The API and the worker know the queue, the service address, and the invoker account, so they can put a research run on the queue. Their accounts may put tasks on the research queue, and the API's account may act as `folio-invoker`. The address of the research service is built from the project number, as the worker's is.
 

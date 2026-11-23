@@ -32,19 +32,19 @@ The colors are a cherry blossom morning in front of Mount Fuji.
 ## Models
 
 - The platform holds the provider keys.
-- `khamseaffan@gmail.com` selects the provider and the model in settings. Another account cannot. The starting selection is OpenAI and `gpt-6.1-sol`. Tools, memory, and the loop stay the same. Detail is in `docs/product/models.md`.
+- Folio has three model tiers, strong, standard, and light, each mapped to an entry in a model catalog by `FOLIO_MODEL_STRONG`, `FOLIO_MODEL_STANDARD`, and `FOLIO_MODEL_LIGHT`. The defaults are `gpt-6.1-sol`, `gpt-6.1-terra`, and `gpt-6-luna`, all OpenAI. The catalog also holds Anthropic and xAI models. Chat and scheduled runs use the standard tier to keep everyday cost down. Research uses all three. The admin sets the mapping in configuration. The person cannot choose a model and only sees the running model in the research banner. A settings screen is not built. Tools, memory, and the loop stay the same. Detail is in `docs/product/models.md`.
 - The call goes through a LangChain chat model inside the LangGraph loop. The website does not call the model.
 - Each email stops at 10 million recorded total tokens unless that cap is raised. The cap and the stop stay with the email after the account is deleted. The person sees tokens and the file byte count.
 
 ## Harness
 
 - The loop is LangGraph, in the API and the worker. The agent has tools and memory.
-- The brain is a LangChain chat model. The developer selects the provider and the model. The graph, the tools, and the memory stay the same.
+- The brain is a LangChain chat model. The admin maps each tier to a provider and a model. The graph, the tools, and the memory stay the same.
 - The model chooses the tool, the memory, and the words. Code runs a gate before the tool. The model does not decide that a gate passed.
 - OpenClaw and Hermes are not the core. Google ADK is not the loop. The Vercel AI SDK does not call the model.
 - Chat runs in the API request. It reads `profile.md`, the thread window, and files it looks up.
 - An ability is a way of working the agent remembers for that account. Detail is in `docs/product/abilities.md`.
-- Research runs on the worker and writes one report. Detail is in `docs/product/research.md`.
+- Research runs on the worker and writes one report. It is a LangGraph graph of three nodes, plan, research, and write, and each node runs on the tier that suits it: strong plans and writes, standard searches and decides, light digests pages. The model ends reading with the `finish_reading` tool. The limits in code are unchanged. Detail is in `docs/product/research.md`.
 - A scheduled run uses the same worker. It runs the task the person described and writes a message or a report. Detail is in `docs/product/schedules.md`.
 - The worker drives the browser. Detail is in `docs/product/browser.md`.
 - A scheduled run does not send email or write to Drive. It may open the web when the task needs it. A send on a website runs only after the person confirms that exact send. Detail is in `docs/product/confirmations.md`.

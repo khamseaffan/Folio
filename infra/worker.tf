@@ -32,6 +32,18 @@ resource "google_secret_manager_secret_iam_member" "worker_openai" {
   member    = "serviceAccount:${google_service_account.worker.email}"
 }
 
+resource "google_secret_manager_secret_iam_member" "worker_anthropic" {
+  secret_id = google_secret_manager_secret.anthropic_api_key.id
+  role      = "roles/secretmanager.secretAccessor"
+  member    = "serviceAccount:${google_service_account.worker.email}"
+}
+
+resource "google_secret_manager_secret_iam_member" "worker_grok" {
+  secret_id = google_secret_manager_secret.grok_ai_api_key.id
+  role      = "roles/secretmanager.secretAccessor"
+  member    = "serviceAccount:${google_service_account.worker.email}"
+}
+
 resource "google_secret_manager_secret_iam_member" "worker_tavily" {
   secret_id = google_secret_manager_secret.tavily_api_key.id
   role      = "roles/secretmanager.secretAccessor"
@@ -145,6 +157,8 @@ resource "google_cloud_run_v2_service" "worker" {
     google_project_service.enabled,
     google_secret_manager_secret_iam_member.worker_database_url,
     google_secret_manager_secret_iam_member.worker_openai,
+    google_secret_manager_secret_iam_member.worker_anthropic,
+    google_secret_manager_secret_iam_member.worker_grok,
     google_secret_manager_secret_iam_member.worker_tavily,
     google_secret_manager_secret_version.database_url,
   ]
