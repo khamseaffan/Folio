@@ -14,14 +14,32 @@ export type Thread = {
   working_kind: string | null;
   // When the newest message was written, so the page can tell that one arrived without it.
   latest_message_at: string | null;
+  // The bot this thread belongs to. Null for a thread made before bots, which is an older
+  // conversation of the account's first bot. A single thread's answer does not carry it.
+  botId: string | null;
 };
 
+// A bot is one conversation: its current thread. Its other threads are older conversations.
+export type Bot = {
+  id: string;
+  name: string;
+  job: string;
+  heartbeatEveryMinutes: number | null;
+  currentThreadId: string;
+  // True while a run of this bot is queued or working.
+  working: boolean;
+};
+
+// Besides chat, failure and the other kinds, a thread holds inline lines: "handoff_in" (a
+// message from another bot), "handoff_out" (a message sent to another bot) and "heartbeat".
 export type ThreadMessage = {
   id: string;
   role: string;
   kind: string;
   body: string;
   created_at: string;
+  // The other bot's name at the time, on a handoff line.
+  peerName?: string | null;
 };
 
 export type ThreadWithMessages = Thread & {
@@ -202,11 +220,14 @@ function threadFrom(body: unknown): Thread | null {
   const name = textField(body, "name");
   const createdAt = textField(body, "created_at");
   if (id === null || id === "" || name === null || createdAt === null) return null;
+  const botId = body.bot_id;
+  if (botId !== undefined && botId !== null && typeof botId !== "string") return null;
   return { id, name, created_at: createdAt, working: body.working === true,
     working_since: typeof body.working_since === "string" ? body.working_since : null,
     working_kind: typeof body.working_kind === "string" ? body.working_kind : null,
     latest_message_at:
       typeof body.latest_message_at === "string" ? body.latest_message_at : null,
+    botId: typeof botId === "string" && botId !== "" ? botId : null,
   };
 }
 
@@ -227,7 +248,16 @@ function messageFrom(body: unknown): ThreadMessage | null {
   ) {
     return null;
   }
-  return { id, role, kind, body: messageBody, created_at: createdAt };
+  const peerName = body.peer_name;
+  if (peerName !== undefined && peerName !== null && typeof peerName !== "string") return null;
+  return {
+    id,
+    role,
+    kind,
+    body: messageBody,
+    created_at: createdAt,
+    ...(peerName === undefined ? {} : { peerName }),
+  };
 }
 
 function threadListFrom(body: unknown): Thread[] | null {
@@ -271,22 +301,7 @@ export async function listThreads(): Promise<ApiResult<Thread[]>> {
   return threadCall(result, threadListFrom);
 }
 
-export async function createThread(): Promise<ApiResult<Thread>> {
-  const result = await call("/threads", "POST");
-  if ("kind" in result) return result;
-  return threadCall(result, threadFrom);
-}
-
-export async function renameThread(id: string, name: string): Promise<ApiResult<Thread>> {
-  const result = await call(
-    `/threads/${encodeURIComponent(id)}`,
-    "PATCH",
-    JSON.stringify({ name }),
-  );
-  if ("kind" in result) return result;
-  return threadCall(result, threadFrom);
-}
-
+// Deletes an older conversation. A bot's current conversation is refused with a sentence.
 export async function deleteThread(id: string): Promise<ApiResult<true>> {
   const result = await call(`/threads/${encodeURIComponent(id)}`, "DELETE");
   if ("kind" in result) return result;
@@ -298,6 +313,75 @@ export async function getThread(id: string): Promise<ApiResult<ThreadWithMessage
   const result = await call(`/threads/${encodeURIComponent(id)}`, "GET");
   if ("kind" in result) return result;
   return threadCall(result, threadPageFrom);
+}
+
+function botFrom(body: unknown): Bot | null {
+  if (!isRecord(body)) return null;
+  const id = textField(body, "id");
+  const name = textField(body, "name");
+  const job = textField(body, "job");
+  const every = body.heartbeat_every_minutes;
+  const currentThreadId = textField(body, "current_thread_id");
+  if (id === null || id === "" || name === null || job === null) return null;
+  if (every !== null && (typeof every !== "number" || !Number.isInteger(every))) return null;
+  if (currentThreadId === null || currentThreadId === "") return null;
+  if (typeof body.working !== "boolean") return null;
+  return {
+    id,
+    name,
+    job,
+    heartbeatEveryMinutes: every,
+    currentThreadId,
+    working: body.working,
+  };
+}
+
+function botListFrom(body: unknown): Bot[] | null {
+  if (!Array.isArray(body)) return null;
+  const bots: Bot[] = [];
+  for (const item of body) {
+    const bot = botFrom(item);
+    if (bot === null) return null;
+    bots.push(bot);
+  }
+  return bots;
+}
+
+export type BotPatch = {
+  name?: string;
+  job?: string;
+  heartbeatEveryMinutes?: number | null;
+};
+
+export async function getBots(): Promise<ApiResult<Bot[]>> {
+  const result = await call("/bots", "GET");
+  if ("kind" in result) return result;
+  return classify(result, botListFrom);
+}
+
+export async function createBot(name: string, job: string): Promise<ApiResult<Bot>> {
+  const result = await call("/bots", "POST", JSON.stringify({ name, job }));
+  if ("kind" in result) return result;
+  return classify(result, botFrom);
+}
+
+export async function updateBot(id: string, patch: BotPatch): Promise<ApiResult<Bot>> {
+  const body: Record<string, string | number | null> = {};
+  if (patch.name !== undefined) body.name = patch.name;
+  if (patch.job !== undefined) body.job = patch.job;
+  if (patch.heartbeatEveryMinutes !== undefined) {
+    body.heartbeat_every_minutes = patch.heartbeatEveryMinutes;
+  }
+  const result = await call(`/bots/${encodeURIComponent(id)}`, "PATCH", JSON.stringify(body));
+  if ("kind" in result) return result;
+  return classify(result, botFrom);
+}
+
+export async function deleteBot(id: string): Promise<ApiResult<true>> {
+  const result = await call(`/bots/${encodeURIComponent(id)}`, "DELETE");
+  if ("kind" in result) return result;
+  if (result.status === 204) return { kind: "value", value: true };
+  return classify(result, () => true);
 }
 
 export type ActivityLine = {
@@ -597,9 +681,27 @@ export async function getUsage(): Promise<ApiResult<TokenTotals>> {
   return classify(result, usageFrom);
 }
 
-export type KnowledgeItem = { id: string; name: string; byte_size: number; updated_at: string };
+// The owner is "shared" for a note every bot reads, or the name of the bot that owns it.
+export type KnowledgeItem = {
+  id: string;
+  name: string;
+  byte_size: number;
+  updated_at: string;
+  owner: string;
+};
 export type KnowledgeFile = KnowledgeItem & { body: string };
-export type AbilityItem = { id: string; name: string; body: string; updated_at: string };
+export type AbilityItem = {
+  id: string;
+  name: string;
+  body: string;
+  updated_at: string;
+  owner: string;
+};
+
+// The notes and abilities a bot sees: its own and the shared ones.
+function botQuery(botId: string | null): string {
+  return botId === null ? "" : `?bot=${encodeURIComponent(botId)}`;
+}
 
 function knowledgeItemFrom(body: unknown): KnowledgeItem | null {
   if (!isRecord(body)) return null;
@@ -607,8 +709,10 @@ function knowledgeItemFrom(body: unknown): KnowledgeItem | null {
   const name = textField(body, "name");
   const size = countField(body, "byte_size");
   const updatedAt = textField(body, "updated_at");
+  const owner = textField(body, "owner");
   if (id === null || id === "" || name === null || size === null || updatedAt === null) return null;
-  return { id, name, byte_size: size, updated_at: updatedAt };
+  if (owner === null) return null;
+  return { id, name, byte_size: size, updated_at: updatedAt, owner };
 }
 
 function knowledgeListFrom(body: unknown): KnowledgeItem[] | null {
@@ -636,8 +740,10 @@ function abilityFrom(body: unknown): AbilityItem | null {
   const name = textField(body, "name");
   const text = textField(body, "body");
   const updatedAt = textField(body, "updated_at");
+  const owner = textField(body, "owner");
   if (id === null || id === "" || name === null || text === null || updatedAt === null) return null;
-  return { id, name, body: text, updated_at: updatedAt };
+  if (owner === null) return null;
+  return { id, name, body: text, updated_at: updatedAt, owner };
 }
 
 function abilityListFrom(body: unknown): AbilityItem[] | null {
@@ -651,20 +757,23 @@ function abilityListFrom(body: unknown): AbilityItem[] | null {
   return items;
 }
 
-export async function listKnowledge(): Promise<ApiResult<KnowledgeItem[]>> {
-  const result = await call("/knowledge", "GET");
+export async function listKnowledge(botId: string | null): Promise<ApiResult<KnowledgeItem[]>> {
+  const result = await call(`/knowledge${botQuery(botId)}`, "GET");
   if ("kind" in result) return result;
   return classify(result, knowledgeListFrom);
 }
 
-export async function getKnowledge(id: string): Promise<ApiResult<KnowledgeFile>> {
-  const result = await call(`/knowledge/${encodeURIComponent(id)}`, "GET");
+export async function getKnowledge(
+  id: string,
+  botId: string | null,
+): Promise<ApiResult<KnowledgeFile>> {
+  const result = await call(`/knowledge/${encodeURIComponent(id)}${botQuery(botId)}`, "GET");
   if ("kind" in result) return result;
   return classify(result, knowledgeFileFrom);
 }
 
-export async function listAbilities(): Promise<ApiResult<AbilityItem[]>> {
-  const result = await call("/abilities", "GET");
+export async function listAbilities(botId: string | null): Promise<ApiResult<AbilityItem[]>> {
+  const result = await call(`/abilities${botQuery(botId)}`, "GET");
   if ("kind" in result) return result;
   return classify(result, abilityListFrom);
 }
@@ -721,6 +830,8 @@ export type ReportItem = {
   name: string;
   question: string;
   created_at: string;
+  // The bot that wrote the report. Null when it was written before bots or its bot is gone.
+  botName: string | null;
 };
 
 export type ReportSource = {
@@ -746,7 +857,9 @@ function reportItemFrom(body: unknown): ReportItem | null {
   if (id === null || id === "" || name === null || question === null || createdAt === null) {
     return null;
   }
-  return { id, name, question, created_at: createdAt };
+  const botName = body.bot_name;
+  if (botName !== null && typeof botName !== "string") return null;
+  return { id, name, question, created_at: createdAt, botName };
 }
 
 function reportSourceFrom(body: unknown): ReportSource | null {

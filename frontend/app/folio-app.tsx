@@ -16,9 +16,11 @@ import {
 import type { ComponentType, SVGProps } from "react";
 import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import {
-  createThread,
+  createBot,
+  deleteBot,
   deleteThread,
   getActivity,
+  getBots,
   getReady,
   getSession,
   getThread,
@@ -27,13 +29,15 @@ import {
   postSignIn,
   postSignOut,
   postStop,
-  renameThread,
   streamThreadMessage,
   streamThreadRetry,
+  updateBot,
   type Account,
   type ActivityLine,
   type ApiDown,
   type ApiMessage,
+  type Bot,
+  type BotPatch,
   type Thread,
   type ThreadMessage,
   type ThreadWithMessages,
@@ -53,7 +57,8 @@ import { ProfilePanel } from "./profile-panel";
 import { Files } from "./files";
 import { Reports } from "./reports";
 import { Settings } from "./settings";
-import { ThreadList } from "./thread-list";
+import { BotList } from "./bot-list";
+import { BotSettings } from "./bot-settings";
 import { AttachButton, AttachmentChips, plainBody, referenceLine, useAttachments } from "./attach";
 import { VoiceButton } from "./voice-button";
 
@@ -94,13 +99,21 @@ function Mark() {
 function toolStatus(name: string): string {
   switch (name) {
     case "list_threads":
-      return "Looking at your threads";
-    case "create_thread":
-      return "Creating a thread";
-    case "rename_thread":
-      return "Renaming the thread";
+      return "Looking at your conversations";
     case "delete_thread":
-      return "Deleting the thread";
+      return "Deleting an older conversation";
+    case "message_bot":
+      return "Messaging another bot";
+    case "list_bots":
+      return "Looking at your bots";
+    case "create_bot":
+      return "Creating a bot";
+    case "rename_bot":
+    case "set_bot_job":
+    case "set_heartbeat":
+      return "Changing a bot";
+    case "delete_bot":
+      return "Deleting a bot";
     case "list_knowledge":
       return "Looking at your notes";
     case "search_knowledge":
@@ -229,6 +242,7 @@ function threadSummary(thread: Thread): Thread {
     working_since: thread.working_since,
     working_kind: thread.working_kind,
     latest_message_at: thread.latest_message_at,
+    botId: thread.botId,
   };
 }
 
@@ -240,8 +254,44 @@ function withListed(page: Thread, listed: Thread | undefined): Thread {
     working_since: listed ? listed.working_since : page.working_since,
     working_kind: listed ? listed.working_kind : page.working_kind,
     latest_message_at: listed?.latest_message_at ?? page.latest_message_at,
+    botId: listed?.botId ?? page.botId,
   };
 }
+
+// A bot's older conversations: its threads other than any bot's current one. A thread made
+// before bots has no bot and belongs to the account's first bot, which is Folio.
+function olderOf(bot: Bot | null, bots: Bot[], threads: Thread[]): Thread[] {
+  if (bot === null) return [];
+  const current = new Set(bots.map((item) => item.currentThreadId));
+  const first = bots[0]?.id ?? null;
+  return threads.filter(
+    (thread) =>
+      !current.has(thread.id) &&
+      (thread.botId === bot.id || (thread.botId === null && bot.id === first)),
+  );
+}
+
+// A handoff or heartbeat line is plain text in the thread, apart from the chat bubbles.
+function EventLine({ message }: { message: ThreadMessage }) {
+  const peer = message.peerName ?? "another bot";
+  if (message.kind === "heartbeat") {
+    return (
+      <div className="event-line">
+        <p className="event-body">{message.body}</p>
+      </div>
+    );
+  }
+  return (
+    <div className="event-line">
+      <p className="event-head">
+        {message.kind === "handoff_in" ? `Message from ${peer}` : `Messaged ${peer}`}
+      </p>
+      <p className="event-body">{message.body}</p>
+    </div>
+  );
+}
+
+const EVENT_KINDS = new Set(["handoff_in", "handoff_out", "heartbeat"]);
 
 const POLL_MS = 20000;
 
@@ -440,6 +490,11 @@ export function FolioApp() {
   const [accountEmail, setAccountEmail] = useState<string | null>(null);
   const [threads, setThreads] = useState<Thread[]>([]);
   const [threadsLoaded, setThreadsLoaded] = useState(false);
+  const [bots, setBots] = useState<Bot[]>([]);
+  // The selected bot. The open thread is its current conversation or one of its older ones.
+  const [openBotId, setOpenBotId] = useState<string | null>(null);
+  // The bot whose settings are open, if any.
+  const [settingsBotId, setSettingsBotId] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ThreadMessage[]>([]);
   const [draft, setDraft] = useState("");
@@ -469,6 +524,8 @@ export function FolioApp() {
   // What the page last knew about the open thread, to tell when something changed without it.
   const knownOpen = useRef<{ id: string; latest: string | null; working: boolean } | null>(null);
   const threadsRef = useRef<Thread[]>([]);
+  const botsRef = useRef<Bot[]>([]);
+  const openBotIdRef = useRef<string | null>(null);
 
   // Google sends the person back to /?drive=connected or /?drive=failed. The shell shows the page that
   // explains it, then removes the value so a reload does not repeat the line.
@@ -510,6 +567,9 @@ export function FolioApp() {
     setDisplayName(null);
     setAccountEmail(null);
     setThreads([]);
+    setBots([]);
+    setOpenBotId(null);
+    setSettingsBotId(null);
     setOpenId(null);
     setMessages([]);
     setDraft("");
@@ -552,34 +612,45 @@ export function FolioApp() {
     const generation = ++requestGeneration.current;
     let active = true;
     void (async () => {
-      const listed = await listThreads();
+      // The bots first: reading them can make a bot's missing current thread, which the
+      // thread list then includes.
+      const listedBots = await getBots();
+      const listed = listedBots.kind === "value" ? await listThreads() : listedBots;
       if (!active || requestGeneration.current !== generation) return;
-      if (listed.kind === "down") {
+      const failed = listedBots.kind !== "value" ? listedBots : listed.kind !== "value" ? listed : null;
+      if (failed !== null && failed.kind === "down") {
         setDown(true);
         setThreadsLoaded(true);
         return;
       }
-      if (listed.kind === "message") {
-        if (listed.unauthorized) {
-          await endSession(listed.message, () => active);
+      if (failed !== null && failed.kind === "message") {
+        if (failed.unauthorized) {
+          await endSession(failed.message, () => active);
           return;
         }
-        setNotice(listed.message);
+        setNotice(failed.message);
         setThreads([]);
+        setBots([]);
+        setOpenBotId(null);
         setOpenId(null);
         setMessages([]);
         setThreadsLoaded(true);
         return;
       }
+      if (listedBots.kind !== "value" || listed.kind !== "value") return;
       setThreads(listed.value);
-      const newest = threadsNewestFirst(listed.value)[0];
-      if (newest === undefined) {
+      setBots(listedBots.value);
+      // The first bot is the account's oldest, Folio, unless it was renamed.
+      const first = listedBots.value[0];
+      if (first === undefined) {
+        setOpenBotId(null);
         setOpenId(null);
         setMessages([]);
         setThreadsLoaded(true);
         return;
       }
-      const opened = await getThread(newest.id);
+      setOpenBotId(first.id);
+      const opened = await getThread(first.currentThreadId);
       if (!active || requestGeneration.current !== generation) return;
       if (opened.kind === "down") {
         setDown(true);
@@ -599,9 +670,9 @@ export function FolioApp() {
       }
       const page = opened.value;
       setThreads((current) =>
-        current.map((thread) =>
-          thread.id === page.id ? withListed(page, thread) : thread,
-        ),
+        current.some((thread) => thread.id === page.id)
+          ? current.map((thread) => (thread.id === page.id ? withListed(page, thread) : thread))
+          : [...current, { ...threadSummary(page), botId: first.id }],
       );
       setOpenId(page.id);
       setMessages(page.messages);
@@ -616,6 +687,8 @@ export function FolioApp() {
     threadsRef.current = threads;
     messagesRef.current = messages;
     openIdRef.current = openId;
+    botsRef.current = bots;
+    openBotIdRef.current = openBotId;
   });
 
   // True when the thread's messages were loaded again. A failure or a skipped load is false,
@@ -656,24 +729,37 @@ export function FolioApp() {
       pollBusy.current = true;
       const edits = listEdits.current;
       try {
-        const listed = await listThreads();
+        const [listedBots, listed] = await Promise.all([getBots(), listThreads()]);
         if (!active) return;
         if (listed.kind === "value") {
           if (listEdits.current !== edits) return;
           setThreads(listed.value);
+          const freshBots = listedBots.kind === "value" ? listedBots.value : botsRef.current;
+          if (listedBots.kind === "value") setBots(listedBots.value);
           const id = openIdRef.current;
           const now = listed.value.find((thread) => thread.id === id);
           const before = knownOpen.current;
           // A turn of the person's own records its result itself, so it is left alone here.
           if (acting.current || id === null) return;
           if (now === undefined) {
-            // Deleted elsewhere, so show the empty chat as a delete here does.
-            requestGeneration.current += 1;
+            // Deleted elsewhere, with its bot or as an older conversation. Show the bot's own
+            // conversation, or the first bot's when the bot is gone.
+            const generation = ++requestGeneration.current;
             knownOpen.current = null;
-            setOpenId(null);
-            setMessages([]);
             setDraft("");
             setToolLine(null);
+            const fallback =
+              freshBots.find((bot) => bot.id === openBotIdRef.current) ?? freshBots[0] ?? null;
+            setOpenBotId(fallback?.id ?? null);
+            const page = fallback === null ? null : await getThread(fallback.currentThreadId);
+            if (!active || requestGeneration.current !== generation) return;
+            if (page !== null && page.kind === "value") {
+              setOpenId(page.value.id);
+              setMessages(page.value.messages);
+            } else {
+              setOpenId(null);
+              setMessages([]);
+            }
             return;
           }
           const changed =
@@ -835,48 +921,21 @@ export function FolioApp() {
     setNotice(result.message);
   }
 
-  function remember(page: ThreadWithMessages) {
+  function remember(page: ThreadWithMessages, botId: string) {
     setThreads((current) => {
       const exists = current.some((thread) => thread.id === page.id);
-      if (!exists) return [...current, threadSummary(page)];
+      if (!exists) return [...current, { ...threadSummary(page), botId }];
       return current.map((thread) =>
         thread.id === page.id ? withListed(page, thread) : thread,
       );
     });
+    setOpenBotId(botId);
     setOpenId(page.id);
     setMessages(page.messages);
   }
 
-  async function onNewThread() {
-    if (acting.current || pending) return;
-    acting.current = true;
-    const generation = ++requestGeneration.current;
-    setPending(true);
-    setNotice(null);
-    try {
-      const result = await createThread();
-      if (requestGeneration.current !== generation) return;
-      if (result.kind !== "value") {
-        await showChatError(result);
-        return;
-      }
-      const created = threadSummary(result.value);
-      listEdits.current += 1;
-      setThreads((current) =>
-        current.some((thread) => thread.id === created.id) ? current : [...current, created],
-      );
-      setOpenId(created.id);
-      setMessages([]);
-      setDraft("");
-      setToolLine(null);
-      setThreadsLoaded(true);
-    } finally {
-      acting.current = false;
-      if (requestGeneration.current === generation) setPending(false);
-    }
-  }
-
-  async function onOpenThread(id: string) {
+  // Shows a thread of a bot: its current conversation, or one of its older ones.
+  async function onOpenThread(id: string, botId: string) {
     if (acting.current || pending || id === openId) return;
     acting.current = true;
     const generation = ++requestGeneration.current;
@@ -889,7 +948,7 @@ export function FolioApp() {
         await showChatError(result);
         return;
       }
-      remember(result.value);
+      remember(result.value, botId);
       setDraft("");
       setToolLine(null);
     } finally {
@@ -898,7 +957,24 @@ export function FolioApp() {
     }
   }
 
+  function onOpenBot(botId: string) {
+    const bot = bots.find((item) => item.id === botId);
+    if (bot === undefined) return;
+    if (bot.currentThreadId === openId) {
+      setOpenBotId(bot.id);
+      return;
+    }
+    void onOpenThread(bot.currentThreadId, bot.id);
+  }
+
+  async function refreshBots() {
+    const listed = await getBots();
+    if (listed.kind === "value") setBots(listed.value);
+  }
+
   async function refreshThreads(threadId: string, generation: number) {
+    // A turn can create, rename or delete a bot, so the bots are read again too.
+    void refreshBots();
     const listed = await listThreads();
     if (listed.kind !== "value") {
       if (requestGeneration.current === generation) await showChatError(listed);
@@ -927,7 +1003,7 @@ export function FolioApp() {
         };
       }
     }
-    // The agent may have deleted the thread it was in.
+    // The thread can be gone with its bot, deleted from another bot's chat.
     if (requestGeneration.current === generation && !listed.value.some((t) => t.id === threadId)) {
       setOpenId(null);
       setMessages([]);
@@ -941,34 +1017,69 @@ export function FolioApp() {
     return null;
   }
 
-  async function onRenameThread(id: string, name: string): Promise<string | null> {
-    const result = await renameThread(id, name);
-    if (result.kind === "value") {
-      listEdits.current += 1;
-      setThreads((current) =>
-        current.map((thread) =>
-          thread.id === id ? withListed(result.value, thread) : thread,
-        ),
-      );
-      return null;
-    }
-    return refusal(result);
+  // Clears the open thread, stopping a reply that is still being typed into it.
+  function closeOpen() {
+    requestGeneration.current += 1;
+    streamAbort.current?.abort();
+    setOpenId(null);
+    setMessages([]);
+    setDraft("");
+    setStreaming(false);
+    setWorking(false);
+    setToolLine(null);
   }
 
-  async function onDeleteThread(id: string): Promise<string | null> {
+  async function onDeleteOlder(id: string): Promise<string | null> {
     const result = await deleteThread(id);
     if (result.kind !== "value") return refusal(result);
     listEdits.current += 1;
     setThreads((current) => current.filter((thread) => thread.id !== id));
     if (id === openId) {
-      requestGeneration.current += 1;
-      streamAbort.current?.abort();
-      setOpenId(null);
-      setMessages([]);
-      setDraft("");
-      setStreaming(false);
-      setWorking(false);
-      setToolLine(null);
+      // Back to the bot's own conversation.
+      closeOpen();
+      const bot = bots.find((item) => item.id === openBotId);
+      if (bot !== undefined) void onOpenThread(bot.currentThreadId, bot.id);
+    }
+    return null;
+  }
+
+  async function onCreateBot(name: string, job: string): Promise<string | null> {
+    const result = await createBot(name, job);
+    if (result.kind !== "value") return refusal(result);
+    const made = result.value;
+    listEdits.current += 1;
+    setBots((current) => [...current.filter((bot) => bot.id !== made.id), made]);
+    go("chat");
+    await onOpenThread(made.currentThreadId, made.id);
+    return null;
+  }
+
+  async function onSaveBot(botId: string, patch: BotPatch): Promise<string | null> {
+    const result = await updateBot(botId, patch);
+    if (result.kind !== "value") return refusal(result);
+    const saved = result.value;
+    listEdits.current += 1;
+    setBots((current) => current.map((bot) => (bot.id === saved.id ? saved : bot)));
+    return null;
+  }
+
+  async function onDeleteBot(botId: string): Promise<string | null> {
+    const result = await deleteBot(botId);
+    if (result.kind !== "value") return refusal(result);
+    const gone = bots.find((bot) => bot.id === botId);
+    const remaining = bots.filter((bot) => bot.id !== botId);
+    listEdits.current += 1;
+    setBots(remaining);
+    // Its conversation and older conversations went with it.
+    setThreads((current) =>
+      current.filter((thread) => thread.botId !== botId && thread.id !== gone?.currentThreadId),
+    );
+    setSettingsBotId(null);
+    if (botId === openBotId) {
+      closeOpen();
+      const next = remaining[0];
+      setOpenBotId(next?.id ?? null);
+      if (next !== undefined) void onOpenThread(next.currentThreadId, next.id);
     }
     return null;
   }
@@ -979,6 +1090,8 @@ export function FolioApp() {
     const sentFiles = attach.ready;
     if (typed.trim() === "" && sentFiles.length === 0) return;
     if (openId === null || acting.current || pending || streaming || attach.busy) return;
+    // An older conversation is read-only. The server refuses a message to it as well.
+    if (!bots.some((bot) => bot.currentThreadId === openId)) return;
     // The message names each attached file, so the assistant knows which stored file is meant.
     const text =
       sentFiles.length === 0
@@ -1096,6 +1209,7 @@ export function FolioApp() {
 
   async function onRetry() {
     if (openId === null || acting.current || pending || streaming) return;
+    if (!bots.some((bot) => bot.currentThreadId === openId)) return;
     if (!messages.some((message) => message.kind === "failure")) return;
     const threadId = openId;
     const assistantId = retryTarget(messages);
@@ -1218,6 +1332,12 @@ export function FolioApp() {
   const landing = view === "signed-out" || view === "link-email";
   const visibleThreads = threadsNewestFirst(threads);
   const openThread = visibleThreads.find((thread) => thread.id === openId) ?? null;
+  const openBot = bots.find((bot) => bot.id === openBotId) ?? null;
+  const settingsBot = bots.find((bot) => bot.id === settingsBotId) ?? null;
+  const olderThreads = olderOf(openBot, bots, visibleThreads);
+  // The open thread is an older conversation when it is no bot's current one.
+  const readOnly = openThread !== null && !bots.some((bot) => bot.currentThreadId === openThread.id);
+  const speaker = openBot?.name ?? "Folio";
   const page: Page = settingsOpen
     ? "settings"
     : reportsOpen
@@ -1356,20 +1476,23 @@ export function FolioApp() {
                 <Mark />
                 Folio
               </span>
-              <ThreadList
-                threads={visibleThreads}
-                openId={openId}
+              <BotList
+                bots={bots}
+                openBotId={openBotId}
+                openThreadId={openId}
+                older={olderThreads}
                 disabled={pending}
                 onOpen={(id) => {
                   go("chat");
-                  void onOpenThread(id);
+                  onOpenBot(id);
                 }}
-                onCreate={() => {
+                onOpenOlder={(id) => {
                   go("chat");
-                  void onNewThread();
+                  if (openBotId !== null) void onOpenThread(id, openBotId);
                 }}
-                onRename={onRenameThread}
-                onDelete={onDeleteThread}
+                onSettings={setSettingsBotId}
+                onCreate={onCreateBot}
+                onDeleteOlder={onDeleteOlder}
               />
               <nav aria-label="Account">
                 {navItems.map((item) => (
@@ -1441,7 +1564,13 @@ export function FolioApp() {
                 <Files reloadKey={reloadKey} onSignedOut={settingsSignedOut} onDown={settingsDown} />
               ) : null}
               {threadsLoaded && page === "profile" ? (
-                <ProfilePanel reloadKey={reloadKey} onSignedOut={settingsSignedOut} onDown={settingsDown} />
+                <ProfilePanel
+                  reloadKey={reloadKey}
+                  botId={openBot?.id ?? null}
+                  botName={openBot?.name ?? null}
+                  onSignedOut={settingsSignedOut}
+                  onDown={settingsDown}
+                />
               ) : null}
               {threadsLoaded && page === "integrations" ? (
                 <Integrations
@@ -1454,23 +1583,38 @@ export function FolioApp() {
                 openThread ? (
                   <section
                     className={messages.length === 0 ? "thread thread-empty" : "thread"}
-                    aria-label={openThread.name}
+                    aria-label={readOnly || openBot === null ? openThread.name : openBot.name}
                   >
                     <header className="top">
-                      <h1 className="thread-name">{openThread.name}</h1>
+                      <h1 className="thread-name">
+                        {readOnly || openBot === null ? openThread.name : openBot.name}
+                      </h1>
+                      {readOnly ? <span className="chip">Older conversation</span> : null}
+                      {openBot !== null ? (
+                        <button
+                          type="button"
+                          className="top-settings"
+                          aria-label={`Settings for ${openBot.name}`}
+                          onClick={() => setSettingsBotId(openBot.id)}
+                        >
+                          <Cog6ToothIcon aria-hidden="true" />
+                        </button>
+                      ) : null}
                     </header>
                     {messages.length === 0 ? (
                       <div className="welcome">
                         <p className="welcome-hello">Hello, {displayName}</p>
-                        <h2>How can I help today?</h2>
+                        <h2>{readOnly ? "This conversation is empty." : "How can I help today?"}</h2>
                       </div>
                     ) : (
                       <div className="messages" ref={messagePane} tabIndex={0} aria-label="Messages">
                         {messages.map((message) =>
-                          message.kind === "failure" ? (
+                          EVENT_KINDS.has(message.kind) ? (
+                            <EventLine key={message.id} message={message} />
+                          ) : message.kind === "failure" ? (
                             <div className="failure-row" key={message.id}>
                               <p className="failure-line">{message.body}</p>
-                              {streaming ? null : (
+                              {streaming || readOnly ? null : (
                                 <button
                                   type="button"
                                   className="quiet retry"
@@ -1488,19 +1632,19 @@ export function FolioApp() {
                               key={message.id}
                               className={message.role === "person" ? "message person" : "message reply"}
                             >
-                              <span className="speaker">{message.role === "person" ? "You" : "Folio"}</span>
+                              <span className="speaker">{message.role === "person" ? "You" : speaker}</span>
                               {plainBody(message.body)}
                             </p>
                           ) : (
                             <div key={message.id} className="message reply">
-                              <span className="speaker">Folio</span>
+                              <span className="speaker">{speaker}</span>
                               <Markdown text={message.body} />
                             </div>
                           ),
                         )}
                         {working ? (
                           <div className="message reply working">
-                            <span className="dots" role="status" aria-label="Folio is working">
+                            <span className="dots" role="status" aria-label={`${speaker} is working`}>
                               <span className="dot" aria-hidden="true" />
                               <span className="dot" aria-hidden="true" />
                               <span className="dot" aria-hidden="true" />
@@ -1519,21 +1663,39 @@ export function FolioApp() {
                         kind={openThread.working_kind}
                       />
                     ) : null}
+                    {readOnly ? (
+                      <div className="readonly-bar">
+                        <p id="readonly-reason">
+                          This is an older conversation. It can be read, not continued.
+                        </p>
+                        {openBot !== null ? (
+                          <button
+                            type="button"
+                            className="quiet"
+                            onClick={() => onOpenBot(openBot.id)}
+                            disabled={pending}
+                          >
+                            Back to {openBot.name}
+                          </button>
+                        ) : null}
+                      </div>
+                    ) : null}
                     <AttachmentChips items={attach.items} notice={attach.notice} onRemove={attach.remove} />
                     <form className="composer" onSubmit={(event) => void sendDraft(event)}>
-                      <AttachButton disabled={pending || streaming} onFiles={attach.add} />
+                      <AttachButton disabled={pending || streaming || readOnly} onFiles={attach.add} />
                       <textarea
                         rows={1}
                         value={draft}
-                        placeholder="Ask Folio anything"
+                        placeholder={readOnly ? "Read-only" : `Message ${speaker}`}
                         aria-label="Message"
+                        aria-describedby={readOnly ? "readonly-reason" : undefined}
                         autoComplete="off"
-                        disabled={pending}
+                        disabled={pending || readOnly}
                         onChange={(event) => setDraft(event.target.value)}
                         onKeyDown={onComposerKey}
                         ref={composerText}
                       />
-                      <VoiceButton disabled={pending} onText={addTranscript} />
+                      <VoiceButton disabled={pending || readOnly} onText={addTranscript} />
                       {streaming ? (
                         <button type="button" className="primary send" onClick={() => void onStop()}>
                           <StopIcon aria-hidden="true" />
@@ -1544,7 +1706,10 @@ export function FolioApp() {
                           type="submit"
                           className="primary send"
                           disabled={
-                            pending || attach.busy || (draft.trim() === "" && attach.ready.length === 0)
+                            pending ||
+                            readOnly ||
+                            attach.busy ||
+                            (draft.trim() === "" && attach.ready.length === 0)
                           }
                         >
                           <PaperAirplaneIcon aria-hidden="true" />
@@ -1556,24 +1721,26 @@ export function FolioApp() {
                 ) : (
                   <section className="thread thread-empty" aria-label="Start">
                     <header className="top">
-                      <h1 className="thread-name">Folio</h1>
+                      <h1 className="thread-name">{openBot?.name ?? "Folio"}</h1>
                     </header>
                     <div className="welcome">
                       <p className="welcome-hello">Hello, {displayName}</p>
-                      <h2>Start a thread to begin.</h2>
-                      <button
-                        type="button"
-                        className="primary"
-                        onClick={() => void onNewThread()}
-                        disabled={pending}
-                      >
-                        New thread
-                      </button>
+                      <h2>Choose a bot to begin.</h2>
                     </div>
                   </section>
                 )
               ) : null}
             </main>
+            {settingsBot !== null ? (
+              <BotSettings
+                key={settingsBot.id}
+                bot={settingsBot}
+                isLast={bots.length <= 1}
+                onClose={() => setSettingsBotId(null)}
+                onSave={(patch) => onSaveBot(settingsBot.id, patch)}
+                onDelete={() => onDeleteBot(settingsBot.id)}
+              />
+            ) : null}
           </div>
         ) : (
           <div className="center">

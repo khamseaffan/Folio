@@ -20,6 +20,9 @@ type Props = {
   onDown: () => void;
   // Raised by the shell each time a chat turn ends.
   reloadKey: number;
+  // The selected bot: the panel shows its own notes and abilities and the shared ones.
+  botId: string | null;
+  botName: string | null;
 };
 
 const PROFILE_FILE = "profile.md";
@@ -38,7 +41,18 @@ function profileFirst(items: KnowledgeItem[]): KnowledgeItem[] {
   return [...profile, ...rest];
 }
 
-export function ProfilePanel({ onSignedOut, onDown, reloadKey }: Props) {
+// A shared note or ability is read by every bot, so it carries a mark. A bot's own has none.
+function SharedMark({ owner }: { owner: string }) {
+  if (owner !== "shared") return null;
+  return (
+    <>
+      {" "}
+      <span className="shared-mark">shared</span>
+    </>
+  );
+}
+
+export function ProfilePanel({ onSignedOut, onDown, reloadKey, botId, botName }: Props) {
   const [items, setItems] = useState<KnowledgeItem[] | null>(null);
   const [itemsError, setItemsError] = useState<string | null>(null);
   const [abilities, setAbilities] = useState<AbilityItem[] | null>(null);
@@ -83,7 +97,7 @@ export function ProfilePanel({ onSignedOut, onDown, reloadKey }: Props) {
     reportedSignedOut.current = false;
     const current = () => generation.current === mine;
     void (async () => {
-      const abilityList = await listAbilities();
+      const abilityList = await listAbilities(botId);
       if (!current()) return;
       if (abilityList.kind === "value") {
         setAbilities(abilityList.value);
@@ -103,7 +117,7 @@ export function ProfilePanel({ onSignedOut, onDown, reloadKey }: Props) {
       }
       // The second pass runs only when the file to show was gone, so there is at most one extra list request.
       for (let pass = 0; pass < 2; pass += 1) {
-        const listed = await listKnowledge();
+        const listed = await listKnowledge(botId);
         if (!current()) return;
         if (listed.kind !== "value") {
           setItems((previous) => previous ?? []);
@@ -125,14 +139,14 @@ export function ProfilePanel({ onSignedOut, onDown, reloadKey }: Props) {
           setFileError(null);
           return;
         }
-        let opened = await getKnowledge(target.id);
+        let opened = await getKnowledge(target.id, botId);
         // A click while this load ran decides what is shown.
         if (!current() || choice.current !== chosen) return;
         let shown = target;
         const gone = (result: typeof opened) => result.kind === "message" && !result.unauthorized;
         if (gone(opened) && first !== undefined && first !== target) {
           shown = first;
-          opened = await getKnowledge(first.id);
+          opened = await getKnowledge(first.id, botId);
           if (!current() || choice.current !== chosen) return;
         }
         if (gone(opened) && pass === 0) {
@@ -156,14 +170,14 @@ export function ProfilePanel({ onSignedOut, onDown, reloadKey }: Props) {
       // A newer load or an unmount makes this one stale.
       if (generation.current === mine) generation.current += 1;
     };
-  }, [reloadKey, section]);
+  }, [reloadKey, section, botId]);
 
   async function choose(item: KnowledgeItem) {
     const mine = ++choice.current;
     selectedRef.current = item.id;
     setSelectedId(item.id);
     setFileError(null);
-    const opened = await getKnowledge(item.id);
+    const opened = await getKnowledge(item.id, botId);
     if (choice.current !== mine) return;
     if (opened.kind === "value") {
       setFile(opened.value);
@@ -178,7 +192,11 @@ export function ProfilePanel({ onSignedOut, onDown, reloadKey }: Props) {
       <div className="settings-head">
         <h2>Profile</h2>
       </div>
-      <p className="settings-note">You change these by telling Folio in the chat.</p>
+      <p className="settings-note">
+        {botName === null
+          ? "You change these by telling Folio in the chat."
+          : `${botName}'s own notes and abilities, and the shared ones every bot reads. You change them by telling ${botName} in the chat.`}
+      </p>
 
       <section className="settings-section" aria-labelledby="profile-knowledge">
         <h3 id="profile-knowledge">Knowledge</h3>
@@ -197,6 +215,7 @@ export function ProfilePanel({ onSignedOut, onDown, reloadKey }: Props) {
                   onClick={() => void choose(item)}
                 >
                   {item.name}
+                  <SharedMark owner={item.owner} />
                 </button>
               </li>
             ))}
@@ -209,7 +228,10 @@ export function ProfilePanel({ onSignedOut, onDown, reloadKey }: Props) {
         ) : null}
         {file !== null && file.id === selectedId ? (
           <div className="profile-text">
-            <h4>{file.name}</h4>
+            <h4>
+              {file.name}
+              <SharedMark owner={file.owner} />
+            </h4>
             <p className="settings-note">Updated {whenText(file.updated_at)}</p>
             <pre>{file.body}</pre>
           </div>
@@ -231,7 +253,10 @@ export function ProfilePanel({ onSignedOut, onDown, reloadKey }: Props) {
           <ul aria-label="Abilities" className="profile-abilities">
             {abilities.map((ability) => (
               <li key={ability.id}>
-                <strong>{ability.name}</strong>
+                <strong>
+                  {ability.name}
+                  <SharedMark owner={ability.owner} />
+                </strong>
                 <pre>{ability.body}</pre>
               </li>
             ))}

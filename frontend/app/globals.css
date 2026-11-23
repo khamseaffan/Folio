@@ -647,6 +647,143 @@ a svg {
   background: var(--paper);
 }
 
+/* ---------- Bots in the sidebar ---------- */
+
+.bot-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin: 0.4rem 0 0.35rem;
+}
+
+.bot-head h3 {
+  margin: 0 0.6rem;
+}
+
+.bot-add {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--paper);
+  color: var(--ink-2);
+}
+
+.bot-add:hover:not(:disabled) {
+  color: var(--ink);
+  border-color: var(--ink-3);
+}
+
+.bot-add svg {
+  width: 16px;
+  height: 16px;
+}
+
+.bot-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin: 0 0 0.75rem;
+  padding: 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--paper);
+}
+
+.bot-form input,
+.bot-form textarea,
+.bot-settings-form input,
+.bot-settings-form textarea,
+.bot-settings-form select {
+  width: 100%;
+  min-height: 40px;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--paper);
+  font: inherit;
+  color: inherit;
+}
+
+.bot-form textarea,
+.bot-settings-form textarea {
+  resize: vertical;
+}
+
+.bot-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.4rem;
+}
+
+.bot-form-actions button {
+  min-height: 36px;
+}
+
+.older {
+  margin: 0.1rem 0 0.4rem 0.9rem;
+  padding-left: 0.4rem;
+  border-left: 1px solid var(--line);
+}
+
+.older-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 32px;
+  padding: 0 0.4rem;
+  border: 0;
+  background: none;
+  color: var(--ink-3);
+  font-size: 0.85rem;
+}
+
+.older-toggle svg {
+  width: 14px;
+  height: 14px;
+  transform: rotate(-90deg);
+}
+
+.older-toggle[aria-expanded="true"] svg {
+  transform: none;
+}
+
+.older .thread-open {
+  min-height: 34px;
+  font-size: 0.92rem;
+}
+
+/* ---------- Bot settings ---------- */
+
+.bot-settings {
+  max-width: 32rem;
+  max-height: calc(100dvh - 2.5rem);
+  overflow: auto;
+}
+
+.bot-settings-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.bot-settings-form label {
+  margin-top: 0.4rem;
+  font-weight: 500;
+}
+
+.bot-settings-danger {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.35rem;
+  padding-top: 0.8rem;
+  border-top: 1px solid var(--line);
+}
+
 .rail nav {
   display: flex;
   flex-direction: column;
@@ -830,6 +967,33 @@ a svg {
   white-space: nowrap;
 }
 
+.top .chip {
+  flex: none;
+}
+
+.top-settings {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  margin-left: auto;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--ink-3);
+}
+
+.top-settings:hover {
+  background: var(--wash);
+  color: var(--ink);
+}
+
+.top-settings svg {
+  width: 18px;
+  height: 18px;
+}
+
 /* ---------- Chat ---------- */
 
 .thread {
@@ -913,6 +1077,38 @@ a svg {
   .thread-working-dot {
     animation: none;
   }
+}
+
+/* A handoff or heartbeat line: plain text in the thread, not a chat bubble. */
+.event-line {
+  padding-left: 0.8rem;
+  border-left: 2px solid var(--line);
+  color: var(--ink-2);
+  font-size: 0.92rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.event-head {
+  color: var(--ink-3);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.readonly-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  flex: none;
+  width: min(44rem, calc(100% - 2.5rem));
+  margin: 0 auto 0.5rem;
+  color: var(--ink-3);
+  font-size: 0.92rem;
+}
+
+.readonly-bar .quiet {
+  min-height: 36px;
 }
 
 .failure-row {
@@ -1555,6 +1751,23 @@ a svg {
 
 .reports-item-name {
   font-weight: 600;
+}
+
+.reports-item-bot {
+  color: var(--ink-2);
+  font-size: 0.85rem;
+}
+
+.shared-mark {
+  display: inline-block;
+  margin-left: 0.4rem;
+  padding: 0 0.45rem;
+  border-radius: 99px;
+  background: var(--accent-wash);
+  color: var(--accent);
+  font-size: 0.75rem;
+  font-weight: 500;
+  vertical-align: middle;
 }
 
 .reports-item-question,
