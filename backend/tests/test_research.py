@@ -2,7 +2,7 @@ import json
 
 import pytest
 from app.browser import FakePageOpener, Link, OpenedPage, PageError
-from app.model import Block, FakeModel, Reply, ToolCall
+from app.model import Block, FakeModel, ModelSet, Reply, ToolCall
 from app.report_source import NewSource
 from app.research import (
     DEFAULT_USED_FOR,
@@ -71,10 +71,12 @@ class _Control:
 class _Recorder:
     def __init__(self):
         self.calls = []
+        self.made = []
         self.searches = 0
 
-    def model_call(self, reply):
+    def model_call(self, reply, model=None):
         self.calls.append(reply)
+        self.made.append((reply, model))
 
     def search_call(self):
         self.searches += 1
@@ -123,15 +125,31 @@ class _Raises(FakeModel):
 class _Activity:
     def __init__(self):
         self.lines = []
+        self.labels = []
 
-    def searched(self, query):
+    def searched(self, query, model=None):
         self.lines.append(("search", query))
+        self.labels.append(("search", model))
 
-    def read(self, title, url):
+    def read(self, title, url, model=None):
         self.lines.append(("read", title, url))
+        self.labels.append(("read", model))
 
-    def skipped(self, url):
+    def skipped(self, url, model=None):
         self.lines.append(("skipped", url))
+        self.labels.append(("skipped", model))
+
+
+class _Tagged(FakeModel):
+    def __init__(self, tag, **kwargs):
+        super().__init__(**kwargs)
+        self.provider = "openai"
+        self.model_id = f"model-{tag}"
+        self.label = tag
+
+
+def _models(strong, standard, light):
+    return ModelSet(strong=strong, standard=standard, light=light)
 
 
 def _run(
@@ -149,7 +167,7 @@ def _run(
     recorder = recorder if recorder is not None else _Recorder()
     outcome = run_research(
         QUESTION,
-        model=model,
+        models=model if isinstance(model, ModelSet) else ModelSet.single(model),
         search=search if search is not None else FakeSearch(),
         opener=opener,
         control=control if control is not None else _Control(),
@@ -832,3 +850,126 @@ def test_a_knowledge_file_is_reported_once_when_first_read() -> None:
     _run(model, memory=memory, activity=activity)
 
     assert activity.lines == [("read", "notes.md", None)]
+
+
+def _tiers(**scripts):
+    return {
+        name: _Tagged(name, script=scripts.get(name, ()))
+        for name in ("strong", "standard", "light")
+    }
+
+
+def test_the_research_loop_runs_on_the_standard_tier() -> None:
+    tiers = _tiers(
+        standard=(_search(), _open(URL_A), _open(URL_B), _submit()), light=(_say("A"), _say("B"))
+    )
+
+    _run(
+        _models(**tiers),
+        search=FakeSearch(_results(URL_A, URL_B)),
+        pages=_two_pages(),
+    )
+
+    tools = [[tool.name for tool in seen[1]] for seen in tiers["standard"].seen]
+    assert len(tools) == 4 and all("search_web" in names for names in tools)
+    assert tiers["strong"].seen == []
+
+
+def test_page_digests_run_on_the_light_tier() -> None:
+    tiers = _tiers(standard=(_search(), _open(URL_A), _submit()), light=(_say("Digest A"),))
+
+    outcome, _, _ = _run(_models(**tiers), search=FakeSearch(_results(URL_A)), pages=_two_pages())
+
+    assert len(tiers["light"].seen) == 1
+    assert tiers["light"].seen[0][1] == ()
+    assert QUESTION in tiers["light"].seen[0][0][0].text
+    digests = [block.text for block in tiers["standard"].seen[2][0] if block.role == "tool"]
+    assert any("Digest A" in text for text in digests)
+    assert outcome.status == "ready"
+
+
+def test_the_final_report_call_runs_on_the_strong_tier() -> None:
+    recorder = _Recorder()
+    tiers = _tiers(
+        standard=(_search(), _open(URL_A)),
+        light=(_say("Digest A"),),
+        strong=(_submit(note="Done."),),
+    )
+
+    def elapsed():
+        return float(READ_SECONDS) if len(recorder.calls) >= 3 else 0.0
+
+    outcome, _, _ = _run(
+        _models(**tiers),
+        search=FakeSearch(_results(URL_A)),
+        pages=_two_pages(),
+        recorder=recorder,
+        elapsed=elapsed,
+    )
+
+    assert outcome.reason == "time" and outcome.name == "Heat pumps"
+    assert len(tiers["strong"].seen) == 1
+    assert [tool.name for tool in tiers["strong"].seen[0][1]] == ["submit_report"]
+    assert len(tiers["standard"].seen) == 2
+
+
+def test_each_model_call_is_recorded_with_its_own_model() -> None:
+    recorder = _Recorder()
+    tiers = _tiers(
+        standard=(_search(), _open(URL_A)), light=(_say("Digest A"),), strong=(_submit(),)
+    )
+
+    def elapsed():
+        return float(READ_SECONDS) if len(recorder.calls) >= 3 else 0.0
+
+    _run(
+        _models(**tiers),
+        search=FakeSearch(_results(URL_A)),
+        pages=_two_pages(),
+        recorder=recorder,
+        elapsed=elapsed,
+    )
+
+    assert sorted(model.label for _, model in recorder.made) == [
+        "light",
+        "standard",
+        "standard",
+        "strong",
+    ]
+    assert all(reply is not None for reply, _ in recorder.made)
+
+
+def test_a_call_that_raises_is_recorded_against_the_model_that_made_it() -> None:
+    recorder = _Recorder()
+    light = _Tagged("light")
+    light.complete = lambda *args, **kwargs: (_ for _ in ()).throw(RuntimeError("down"))
+    standard = _Tagged("standard", script=(_search(), _open(URL_A)))
+
+    with pytest.raises(RuntimeError):
+        _run(
+            _models(_Tagged("strong"), standard, light),
+            search=FakeSearch(_results(URL_A)),
+            pages=_two_pages(),
+            recorder=recorder,
+        )
+
+    reply, model = recorder.made[-1]
+    assert reply is None and model is light
+
+
+def test_activity_lines_carry_the_tier_label() -> None:
+    activity = _Activity()
+    tiers = _tiers(
+        standard=(_search(), _open(URL_A), _open(URL_B), _submit()), light=(_say("Digest A"),)
+    )
+
+    _run(
+        _models(**tiers),
+        search=FakeSearch(_results(URL_A, URL_B)),
+        pages={URL_A: _page(URL_A, "Title A"), URL_B: PageError("closed")},
+        activity=activity,
+    )
+
+    assert ("search", "standard") in activity.labels
+    assert ("read", "light") in activity.labels
+    assert ("skipped", "light") in activity.labels

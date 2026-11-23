@@ -10,10 +10,11 @@ import psycopg
 
 from app import operations
 from app.browser import ChromePageOpener, OpenedPage, PageError, PageOpener
+from app.catalog import Tier
 from app.db import connect
 from app.knowledge_file import PROFILE, get_file
 from app.message import insert_message
-from app.model import Block, Model, Reply, ToolCall, ToolSpec
+from app.model import Block, Model, ModelSet, Reply, ToolCall, ToolSpec
 from app.proxy import SafeProxy
 from app.report import create_report
 from app.report_source import NewSource
@@ -162,7 +163,7 @@ class Control(Protocol):
 
 
 class Recorder(Protocol):
-    def model_call(self, reply: Reply | None) -> None: ...
+    def model_call(self, reply: Reply | None, model: Model) -> None: ...
 
     def search_call(self) -> None: ...
 
@@ -218,7 +219,7 @@ class _Research:
     def __init__(
         self,
         question: str,
-        model: Model,
+        models: ModelSet,
         search: Search,
         opener: PageOpener,
         control: Control,
@@ -227,9 +228,11 @@ class _Research:
         system_prompt: str,
         elapsed: Callable[[], float],
         activity: Activity | None = None,
+        plan: str | None = None,
     ) -> None:
         self.question = question
-        self.model = model
+        self.models = models
+        self.plan = plan
         self.search = search
         self.opener = opener
         self.control = control
@@ -248,14 +251,26 @@ class _Research:
         self.steps = 0
         self.submitted: _Submission | None = None
 
-    def _complete(self, prompt: str, blocks: list[Block], tools: tuple[ToolSpec, ...]) -> Reply:
+    def _complete(
+        self, tier: Tier, prompt: str, blocks: list[Block], tools: tuple[ToolSpec, ...]
+    ) -> Reply:
+        model = self.models.for_tier(tier)
         try:
-            reply = self.model.complete(prompt, blocks, tools)
+            reply = model.complete(prompt, blocks, tools)
         except Exception:
-            self.recorder.model_call(None)
+            self.recorder.model_call(None, model)
             raise
-        self.recorder.model_call(reply)
+        self.recorder.model_call(reply, model)
         return reply
+
+    def _digest_complete(
+        self, prompt: str, blocks: list[Block], tools: tuple[ToolSpec, ...]
+    ) -> Reply:
+        return self._complete("light", prompt, blocks, tools)
+
+    def _label(self, tier: Tier) -> str | None:
+        label = getattr(self.models.for_tier(tier), "label", None)
+        return label if isinstance(label, str) else None
 
     def _gate(self, mid_reply: bool) -> tuple[str, str] | None:
         verdict = self.control.check()
@@ -282,7 +297,7 @@ class _Research:
                     return Outcome("cancelled", gate[1])
                 return self._finish(gate[1])
             self.steps += 1
-            reply = self._complete(self.prompt, self.blocks, self.tools)
+            reply = self._complete("standard", self.prompt, self.blocks, self.tools)
             if not reply.tool_calls:
                 self.blocks.append(Block(role="assistant", text=reply.text or _EMPTY))
                 if nudged:
@@ -330,7 +345,7 @@ class _Research:
         if self.searches >= MAX_SEARCHES:
             return _error(_LIMIT_ERRORS["searches"])
         self.searches += 1
-        self.activity.searched(query.strip())
+        self.activity.searched(query.strip(), model=self._label("standard"))
         try:
             found = self.search.search(query.strip(), SEARCH_RESULTS)
         except SearchError as error:
@@ -356,10 +371,10 @@ class _Research:
         try:
             page = self.opener.open(address)
         except PageError as error:
-            self.activity.skipped(address)
+            self.activity.skipped(address, model=self._label("light"))
             return _error(str(error))
         title = page_title(page)
-        self.activity.read(title, _clean(page.url))
+        self.activity.read(title, _clean(page.url), model=self._label("light"))
         digest = self._digest(page)
         number = len(self.sources) + 1
         links = page_links(page, self.allowed)
@@ -380,7 +395,7 @@ class _Research:
         return json.dumps(result)
 
     def _digest(self, page: OpenedPage) -> str:
-        return digest_page(self._complete, self.question, page)
+        return digest_page(self._digest_complete, self.question, page)
 
     def _knowledge(self, call: ToolCall) -> str:
         text = self.memory(call)
@@ -490,7 +505,7 @@ class _Research:
             Block(role="person", text=_LAST_CALL.format(why=_WHY.get(reason, _WHY["ended"])))
         )
         for _ in range(2):
-            reply = self._complete(self.prompt, self.blocks, (_SUBMIT_SPEC,))
+            reply = self._complete("strong", self.prompt, self.blocks, (_SUBMIT_SPEC,))
             if not reply.tool_calls:
                 self.blocks.append(Block(role="assistant", text=reply.text or _EMPTY))
                 self.blocks.append(Block(role="person", text=_LAST_NUDGE))
@@ -521,7 +536,7 @@ class _Research:
 def run_research(
     question: str,
     *,
-    model: Model,
+    models: ModelSet,
     search: Search,
     opener: PageOpener,
     control: Control,
@@ -530,9 +545,20 @@ def run_research(
     system_prompt: str,
     elapsed: Callable[[], float],
     activity: Activity | None = None,
+    plan: str | None = None,
 ) -> Outcome:
     return _Research(
-        question, model, search, opener, control, recorder, memory, system_prompt, elapsed, activity
+        question,
+        models,
+        search,
+        opener,
+        control,
+        recorder,
+        memory,
+        system_prompt,
+        elapsed,
+        activity,
+        plan,
     ).run()
 
 
@@ -582,11 +608,10 @@ class _RunControl:
 class _UsageRecorder:
     # Each row is written as the call happens, in its own transaction, so a run that crashes
     # keeps its usage and the token cap sees it while the run works.
-    def __init__(self, account_id: uuid.UUID, email: str, run_id: uuid.UUID, model: Model) -> None:
+    def __init__(self, account_id: uuid.UUID, email: str, run_id: uuid.UUID) -> None:
         self._account_id = account_id
         self._email = email
         self._run_id = run_id
-        self._who = _who(model)
 
     def _stored_account(self, connection: psycopg.Connection) -> uuid.UUID | None:
         # The account can be deleted meanwhile. The row is kept for the email without it.
@@ -595,8 +620,9 @@ class _UsageRecorder:
         ).fetchone()
         return self._account_id if present is not None else None
 
-    def model_call(self, reply: Reply | None) -> None:
-        # A call that raised has no counts, and its usage is stored as missing.
+    def model_call(self, reply: Reply | None, model: Model) -> None:
+        # A call that raised has no counts, and its usage is stored as missing. Each row names the
+        # model that made the call.
         counts: tuple[int | None, int | None, int | None] = (None, None, None)
         if reply is not None:
             counts = (reply.input_tokens, reply.output_tokens, reply.total_tokens)
@@ -606,7 +632,7 @@ class _UsageRecorder:
                 self._stored_account(connection),
                 self._email,
                 "research",
-                *self._who,
+                *_who(model),
                 *counts,
                 None,
                 self._run_id,
@@ -723,7 +749,7 @@ def _close(opener: PageOpener | None, proxy: SafeProxy | None, run_id: uuid.UUID
 
 def execute_research(
     run: RunRow,
-    model: Model,
+    models: ModelSet,
     search: Search | None = None,
     opener: PageOpener | None = None,
 ) -> str:
@@ -761,15 +787,16 @@ def execute_research(
             page_opener = ChromePageOpener(proxy, Robots(fetch_through_proxy(port)))
         outcome = run_research(
             question,
-            model=model,
+            models=models,
             search=search if search is not None else open_search(),
             opener=page_opener,
             control=_RunControl(account_id, run_id, email),
-            recorder=_UsageRecorder(account_id, email, run_id, model),
+            recorder=_UsageRecorder(account_id, email, run_id),
             activity=_ActivityLog(account_id, run_id),
             memory=_memory_for(account_id, run[2]),
             system_prompt=prompt,
             elapsed=elapsed,
+            plan=run[12],
         )
     except Exception as error:
         _log.error("run %s attempt %s failed: %s", run_id, attempt, type(error).__name__)
