@@ -662,6 +662,34 @@ def test_the_research_prompt_has_the_bots_own_profile(connection, account, world
     assert not any("ann-profile-moss" in prompt for prompt in prompts)
 
 
+def test_the_research_prompt_lists_other_bots_without_their_notes(
+    connection, account, world
+) -> None:
+    from app.bot import create_bot, default_bot
+
+    account_id, _ = account
+    folio = default_bot(connection, account_id)[0]
+    bo = create_bot(connection, account_id, "Bo", "Tracks money.\nbo-job-second-line-lark")
+    thread = create_thread(connection, account_id, None, folio)
+    created = create_run(connection, account_id, thread[0], None, "research", QUESTION, plan=PLAN)
+    assert created is not None
+    put_file(connection, account_id, "profile.md", "bo-profile-fern", bo[0])
+    put_file(connection, account_id, "bo-note.md", "bo-private-note-heron", bo[0])
+    prompts: list[str] = []
+
+    class _Capture(FakeModel):
+        def complete(self, prompt, blocks, tools=()):
+            prompts.append(prompt)
+            return super().complete(prompt, blocks, tools)
+
+    execute(created[0], _Capture(script=_happy()))
+
+    named = [prompt for prompt in prompts if "Your name is Folio." in prompt]
+    assert named and all("- Bo: Tracks money." in prompt for prompt in named)
+    for secret in ("bo-profile-fern", "bo-private-note-heron", "bo-job-second-line-lark"):
+        assert not any(secret in prompt for prompt in prompts)
+
+
 def test_execute_research_with_given_search_and_opener_starts_no_browser(
     connection, account, world
 ) -> None:

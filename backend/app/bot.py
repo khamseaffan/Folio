@@ -1,4 +1,5 @@
 import uuid
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
@@ -26,6 +27,20 @@ _COLUMNS = (
     "id, account_id, name, job, heartbeat_every_minutes, heartbeat_next_at, "
     "current_thread_id, created_at"
 )
+
+
+ROSTER_JOB_CHARS = 120
+
+
+@dataclass(frozen=True)
+class BotContext:
+    """What a bot's prompt knows about the bots, found once when a turn or run starts."""
+
+    name: str
+    job: str
+    own_profile: str | None
+    # The other bots, oldest first, as (name, first line of the job). Nothing else of theirs.
+    others: tuple[tuple[str, str], ...]
 
 
 class BotError(Exception):
@@ -369,3 +384,27 @@ def delete_bot(connection: psycopg.Connection, account_id: uuid.UUID, bot_id: uu
         "DELETE FROM bot WHERE id = %s AND account_id = %s RETURNING id", (bot_id, account_id)
     ).fetchone()
     return deleted is not None
+
+
+def bot_context(
+    connection: psycopg.Connection, account_id: uuid.UUID, bot_id: uuid.UUID
+) -> BotContext:
+    """The bot's name, job and own profile, and the other bots' names and one-line jobs."""
+    # Imported here because the note module imports this one.
+    from app.knowledge_file import PROFILE, get_file
+
+    rows = list_bots(connection, account_id)
+    mine = next((row for row in rows if row[0] == bot_id), None)
+    if mine is None:
+        raise LookupError("bot is missing")
+    profile = get_file(connection, account_id, PROFILE, bot_id)
+    # The read falls back to the shared note, which the prompt already shows on its own.
+    own = profile[3] if profile is not None and profile[7] == bot_id else None
+    if own is not None and not own.strip():
+        own = None
+    others = tuple(
+        (row[2], (row[3].splitlines() or [""])[0][:ROSTER_JOB_CHARS].strip())
+        for row in rows
+        if row[0] != bot_id
+    )
+    return BotContext(mine[2], mine[3], own, others)

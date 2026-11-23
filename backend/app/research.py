@@ -33,7 +33,7 @@ from app.run import (
 from app.run_activity import record_activity
 from app.search import Search, SearchError, open_search
 from app.thread import get_thread
-from app.turn import _STOPPED, _account, _limit, _own_profile, _system_prompt, _who
+from app.turn import _STOPPED, _account, _bot_context, _limit, _system_prompt, _who
 from app.urlcheck import BadAddress, normalize_url
 from app.usage import record_search, record_usage, tokens_for_email
 from app.web import (
@@ -897,14 +897,14 @@ def execute_research(
         profile_file = get_file(connection, account_id, PROFILE)
         # COMPAT(bots): a run made by old code has no bot and acts as its thread's bot.
         bot_id = run[13] or operations.thread_context(connection, account_id, run[2]).bot_id
-        own_profile = _own_profile(connection, account_id, bot_id)
+        bot = _bot_context(connection, account_id, bot_id)
         thread = get_thread(connection, account_id, run[2]) if run[2] is not None else None
     prompt = (
         _system_prompt(
             display_name,
             thread[3] if thread is not None else None,
             profile_file[3] if profile_file is not None else None,
-            own_profile=own_profile,
+            bot=bot,
         )
         + "\n"
         + _RESEARCH_LINE

@@ -1156,3 +1156,28 @@ def test_a_schedule_with_no_bot_and_no_thread_is_skipped_and_logged(
     assert counts["started"] == 0
     assert _runs(connection, account_id) == []
     assert any("no bot and no thread" in record.getMessage() for record in caplog.records)
+
+
+def test_a_scheduled_run_uses_its_bots_prompt(connection, account):
+    account_id, _ = account
+    default_bot(connection, account_id)
+    ann = create_bot(connection, account_id, "Ann", "Plans trips.\nann-job-second-line-wren")
+    bo = create_bot(connection, account_id, "Bo", "Tracks money.\nbo-job-second-line-lark")
+    put_file(connection, account_id, "profile.md", "bo-profile-fern", bo[0])
+    put_file(connection, account_id, "bo-note.md", "bo-private-note-heron", bo[0])
+    put_file(connection, account_id, "profile.md", "ann-profile-moss", ann[0])
+    thread = current_thread(connection, account_id, ann[0])
+    run = _make_run(connection, account_id, thread[0])
+    model = _PromptModel(reply=RESULT, input_tokens=1, output_tokens=1, total_tokens=2)
+
+    assert execute(run[0], model) == "ready"
+
+    prompt = model.prompts[0]
+    assert "Ann" in prompt and "Plans trips." in prompt and "ann-profile-moss" in prompt
+    assert "- Folio\n- Bo: Tracks money." in prompt
+    for secret in (
+        "bo-profile-fern",
+        "bo-private-note-heron",
+        "bo-job-second-line-lark",
+    ):
+        assert secret not in prompt
