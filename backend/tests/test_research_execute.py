@@ -12,7 +12,7 @@ from app.browser import FakePageOpener, Link, OpenedPage, PageError
 from app.db import connect
 from app.knowledge_file import put_file
 from app.message import list_messages
-from app.model import FakeModel, Reply, ToolCall
+from app.model import FakeModel, ModelSet, Reply, ToolCall
 from app.report import list_reports
 from app.report_source import list_sources
 from app.research import (
@@ -628,11 +628,39 @@ def test_execute_research_with_given_search_and_opener_starts_no_browser(
     assert run is not None
     opener = _Opener(world.opener._pages)
 
-    outcome = execute_research(run, FakeModel(script=_happy()), world.search, opener)
+    outcome = execute_research(
+        run, ModelSet.single(FakeModel(script=_happy())), world.search, opener
+    )
 
     assert outcome == "ready"
     assert world.proxies == []
     assert opener.opened == [URL_A]
+
+
+def test_execute_research_passes_the_runs_plan(connection, account, world, monkeypatch) -> None:
+    account_id, _ = account
+    thread = create_thread(connection, account_id)
+    created = create_run(
+        connection, account_id, thread[0], None, "research", QUESTION, plan="1. Compare costs"
+    )
+    assert created is not None
+    run = start_attempt(connection, created[0])
+    assert run is not None
+    seen: list[object] = []
+    real = research.run_research
+
+    def spy(question, **kwargs):
+        seen.append(kwargs.get("plan"))
+        return real(question, **kwargs)
+
+    monkeypatch.setattr(research, "run_research", spy)
+
+    outcome = execute_research(
+        run, ModelSet.single(FakeModel(script=_happy())), world.search, world.opener
+    )
+
+    assert outcome == "ready"
+    assert seen == ["1. Compare costs"]
 
 
 def test_the_proxy_and_the_browser_are_closed_when_the_loop_fails(

@@ -12,7 +12,7 @@ from app.db import connect
 from app.knowledge_file import PROFILE, get_file
 from app.loop import stream_turn
 from app.message import insert_message
-from app.model import Block, Model, Reply, ToolCall, ToolOutput, open_model
+from app.model import Block, Model, ModelSet, Reply, ToolCall, ToolOutput, open_model, open_models
 from app.queue import enqueue
 from app.research import FAILED_LINE as RESEARCH_FAILED_LINE
 from app.research import execute_research
@@ -326,6 +326,7 @@ def execute(
     model: Model | None = None,
     search: Search | None = None,
     opener: PageOpener | None = None,
+    models: ModelSet | None = None,
 ) -> str:
     # A retry needs start_attempt to accept a working run, so two deliveries at the same time
     # are kept apart here. The lock is held by a connection with no transaction open.
@@ -336,13 +337,17 @@ def execute(
         if got is None or not got[0]:
             return "duplicate"
         try:
-            return _execute(run_id, model, search, opener)
+            return _execute(run_id, model, search, opener, models)
         finally:
             guard.execute(key.format("pg_advisory_unlock"), (str(run_id),))
 
 
 def _execute(
-    run_id: uuid.UUID, model: Model | None, search: Search | None, opener: PageOpener | None
+    run_id: uuid.UUID,
+    model: Model | None,
+    search: Search | None,
+    opener: PageOpener | None,
+    models: ModelSet | None = None,
 ) -> str:
     with connect() as connection:
         run = start_attempt(connection, run_id)
@@ -369,9 +374,11 @@ def _execute(
             profile = profile_file[3] if profile_file is not None else None
             summary = thread[3]
     # The start is committed above, so no transaction is open while the agent loop runs.
-    chosen = model if model is not None else open_model()
     if run[4] == "research":
-        return execute_research(run, chosen)
+        if models is None:
+            models = ModelSet.single(model) if model is not None else open_models()
+        return execute_research(run, models)
+    chosen = model if model is not None else open_model()
     started = time.monotonic()
     text, replies, failed = _answer(
         chosen, run, email, display_name, summary, profile, search, opener

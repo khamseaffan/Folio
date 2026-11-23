@@ -8,7 +8,7 @@ from fastapi.responses import JSONResponse
 from app import scheduled
 from app.db import connect
 from app.file import discard_stale
-from app.model import Model, open_model
+from app.model import Model, ModelSet, open_model
 from app.run import get_run
 from app.storage import open_storage
 
@@ -18,8 +18,10 @@ app = FastAPI()
 _log = logging.getLogger("folio.worker")
 
 
-def handle_run(run_id: str, model: Callable[[], Model]) -> Response:
-    # Shared by the schedule worker and the research service.
+def handle_run(
+    run_id: str, model: Callable[[], Model], models: Callable[[], ModelSet] | None = None
+) -> Response:
+    # Shared by the schedule worker and the research service. Research gets all three tiers.
     try:
         parsed = uuid.UUID(run_id)
     except ValueError:
@@ -28,7 +30,10 @@ def handle_run(run_id: str, model: Callable[[], Model]) -> Response:
         found = get_run(connection, parsed)
     if found is None:
         return JSONResponse(status_code=404, content={"error": "Run not found."})
-    outcome = scheduled.execute(parsed, model())
+    if models is None:
+        outcome = scheduled.execute(parsed, model())
+    else:
+        outcome = scheduled.execute(parsed, models=models())
     if outcome == "retry":
         # Any answer but a success makes Cloud Tasks deliver the run again later.
         return JSONResponse(status_code=503, content={"status": outcome})

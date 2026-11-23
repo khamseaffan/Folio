@@ -10,7 +10,7 @@ from app import research_worker, worker
 from app.account import ensure_account
 from app.db import connect
 from app.main import app as public_app
-from app.model import FakeModel
+from app.model import FakeModel, ModelSet
 from app.run import create_run
 from app.schedule import create_schedule
 from app.sign_in_proof import VerifiedSignIn
@@ -205,7 +205,9 @@ def test_schedules_and_working_show_only_the_callers_rows(
 
 @pytest.fixture
 def research_client(monkeypatch: pytest.MonkeyPatch) -> TestClient:
-    monkeypatch.setattr("app.research_worker.open_model", lambda: FakeModel(reply="none"))
+    monkeypatch.setattr(
+        "app.research_worker.open_models", lambda: ModelSet.single(FakeModel(reply="none"))
+    )
     return TestClient(research_worker.app)
 
 
@@ -236,12 +238,32 @@ def test_the_research_worker_answers_like_the_schedule_worker(
         thread = create_thread(connection, account_id)
         run = create_run(connection, account_id, thread[0], None, "research", "t")
     assert run is not None
-    monkeypatch.setattr("app.scheduled.execute", lambda run_id, model=None: outcome)
+    monkeypatch.setattr("app.scheduled.execute", lambda run_id, model=None, models=None: outcome)
 
     response = research_client.post(f"/runs/{run[0]}")
 
     assert response.status_code == status
     assert response.json() == {"status": outcome}
+
+
+def test_the_research_worker_hands_a_model_set_to_the_run(
+    research_client, account, monkeypatch
+) -> None:
+    account_id, _ = account
+    with connect() as connection:
+        thread = create_thread(connection, account_id)
+        run = create_run(connection, account_id, thread[0], None, "research", "t")
+    assert run is not None
+    given: list[object] = []
+
+    def execute(run_id, model=None, models=None):
+        given.append(models)
+        return "ready"
+
+    monkeypatch.setattr("app.scheduled.execute", execute)
+
+    assert research_client.post(f"/runs/{run[0]}").status_code == 200
+    assert len(given) == 1 and isinstance(given[0], ModelSet)
 
 
 def test_the_research_worker_answers_404_for_an_unknown_run(research_client) -> None:
