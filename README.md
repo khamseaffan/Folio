@@ -27,6 +27,8 @@ The agent is written from scratch for this project: its own loop, tools, memory,
 | Voice input | Built and tested. Not yet tried live. |
 | Google Drive import | Built and tested. Not yet tried live. |
 | Web access for scheduled tasks | Built and tested. Not yet tried live. |
+| Research on a graph of plan, research, and write, with a model tier for each step | Built and tested with fake models. Not yet run against a live provider. |
+| Anthropic and Grok models | In the catalog. Not yet run against the real APIs. |
 | Confirmed website sends, choosing the model from settings, alerts | Not built |
 
 The full requirement list is in [docs/product/mvp-mlp.md](docs/product/mvp-mlp.md).
@@ -95,7 +97,10 @@ npm run dev
 
 | Variable | Used for |
 | --- | --- |
-| `OPENAI_API_KEY` | The chat model. Without it the API gives a fixed placeholder reply. |
+| `OPENAI_API_KEY` | OpenAI models, the default for all three tiers. Without a key for any provider the tiers map to, the API gives a fixed placeholder reply. |
+| `ANTHROPIC_API_KEY` | Anthropic models, when a tier is mapped to one |
+| `GROK_AI_API_KEY` | xAI models, when a tier is mapped to one |
+| `FOLIO_MODEL_STRONG`, `FOLIO_MODEL_STANDARD`, `FOLIO_MODEL_LIGHT` | Which catalog model each tier uses, as `provider:model_id`. Defaults are in [docs/product/models.md](docs/product/models.md). |
 | `TAVILY_API_KEY` | Web search for research |
 | `DATABASE_URL` | The database, if it is not the default above |
 | `FIREBASE_SERVICE_ACCOUNT_PATH` | Sign-in on the API side |
