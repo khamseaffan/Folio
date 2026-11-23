@@ -6,7 +6,7 @@ The keys stay envelope-encrypted with Cloud KMS.
 
 Folio uses three tiers of model: strong, standard, and light. Each tier is one entry in a catalog of models. The catalog holds OpenAI models, Anthropic models (Sonnet 5.5 and Haiku 5.5), and xAI models (`grok-4.7` and `grok-4.3`). Opus 5.5 is left out on purpose, because of its cost. A Grok model is never a default. Each entry has its provider, its model id, its context window, and its published price per token.
 
-The admin maps a tier to a catalog entry with an environment variable on the service: `FOLIO_MODEL_STRONG`, `FOLIO_MODEL_STANDARD`, and `FOLIO_MODEL_LIGHT`. The value is `provider:model_id`. A value that is not in the catalog stops the service at start with a plain error. The defaults are:
+The admin maps a tier to a catalog entry with an environment variable on the service: `FOLIO_MODEL_STRONG`, `FOLIO_MODEL_STANDARD`, and `FOLIO_MODEL_LIGHT`. The value is `provider:model_id`. Spaces around the value are ignored, and an empty value means the default. A value that is not in the catalog stops the service at start with a plain error that names the variable, so the new revision does not serve and the old one keeps serving. The defaults are:
 
 | Tier | Default | Used for |
 | --- | --- | --- |
@@ -14,7 +14,7 @@ The admin maps a tier to a catalog entry with an environment variable on the ser
 | Standard | `openai:gpt-6.1-terra` | Chat, scheduled runs, and the search and decisions inside research |
 | Light | `openai:gpt-6-luna` | The digest of each page a research run opens |
 
-The keys are `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, and `GROK_AI_API_KEY`. When none of the providers the tiers map to has a key, a development run uses fake models. When a key is missing for only some of those providers, the service fails when it opens the models, with a plain error that names the provider.
+The keys are `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, and `GROK_AI_API_KEY`. When none of the providers the tiers map to has a key, a development run uses fake models. On Cloud Run the service still starts, but every model call fails with a plain error that names the missing key, so a canned reply never passes for a real answer. When a key is missing for only some of those providers, the service stops at start with a plain error that names the provider and the tier. The chat service, the schedule worker, and the research service each check this when they start. If a model still cannot be opened for a chat message, the error is logged without any key and the person sees that Folio is down.
 
 The person sees the model that is running in the research progress banner. The person cannot choose it. Admin control is configuration only. There is no settings screen for it yet.
 

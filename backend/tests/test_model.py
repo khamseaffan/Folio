@@ -614,3 +614,42 @@ def test_each_catalog_provider_package_is_installed(package: str) -> None:
     assert importlib.util.find_spec(package) is not None, (
         f"the model catalog offers a provider whose package is not installed: {package}"
     )
+
+
+def test_check_models_passes_with_no_keys() -> None:
+    from app.brain import check_models
+
+    check_models()
+
+
+def test_check_models_passes_with_every_mapped_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.brain import check_models
+
+    monkeypatch.setenv("OPENAI_API_KEY", "test-openai")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-anthropic")
+    monkeypatch.setenv("FOLIO_MODEL_LIGHT", "anthropic:claude-haiku-5-5")
+    calls = _record_builds(monkeypatch)
+    check_models()
+    assert calls == []
+
+
+def test_check_models_refuses_a_value_not_in_the_catalog(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.brain import check_models
+
+    monkeypatch.setenv("FOLIO_MODEL_STANDARD", "openai:nothing")
+    with pytest.raises(ModelError) as raised:
+        check_models()
+    assert "FOLIO_MODEL_STANDARD" in str(raised.value)
+
+
+def test_check_models_refuses_a_partly_keyed_mapping(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.brain import check_models
+
+    monkeypatch.setenv("OPENAI_API_KEY", "test-openai")
+    monkeypatch.setenv("FOLIO_MODEL_STRONG", "xai:grok-4.7")
+    calls = _record_builds(monkeypatch)
+    with pytest.raises(ModelError) as raised:
+        check_models()
+    assert "xai" in str(raised.value)
+    assert "strong" in str(raised.value)
+    assert calls == []

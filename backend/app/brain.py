@@ -5,7 +5,7 @@ from collections.abc import Sequence
 from langchain.chat_models import init_chat_model
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 
-from app.catalog import CATALOG, DEFAULT_TIERS, TIERS, CatalogError, ModelSpec, tier_specs
+from app.catalog import CATALOG, DEFAULT_TIERS, TIERS, CatalogError, ModelSpec, Tier, tier_specs
 from app.model import (
     Block,
     FakeModel,
@@ -56,22 +56,36 @@ def open_model_for(spec: ModelSpec) -> Model:
     return LangChainBrain(chat, spec)
 
 
-def open_model_set() -> ModelSet:
+def _not_configured() -> NotConfiguredModel:
+    specs = tier_specs()
+    missing = sorted({provider_key_name(spec.provider) for spec in specs.values()})
+    return NotConfiguredModel(specs["standard"], missing)
+
+
+def check_models() -> dict[Tier, ModelSpec] | None:
+    # Reads the tier mapping and the keys without building a client. None means no mapped
+    # provider has a key: development runs on fake models, and on Cloud Run every call fails.
     try:
         specs = tier_specs()
     except CatalogError as error:
         raise ModelError(str(error)) from None
     keyed = {spec.provider: provider_key(spec.provider) is not None for spec in specs.values()}
     if not any(keyed.values()):
-        # A canned reply is fine on a laptop. On Cloud Run it would pass for a real answer.
-        if on_cloud_run():
-            missing = sorted({provider_key_name(provider) for provider in keyed})
-            return ModelSet.single(NotConfiguredModel(specs["standard"], missing))
-        return ModelSet.single(FakeModel(reply="Noted."))
+        return None
     for tier in TIERS:
         provider = specs[tier].provider
         if not keyed[provider]:
             raise ModelError(f"the {tier} tier uses {provider}, but its API key is not set")
+    return specs
+
+
+def open_model_set() -> ModelSet:
+    specs = check_models()
+    if specs is None:
+        # A canned reply is fine on a laptop. On Cloud Run it would pass for a real answer.
+        if on_cloud_run():
+            return ModelSet.single(_not_configured())
+        return ModelSet.single(FakeModel(reply="Noted."))
     return ModelSet(
         strong=open_model_for(specs["strong"]),
         standard=open_model_for(specs["standard"]),

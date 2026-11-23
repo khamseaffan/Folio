@@ -32,3 +32,13 @@ def test_prices_are_per_token():
 def test_spec_for():
     assert spec_for("openai", "gpt-6.1-sol") is CATALOG["openai:gpt-6.1-sol"]
     assert spec_for("openai", "x") is None
+
+
+def test_a_padded_value_is_read_without_the_spaces():
+    specs = tier_specs({"FOLIO_MODEL_LIGHT": "  anthropic:claude-haiku-5-5 \n"})
+    assert specs["light"] is CATALOG["anthropic:claude-haiku-5-5"]
+
+
+def test_a_whitespace_only_value_means_the_default():
+    specs = tier_specs({"FOLIO_MODEL_STRONG": "   "})
+    assert specs["strong"] is CATALOG[DEFAULT_TIERS["strong"]]

@@ -2811,3 +2811,32 @@ def test_a_new_thread_gets_a_title_after_its_first_reply(
         assert name == "Heat pumps"
     finally:
         _remove(email)
+
+
+def test_a_bad_model_config_is_logged_and_chat_reports_down(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    from app.model import ModelError
+
+    email = _email("BadConfig")
+    _remove(email)
+    cause = "the light tier uses anthropic, but its API key is not set"
+
+    def broken() -> None:
+        raise ModelError(cause)
+
+    try:
+        client = _sign_in(monkeypatch, email)
+        thread_id = client.post("/threads").json()["id"]
+        monkeypatch.setattr("app.main.open_model", broken)
+        with caplog.at_level("ERROR", logger="folio.api"):
+            posted = client.post(f"/threads/{thread_id}/messages", json={"text": "hello"})
+            retried = client.post(f"/threads/{thread_id}/retry")
+        assert posted.status_code == 503
+        assert posted.json() == {"status": "down"}
+        assert retried.status_code == 503
+        assert retried.json() == {"status": "down"}
+        logged = [record.getMessage() for record in caplog.records if record.name == "folio.api"]
+        assert sum(cause in line for line in logged) == 2
+    finally:
+        _remove(email)

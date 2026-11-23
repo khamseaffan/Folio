@@ -75,7 +75,8 @@ def tier_specs(env: Mapping[str, str] | None = None) -> dict[Tier, ModelSpec]:
     specs: dict[Tier, ModelSpec] = {}
     for tier in TIERS:
         name = f"FOLIO_MODEL_{tier.upper()}"
-        key = source.get(name) or DEFAULT_TIERS[tier]
+        # A value that is empty or only spaces means unset, so the tier keeps its default.
+        key = (source.get(name) or "").strip() or DEFAULT_TIERS[tier]
         if key not in CATALOG:
             raise CatalogError(f"{name}={key} is not in the model catalog")
         specs[tier] = CATALOG[key]
