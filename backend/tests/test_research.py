@@ -1313,3 +1313,28 @@ def test_the_write_note_asks_why_the_reading_ended_and_promises_no_added_reason(
     assert "The system adds" not in note
     assert "why the reading ended" in note
     assert "cites sources by their numbers" in note
+
+
+def test_the_graph_runs_with_a_recursion_limit_of_the_steps_plus_ten(monkeypatch) -> None:
+    from langgraph.graph import StateGraph
+
+    configs = []
+    real_compile = StateGraph.compile
+
+    def compile_and_watch(self, *args, **kwargs):
+        compiled = real_compile(self, *args, **kwargs)
+        real_invoke = compiled.invoke
+
+        def invoke(state, config=None, **rest):
+            configs.append(config)
+            return real_invoke(state, config=config, **rest)
+
+        compiled.invoke = invoke
+        return compiled
+
+    monkeypatch.setattr(StateGraph, "compile", compile_and_watch)
+    tiers = _tiers(strong=(_submit(),), standard=(_finish(),))
+
+    _run(_models(**tiers))
+
+    assert [config["recursion_limit"] for config in configs] == [MAX_STEPS + 10]

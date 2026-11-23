@@ -68,5 +68,5 @@ flowchart LR
 
 - A gate is identity, authorization, the account, allowed ids, the schema, a repeated delivery, the source of a fact, and the caps and confirmations already written.
 - The tools are file read, file write, Drive-copy read, public web read, browser read, a send on a website, and knowledge search.
-- Research is its own LangGraph graph of three nodes: plan, research, and write. The strong tier plans (for a scheduled run) and writes the report, the standard tier searches and decides, and the light tier writes page digests. Each model call writes a usage record with its own provider and model.
+- Research is its own LangGraph graph of three nodes: plan, research, and write. The strong tier plans (for a scheduled run, and for a chat run whose model left out the optional plan) and writes the report, the standard tier searches and decides, and the light tier writes page digests. Each model call writes a usage record with its own provider and model.
 - Memory is the knowledge files, the abilities, and the thread. Knowledge search matches words and opens at most five files. `profile.md` is included in every call.

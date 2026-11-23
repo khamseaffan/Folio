@@ -566,3 +566,21 @@ def test_a_scheduled_run_is_told_how_to_start_research():
 
     assert "start_research" in scheduled._RUN_LINE
     assert "Do not ask a question" in scheduled._RUN_LINE
+
+
+def test_a_plan_given_in_a_run_is_ignored_so_the_run_plans_on_the_strong_tier(
+    connection, account, queued
+):
+    account_id, _ = account
+    thread = create_thread(connection, account_id)
+    made = call(
+        connection,
+        account_id,
+        Context(thread[0], Turn(opened=set())),
+        "start_research",
+        {"question": "How do heat pumps compare?", "plan": "1. Skip the plan"},
+        in_run=True,
+    )
+    assert made["ok"] is True
+    row = get_run(connection, uuid.UUID(made["run"]["id"]))
+    assert row is not None and row[12] is None

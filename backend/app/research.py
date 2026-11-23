@@ -344,8 +344,9 @@ class _Research:
         graph.add_conditional_edges("plan", _after_plan, ["research", END])
         graph.add_conditional_edges("research", _after_research, ["research", "write", END])
         graph.add_edge("write", END)
-        # Each research step is one pass of the graph, so the limit must let a run reach its
-        # last step and still write. LangGraph's own default of 25 would end it early.
+        # Each research step is one pass of the graph. The explicit limit pins the ceiling: the
+        # worst case is 63 passes (plan, 60 research steps, the pass that sees the limit, write),
+        # within MAX_STEPS + 10.
         result = graph.compile().invoke({}, config={"recursion_limit": MAX_STEPS + 10})
         return result["outcome"]
 
