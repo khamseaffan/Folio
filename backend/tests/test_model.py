@@ -1,19 +1,19 @@
+import importlib.util
 import threading
 
 import pytest
 from app.brain import LangChainBrain
 from app.loop import LOOP, ask
 from app.model import (
-    CONTEXT_TOKENS,
-    MODEL_ID,
-    THINKING,
     Block,
     FakeModel,
     ModelError,
+    ModelSet,
     Reply,
     ToolCall,
     ToolSpec,
     open_model,
+    open_models,
 )
 from langchain_core.messages import AIMessage, AIMessageChunk, ToolMessage
 
@@ -57,12 +57,6 @@ def _blocks() -> list[Block]:
     ]
 
 
-def test_constants() -> None:
-    assert MODEL_ID == "gpt-6.1-sol"
-    assert THINKING == "medium"
-    assert CONTEXT_TOKENS == 1_050_000
-
-
 def test_fake_returns_configured_reply_and_scripted_count() -> None:
     model = FakeModel(reply="hello", token_count=4)
     blocks = _blocks()
@@ -95,37 +89,125 @@ def test_block_role_must_be_person_or_assistant() -> None:
         Block(role="user", text="no")  # type: ignore[arg-type]
 
 
-def test_open_model_without_a_key_returns_the_fake(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
-    monkeypatch.setenv("GEMINI_API_KEY", "other-key")
-    missing = open_model()
-    assert isinstance(missing, FakeModel)
-    noted = missing.complete("prompt", [])
+_KEYS = ("OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GROK_AI_API_KEY")
+_TIER_ENVS = ("FOLIO_MODEL_STRONG", "FOLIO_MODEL_STANDARD", "FOLIO_MODEL_LIGHT")
+
+
+@pytest.fixture(autouse=True)
+def _clean_model_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    for name in (*_KEYS, *_TIER_ENVS):
+        monkeypatch.delenv(name, raising=False)
+
+
+def _record_builds(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, dict[str, object]]]:
+    calls: list[tuple[str, dict[str, object]]] = []
+
+    def build(model: str, **kwargs: object) -> object:
+        calls.append((model, kwargs))
+        return object()
+
+    monkeypatch.setattr("app.brain.init_chat_model", build)
+    return calls
+
+
+def test_model_set_single_uses_one_model_for_every_tier() -> None:
+    model = FakeModel(reply="x")
+    models = ModelSet.single(model)
+    assert models.strong is model
+    assert models.standard is model
+    assert models.light is model
+
+
+def test_for_tier_returns_the_tier_model() -> None:
+    strong, standard, light = FakeModel(), FakeModel(), FakeModel()
+    models = ModelSet(strong=strong, standard=standard, light=light)
+    assert models.for_tier("strong") is strong
+    assert models.for_tier("standard") is standard
+    assert models.for_tier("light") is light
+
+
+def test_open_model_set_builds_one_brain_per_tier(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("OPENAI_API_KEY", "test-openai")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-anthropic")
+    monkeypatch.setenv("FOLIO_MODEL_LIGHT", "anthropic:claude-haiku-5-5")
+    calls = _record_builds(monkeypatch)
+    models = open_models()
+    assert isinstance(models.strong, LangChainBrain)
+    assert models.strong.provider == "openai"
+    assert models.light.provider == "anthropic"
+    assert models.light.model_id == "claude-haiku-5-5"
+    assert models.light.label == "Haiku"
+    assert "anthropic:claude-haiku-5-5" in [name for name, _ in calls]
+    assert len(calls) == 3
+
+
+def test_open_model_set_without_any_key_returns_fakes() -> None:
+    models = open_models()
+    assert isinstance(models.strong, FakeModel)
+    assert isinstance(models.standard, FakeModel)
+    assert isinstance(models.light, FakeModel)
+    noted = models.strong.complete("prompt", [])
     assert noted.text == "Noted."
-    assert noted.input_tokens is None
-    assert noted.output_tokens is None
-    assert noted.total_tokens is None
-    assert list(missing.stream("prompt", [])) == ["Noted."]
+    assert list(models.strong.stream("prompt", [])) == ["Noted."]
+
+
+def test_a_blank_key_counts_as_no_key(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("OPENAI_API_KEY", "   ")
+    monkeypatch.setenv("GEMINI_API_KEY", "other-key")
     assert isinstance(open_model(), FakeModel)
+
+
+def test_open_model_set_with_one_missing_key_names_the_provider(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("OPENAI_API_KEY", "test-openai")
+    monkeypatch.setenv("FOLIO_MODEL_LIGHT", "anthropic:claude-haiku-5-5")
+    _record_builds(monkeypatch)
+    with pytest.raises(ModelError) as raised:
+        open_models()
+    assert "anthropic" in str(raised.value)
+    assert "light" in str(raised.value)
+
+
+def test_a_bad_tier_mapping_is_a_model_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("FOLIO_MODEL_LIGHT", "openai:nothing")
+    with pytest.raises(ModelError):
+        open_models()
+
+
+def test_open_model_is_the_standard_tier(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("OPENAI_API_KEY", "test-openai")
+    _record_builds(monkeypatch)
+    model = open_model()
+    assert isinstance(model, LangChainBrain)
+    assert model.model_id == "gpt-6.1-terra"
 
 
 def test_open_model_with_a_key_does_not_call_the_api(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("OPENAI_API_KEY", "test-key-value")
-    built: list[object] = []
-
-    def build(model: str, **kwargs: object) -> object:
-        assert model == "openai:gpt-6.1-sol"
-        assert kwargs.get("reasoning_effort") == "medium"
-        chat = object()
-        built.append(chat)
-        return chat
-
-    monkeypatch.setattr("app.brain.init_chat_model", build)
+    calls = _record_builds(monkeypatch)
     model = open_model()
-    assert built
     assert isinstance(model, LangChainBrain)
-    assert model._chat is built[0]
+    names = {name: kwargs for name, kwargs in calls}
+    assert names["openai:gpt-6.1-sol"]["reasoning_effort"] == "medium"
+
+
+def test_a_provider_no_tier_uses_needs_no_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("OPENAI_API_KEY", "test-openai")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-anthropic")
+    _record_builds(monkeypatch)
+    assert isinstance(open_models().strong, LangChainBrain)
+
+
+def test_an_xai_tier_passes_the_key_as_api_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("OPENAI_API_KEY", "test-openai")
+    monkeypatch.setenv("GROK_AI_API_KEY", "test-grok")
+    monkeypatch.setenv("FOLIO_MODEL_STANDARD", "xai:grok-4.3")
+    calls = _record_builds(monkeypatch)
+    open_models()
+    grok = [kwargs for name, kwargs in calls if name == "xai:grok-4.3"]
+    assert len(grok) == 1
+    assert grok[0]["api_key"] == "test-grok"
 
 
 def test_langchain_sends_the_prompt_and_blocks() -> None:
@@ -507,3 +589,28 @@ def test_on_cloud_run_a_missing_key_fails_every_call(monkeypatch: pytest.MonkeyP
         model.complete("prompt", [])
     with pytest.raises(ModelError):
         list(model.stream("prompt", []))
+
+
+def test_on_cloud_run_with_no_key_every_tier_fails_and_names_the_key(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.setenv("K_SERVICE", "folio-api")
+
+    models = open_models()
+
+    for tier in ("strong", "standard", "light"):
+        model = models.for_tier(tier)
+        assert not isinstance(model, FakeModel)
+        with pytest.raises(ModelError) as raised:
+            model.count_tokens("prompt", [])
+        assert "OPENAI_API_KEY" in str(raised.value)
+    assert models.standard.model_id == "gpt-6.1-terra"
+
+
+@pytest.mark.parametrize("package", ["langchain_openai", "langchain_anthropic", "langchain_xai"])
+def test_each_catalog_provider_package_is_installed(package: str) -> None:
+    # The tests stub init_chat_model, so a missing package would only show on a real call.
+    assert importlib.util.find_spec(package) is not None, (
+        f"the model catalog offers a provider whose package is not installed: {package}"
+    )
