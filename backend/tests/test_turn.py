@@ -3,12 +3,12 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from app.account import ensure_account
+from app.bot import current_thread, default_bot
 from app.catalog import CATALOG, DEFAULT_TIERS
 from app.db import connect
 from app.message import insert_message, list_messages
 from app.model import Block, ModelError, Reply
 from app.session import apply as apply_session
-from app.thread import create_thread
 from app.turn import HANDOFF_SENTENCE, ROSTER_HEADING, TurnResult, run_turn
 from app.usage import apply as apply_usage
 from app.usage import record_usage
@@ -184,7 +184,9 @@ def accounts():
             "UPDATE account SET display_name = %s WHERE id = %s",
             ("Ada", owner_id),
         )
-        thread = create_thread(connection, owner_id)
+        # A bot is one conversation, and only its current thread takes a message.
+        thread = current_thread(connection, owner_id, default_bot(connection, owner_id)[0])
+        assert thread is not None
     try:
         yield {
             "owner_id": owner_id,

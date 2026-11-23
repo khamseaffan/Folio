@@ -13,7 +13,6 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 from app import (
     ability,
-    handoff,
     knowledge_file,
     operations,
     report,
@@ -100,7 +99,7 @@ from app.sign_in_proof import (
 from app.storage import open_storage
 from app.thread import ThreadRow, get_thread, list_threads, list_threads_with_latest
 from app.transcribe import open_transcriber
-from app.turn import NO_FAILURE, start_reply, start_retry
+from app.turn import NO_FAILURE, OLDER, start_reply, start_retry
 from app.usage import token_totals_for_email
 
 app = FastAPI(lifespan=check_at_start)
@@ -498,27 +497,16 @@ def _thread_item(row: ThreadRow) -> dict[str, str]:
     }
 
 
-# COMPAT(bots): the UI renders the new kinds from Task 9. Until then a handoff or heartbeat
-# line is answered as a result line the app already shows, with the other bot named in the
-# text. The stored kind and role are unchanged.
-_LINE_KINDS = ("handoff_in", "handoff_out", "heartbeat")
-
-
-def _message_item(row: MessageRow) -> dict[str, str]:
-    if row[5] in _LINE_KINDS:
-        return {
-            "id": str(row[0]),
-            "role": "assistant",
-            "kind": "result",
-            "body": handoff.route_line(row[5], row[8], row[6]),
-            "created_at": row[7].isoformat(),
-        }
+def _message_item(row: MessageRow) -> dict[str, str | None]:
+    # A handoff or heartbeat line keeps its true kind and role; peer_name is the other bot's
+    # name at the time, and null on every other line.
     return {
         "id": str(row[0]),
         "role": row[4],
         "kind": row[5],
         "body": row[6],
         "created_at": row[7].isoformat(),
+        "peer_name": row[8],
     }
 
 
@@ -542,19 +530,6 @@ def _thread_view(
     }
 
 
-async def _name_body(request: Request) -> dict[str, object] | None:
-    raw = await request.body()
-    if raw.strip() == b"":
-        return {}
-    try:
-        body = await request.json()
-    except Exception:
-        return None
-    if not isinstance(body, dict) or set(body) - {"name"}:
-        return None
-    return body
-
-
 def _operate(
     account_id: uuid.UUID,
     name: str,
@@ -562,8 +537,8 @@ def _operate(
 ) -> dict[str, object] | JSONResponse:
     try:
         with connect() as connection:
-            # COMPAT(bots): the UI passes ?bot= from Task 9. Until then a route call acts as the
-            # account's default bot.
+            # COMPAT(bots): a route call names no bot, so it acts as the account's default bot;
+            # the cleanup change passes the bot.
             folio = default_bot(connection, account_id)
             result = operations.call(
                 connection,
@@ -578,8 +553,8 @@ def _operate(
         return result
     if result.get("code") == "not_found":
         return _error(404, _NOT_FOUND)
-    if arguments.keys() & {"name"} or name == "create_thread":
-        return _error(400, operations.BAD_NAME)
+    if result.get("code") == "current":
+        return _error(409, str(result.get("error")))
     return _error(400, str(result.get("error")))
 
 
@@ -592,8 +567,9 @@ def _viewer(
 ) -> tuple[uuid.UUID, str]:
     """The bot named by ?bot= and its name. A bot of another account is no bot at all."""
     if raw is None:
-        # COMPAT(bots): the UI passes ?bot= from Task 9. Until then the old frontend sees the
-        # default bot's notes and the shared ones, so notes saved in chat show on its page.
+        # COMPAT(bots): the website passes ?bot= from Task 9; an old website still open during
+        # the rollout sends none and sees the default bot's notes and the shared ones. The
+        # cleanup change makes ?bot= required.
         folio = default_bot(connection, account_id)
         return folio[0], folio[2]
     parsed = _parse_uuid(raw)
@@ -856,6 +832,9 @@ def get_threads(request: Request) -> Response:
                 "id": str(row[0]),
                 "name": row[1],
                 "created_at": row[2].isoformat(),
+                # The bot this thread belongs to; null for a thread made before bots, which is
+                # an older conversation of the default bot.
+                "bot_id": str(row[4]) if row[4] is not None else None,
                 "working": row[0] in working,
                 "working_since": working[row[0]][0].isoformat() if row[0] in working else None,
                 "working_kind": working[row[0]][1] if row[0] in working else None,
@@ -1028,6 +1007,7 @@ def get_reports(request: Request) -> Response:
     try:
         with connect() as connection:
             rows = report.list_reports(connection, account_id)
+            names = report.bot_names(connection, account_id)
     except Exception:
         return _down()
     return JSONResponse(
@@ -1037,6 +1017,7 @@ def get_reports(request: Request) -> Response:
                 "name": row[4],
                 "question": row[5],
                 "created_at": row[11].isoformat(),
+                "bot_name": names.get(row[12]) if row[12] is not None else None,
             }
             for row in rows
         ]
@@ -1045,7 +1026,7 @@ def get_reports(request: Request) -> Response:
 
 def _load_report(
     request: Request, report_id: str
-) -> tuple[report.ReportRow, list[report_source.SourceRow]] | JSONResponse:
+) -> tuple[report.ReportRow, list[report_source.SourceRow], str | None] | JSONResponse:
     opened = _open_account(request)
     if isinstance(opened, JSONResponse):
         return opened
@@ -1061,11 +1042,12 @@ def _load_report(
                 if row is not None
                 else []
             )
+            names = report.bot_names(connection, account_id) if row is not None else {}
     except Exception:
         return _down()
     if row is None:
         return _error(404, _NOT_FOUND)
-    return row, sources
+    return row, sources, names.get(row[12]) if row[12] is not None else None
 
 
 @app.get("/reports/{report_id}")
@@ -1073,7 +1055,7 @@ def get_report(request: Request, report_id: str) -> Response:
     loaded = _load_report(request, report_id)
     if isinstance(loaded, JSONResponse):
         return loaded
-    row, sources = loaded
+    row, sources, bot_name = loaded
     return JSONResponse(
         content={
             "id": str(row[0]),
@@ -1082,6 +1064,7 @@ def get_report(request: Request, report_id: str) -> Response:
             "body": row[6],
             "stop_note": row[7],
             "created_at": row[11].isoformat(),
+            "bot_name": bot_name,
             "sources": [
                 {"position": item[0], "kind": item[1], "title": item[2], "url": item[3],
                  "used_for": item[4]}
@@ -1096,7 +1079,7 @@ def download_report(request: Request, report_id: str) -> Response:
     loaded = _load_report(request, report_id)
     if isinstance(loaded, JSONResponse):
         return loaded
-    row, sources = loaded
+    row, sources, _ = loaded
     return Response(
         content=report.render_download(row, sources),
         media_type="text/markdown; charset=utf-8",
@@ -1104,40 +1087,6 @@ def download_report(request: Request, report_id: str) -> Response:
             "Content-Disposition": f'attachment; filename="{report.download_filename(row[4])}"'
         },
     )
-
-
-@app.post("/threads")
-async def post_thread(request: Request) -> Response:
-    opened = _open_account(request)
-    if isinstance(opened, JSONResponse):
-        return opened
-    _, account_id = opened
-    body = await _name_body(request)
-    if body is None:
-        return _error(400, operations.BAD_NAME)
-    # COMPAT(bots): the create_thread operation gives the thread to the default bot; the
-    # interface change that chooses a bot removes this.
-    result = _operate(account_id, "create_thread", body)
-    if isinstance(result, JSONResponse):
-        return result
-    return JSONResponse(content=result["thread"])
-
-
-@app.patch("/threads/{thread_id}")
-async def patch_thread(request: Request, thread_id: str) -> Response:
-    opened = _open_account(request)
-    if isinstance(opened, JSONResponse):
-        return opened
-    _, account_id = opened
-    if _parse_uuid(thread_id) is None:
-        return _error(404, _NOT_FOUND)
-    body = await _name_body(request)
-    if body is None or "name" not in body:
-        return _error(400, operations.BAD_NAME)
-    result = _operate(account_id, "rename_thread", {"thread_id": thread_id, **body})
-    if isinstance(result, JSONResponse):
-        return result
-    return JSONResponse(content=result["thread"])
 
 
 @app.delete("/threads/{thread_id}")
@@ -1233,6 +1182,8 @@ async def post_message(request: Request, thread_id: str) -> Response:
         return _down()
     except Exception:
         return _down()
+    if started == OLDER:
+        return _error(409, OLDER)
     if isinstance(started, str):
         return _error(403, started)
     if started is None:
@@ -1272,6 +1223,8 @@ async def retry_message(request: Request, thread_id: str) -> Response:
         return _down()
     if started == NO_FAILURE:
         return _error(400, NO_FAILURE)
+    if started == OLDER:
+        return _error(409, OLDER)
     if isinstance(started, str):
         return _error(403, started)
     if started is None:

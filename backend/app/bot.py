@@ -353,6 +353,24 @@ def bot_for_thread(
     ).fetchone()
 
 
+def is_current_thread(
+    connection: psycopg.Connection, account_id: uuid.UUID, thread_id: uuid.UUID
+) -> bool:
+    """True when the thread is some bot's current conversation. Every other thread, a thread
+    with no bot included, is an older conversation: readable and deletable, not writable."""
+    apply(connection)
+    found = connection.execute(
+        """
+        SELECT 1
+        FROM bot
+        WHERE account_id = %s
+          AND current_thread_id = %s
+        """,
+        (account_id, thread_id),
+    ).fetchone()
+    return found is not None
+
+
 def current_thread(
     connection: psycopg.Connection, account_id: uuid.UUID, bot_id: uuid.UUID
 ) -> thread.ThreadRow | None:

@@ -537,9 +537,7 @@ def test_handoff_lines_reach_the_model_as_labeled_person_blocks(connection, acco
     ]
 
 
-def test_the_thread_route_shows_new_kinds_as_lines_the_old_app_renders(
-    connection, account, enqueued
-):
+def test_the_thread_route_answers_the_true_kinds_with_the_peer(connection, account, enqueued):
     from app.main import _message_item
 
     account_id, _ = account
@@ -553,11 +551,22 @@ def test_the_thread_route_shows_new_kinds_as_lines_the_old_app_renders(
     out_item = _message_item(sent[0])
     in_item = _message_item(got[0])
 
-    assert (out_item["role"], out_item["kind"]) == ("assistant", "result")
-    assert (in_item["role"], in_item["kind"]) == ("assistant", "result")
-    assert out_item["body"] == handoff.route_line("handoff_out", "Ann", TEXT)
-    assert in_item["body"] == handoff.route_line("handoff_in", "Folio", TEXT)
-    assert "Ann" in out_item["body"] and TEXT in out_item["body"]
+    assert out_item == {
+        "id": str(sent[0][0]),
+        "role": "assistant",
+        "kind": "handoff_out",
+        "body": TEXT,
+        "created_at": sent[0][7].isoformat(),
+        "peer_name": "Ann",
+    }
+    assert in_item == {
+        "id": str(got[0][0]),
+        "role": "person",
+        "kind": "handoff_in",
+        "body": TEXT,
+        "created_at": got[0][7].isoformat(),
+        "peer_name": "Folio",
+    }
     # The stored rows keep their real kinds.
     assert (sent[0][4], sent[0][5]) == ("assistant", "handoff_out")
     assert (got[0][4], got[0][5]) == ("person", "handoff_in")

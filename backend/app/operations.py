@@ -19,7 +19,7 @@ from app.storage import open_storage
 from app.text_pdf import make_pdf
 
 NOT_FOUND = "Thread not found."
-BAD_NAME = "A thread name is 1 to 80 characters."
+CURRENT_KEPT = "A bot's current conversation cannot be deleted. Delete the bot instead."
 BAD_INPUT = "That input is not valid."
 UNKNOWN = "Unknown operation."
 NO_FILE = "File not found."
@@ -141,15 +141,6 @@ class _Input(BaseModel):
 
 class _NoInput(_Input):
     pass
-
-
-class _CreateThread(_Input):
-    name: str | None = None
-
-
-class _RenameThread(_Input):
-    thread_id: uuid.UUID | None = None
-    name: str
 
 
 class _DeleteThread(_Input):
@@ -307,42 +298,6 @@ def _list_threads(
     return {"ok": True, "threads": [_item(row) for row in rows]}
 
 
-def _create_thread(
-    connection: psycopg.Connection,
-    account_id: uuid.UUID,
-    context: Context,
-    given: _CreateThread,
-) -> Result:
-    name: str | None = None
-    if given.name is not None:
-        name = _name(given.name)
-        if name is None:
-            return _refused("invalid", BAD_NAME)
-    # COMPAT(bots): the old thread route has no bot, so the thread joins the default bot; the
-    # interface change that chooses a bot removes this.
-    default = bot.default_bot(connection, account_id)
-    created = thread.create_thread(connection, account_id, name, default[0])
-    return {"ok": True, "thread": _item(created)}
-
-
-def _rename_thread(
-    connection: psycopg.Connection,
-    account_id: uuid.UUID,
-    context: Context,
-    given: _RenameThread,
-) -> Result:
-    name = _name(given.name)
-    if name is None:
-        return _refused("invalid", BAD_NAME)
-    thread_id = given.thread_id or context.thread_id
-    if thread_id is None:
-        return _refused("not_found", NOT_FOUND)
-    renamed = thread.rename_thread(connection, account_id, thread_id, name)
-    if renamed is None:
-        return _refused("not_found", NOT_FOUND)
-    return {"ok": True, "thread": _item(renamed)}
-
-
 def _delete_thread(
     connection: psycopg.Connection,
     account_id: uuid.UUID,
@@ -354,6 +309,9 @@ def _delete_thread(
         return _refused("not_found", NOT_FOUND)
     if thread.get_thread(connection, account_id, thread_id) is None:
         return _refused("not_found", NOT_FOUND)
+    # A bot is one conversation: its current thread goes only with the bot itself.
+    if bot.is_current_thread(connection, account_id, thread_id):
+        return _refused("current", CURRENT_KEPT)
     live.stop_reply(account_id, thread_id)
     if not thread.delete_thread(connection, account_id, thread_id):
         return _refused("not_found", NOT_FOUND)
@@ -1202,29 +1160,16 @@ OPERATIONS: dict[str, Operation] = {
         ),
         Operation(
             "list_threads",
-            "List the person's threads with their ids and names.",
+            "List the person's threads with their ids and names: each bot's current "
+            "conversation and the older conversations.",
             _NoInput,
             _list_threads,
             True,
         ),
         Operation(
-            "create_thread",
-            "Create a new thread, with a name of 1 to 80 characters if one is given.",
-            _CreateThread,
-            _create_thread,
-            True,
-        ),
-        Operation(
-            "rename_thread",
-            "Rename a thread. Without a thread id it renames the thread of this conversation.",
-            _RenameThread,
-            _rename_thread,
-            True,
-        ),
-        Operation(
             "delete_thread",
-            "Delete a thread with its messages. It cannot be restored. Without a thread id it "
-            "deletes the thread of this conversation.",
+            "Delete an older conversation with its messages. It cannot be restored. A bot's "
+            "current conversation cannot be deleted.",
             _DeleteThread,
             _delete_thread,
             True,

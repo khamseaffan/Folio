@@ -63,15 +63,6 @@ def outgoing_text(peer: str | None, body: str) -> str:
     )
 
 
-def route_line(kind: str, peer: str | None, body: str) -> str:
-    """A handoff line as plain text, for an app that does not know the new kinds."""
-    if kind == "handoff_in":
-        return f"Message from {_peer(peer)}:\n\n{body}"
-    if kind == "handoff_out":
-        return f"Message to {_peer(peer)}:\n\n{body}"
-    return body
-
-
 def _depth(sender_run: RunRow | None) -> int:
     # A chat turn starts a chain, so its handoff is one deep.
     return (sender_run[15] if sender_run is not None else 0) + 1

@@ -300,7 +300,8 @@ def test_delete_account_mid_reply_keeps_the_usage_row(monkeypatch, email) -> Non
     model = FakeModel(chunks=("first", " second"), pauses=(release,))
     monkeypatch.setattr("app.main.open_model", lambda: model)
     client = _sign_in(monkeypatch, email)
-    thread_id = client.post("/threads").json()["id"]
+    # A bot is one conversation, so the message goes to Folio's current thread.
+    thread_id = client.get("/bots").json()[0]["current_thread_id"]
     try:
         with client.stream(
             "POST",

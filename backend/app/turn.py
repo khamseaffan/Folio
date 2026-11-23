@@ -9,7 +9,7 @@ from zoneinfo import ZoneInfo
 import psycopg
 
 from app import handoff, operations
-from app.bot import BotContext, bot_context
+from app.bot import BotContext, bot_context, is_current_thread
 from app.catalog import CATALOG, DEFAULT_TIERS
 from app.db import connect
 from app.knowledge_file import PROFILE, get_file
@@ -52,6 +52,7 @@ _STOPPED = "A system admin has stopped your account. Contact khamseaffan@gmail.c
 _CAPPED = "You have reached the allowed usage limit."
 _FAILED = "That didn't go through."
 NO_FAILURE = "There is no failed reply."
+OLDER = "This is an older conversation. Continue in the bot's current conversation."
 _HARM = "A task that would cause physical harm stops and asks."
 MEMORY = (
     "You have a memory of this person made of Markdown files. When they tell you something "
@@ -363,6 +364,9 @@ def _open_turn(
     thread = get_thread(connection, account_id, thread_id)
     if thread is None:
         return None
+    # A bot is one conversation, so only its current thread takes a message.
+    if not is_current_thread(connection, account_id, thread_id):
+        return OLDER
     email, display_name = _account(connection, account_id)
     token_cap, stopped = _limit(connection, email)
     if stopped:
