@@ -41,13 +41,20 @@ The AssemblyAI key (voice) is added the same way. Do it before the API deploys, 
 grep '^ASSEMBLYAI_API_KEY=' ../.env | cut -d= -f2- | gcloud secrets versions add assemblyai-api-key --data-file=-
 ```
 
+The Anthropic and Grok keys are added the same way. A service reads a provider's key only when a tier is mapped to that provider, but the secret must hold a value before Cloud Run will start a service that binds it, so add a value to each, even a placeholder:
+
+```bash
+grep '^ANTHROPIC_API_KEY=' ../.env | cut -d= -f2- | gcloud secrets versions add anthropic-api-key --data-file=-
+grep '^GROK_AI_API_KEY=' ../.env | cut -d= -f2- | gcloud secrets versions add grok-ai-api-key --data-file=-
+```
+
 ## Research
 
 Research runs use a second service and a second queue. All of them are in `research.tf`.
 
 - `folio-research` is a Cloud Run service. It uses its own image, built from `backend/Dockerfile.research`, which is the API image plus Chrome. It starts `app.research_worker:app`. It is not public. Only `folio-invoker` may call it. A call can last up to 30 minutes. It takes one call at a time per instance, has 4 GiB of memory and 2 CPUs, and runs 0 to 3 instances. The memory and CPU are a first guess. Measure a real run and change them.
 - `folio-research` is also a Cloud Tasks queue. It tries a task up to 4 times and runs at most 3 at once, so Chrome's memory stays bounded.
-- `folio-research` is also the service account of that service. It can read only the database URL, the OpenAI key, and the Tavily key.
+- `folio-research` is also the service account of that service. It can read only the database URL, the three model keys (OpenAI, Anthropic, and Grok), and the Tavily key.
 
 The API and the worker know the queue, the service address, and the invoker account, so they can put a research run on the queue. Their accounts may put tasks on the research queue, and the API's account may act as `folio-invoker`. The address of the research service is built from the project number, as the worker's is.
 

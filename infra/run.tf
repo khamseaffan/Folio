@@ -15,6 +15,18 @@ resource "google_secret_manager_secret_iam_member" "api_openai" {
   member    = "serviceAccount:${google_service_account.api.email}"
 }
 
+resource "google_secret_manager_secret_iam_member" "api_anthropic" {
+  secret_id = google_secret_manager_secret.anthropic_api_key.id
+  role      = "roles/secretmanager.secretAccessor"
+  member    = "serviceAccount:${google_service_account.api.email}"
+}
+
+resource "google_secret_manager_secret_iam_member" "api_grok" {
+  secret_id = google_secret_manager_secret.grok_ai_api_key.id
+  role      = "roles/secretmanager.secretAccessor"
+  member    = "serviceAccount:${google_service_account.api.email}"
+}
+
 locals {
   plain_env = {
     FRONTEND_ORIGIN      = var.frontend_origin
@@ -23,8 +35,10 @@ locals {
     FILES_BUCKET         = google_storage_bucket.files.name
   }
   secret_env = {
-    DATABASE_URL   = google_secret_manager_secret.database_url.secret_id
-    OPENAI_API_KEY = google_secret_manager_secret.openai_api_key.secret_id
+    DATABASE_URL      = google_secret_manager_secret.database_url.secret_id
+    OPENAI_API_KEY    = google_secret_manager_secret.openai_api_key.secret_id
+    ANTHROPIC_API_KEY = google_secret_manager_secret.anthropic_api_key.secret_id
+    GROK_AI_API_KEY   = google_secret_manager_secret.grok_ai_api_key.secret_id
   }
   # Only the API connects Google Drive, so the worker and research services do not get these.
   drive_env = {
@@ -97,6 +111,8 @@ resource "google_cloud_run_v2_service" "api" {
     google_project_service.enabled,
     google_secret_manager_secret_iam_member.api_database_url,
     google_secret_manager_secret_iam_member.api_openai,
+    google_secret_manager_secret_iam_member.api_anthropic,
+    google_secret_manager_secret_iam_member.api_grok,
     google_secret_manager_secret_iam_member.api_drive_client_secret,
     google_kms_crypto_key_iam_member.api_integrations,
     google_secret_manager_secret_iam_member.api_assemblyai,
