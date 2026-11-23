@@ -215,7 +215,6 @@ def test_a_working_bot_shows_working_and_deleting_it_cancels_the_run(client, ema
     account = _account_id(email)
     made = client.post("/bots", json={"name": "Scout", "job": ""}).json()
     with connect() as connection:
-        folio = bot.default_bot(connection, account)
         queued = run_table.create_run(
             connection, account, uuid.UUID(made["current_thread_id"]), None, "research", "q",
             None, uuid.UUID(made["id"]),
@@ -230,7 +229,6 @@ def test_a_working_bot_shows_working_and_deleting_it_cancels_the_run(client, ema
             "SELECT status FROM run WHERE account_id = %s", (account,)
         ).fetchall()
     assert rows == [("cancelled",)]
-    assert folio[0] is not None
 
 
 def test_a_queued_run_of_an_untagged_thread_counts_as_its_bots_work(client, email):

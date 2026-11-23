@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 import psycopg
 import pytest
 from app.account import ensure_account
-from app.bot import create_bot, current_thread, default_bot
+from app.bot import create_bot, current_thread, default_bot, delete_bot
 from app.db import connect
 from app.knowledge_file import put_file
 from app.message import list_messages
@@ -18,6 +18,7 @@ from app.run import create_run, get_run, start_attempt
 from app.schedule import create_schedule, get_schedule, list_schedules
 from app.scheduled import FAILED_LINE, MAX_ATTEMPTS, NO_NEXT_LINE, execute, next_time, tick
 from app.thread import create_thread, delete_thread
+from app.usage import tokens_for_email
 
 LOGGER = "folio.worker"
 TASK = "secret-task-wording-lantern"
@@ -585,6 +586,33 @@ def test_a_thread_deleted_during_the_run(connection, account, caplog):
     assert count == (0,)
     assert _usage(connection, email) == [("schedule", run[0], None, False)]
     assert execute(run[0], _model("again")) == "duplicate"
+
+
+def test_a_bot_deleted_during_the_run_still_has_its_usage_counted(connection, account):
+    account_id, email = account
+    scout = create_bot(connection, account_id, "Scout")
+    made = create_schedule(
+        connection, account_id, scout[6], TASK, "daily at 9, UTC",
+        datetime.now(UTC) + timedelta(hours=1), bot_id=scout[0],
+    )  # fmt: skip
+    assert made is not None
+    run = _make_run(connection, account_id, scout[6], made[0])
+
+    class _Deleting(FakeModel):
+        def stream(self, prompt, blocks, tools=()):
+            with connect() as other:
+                delete_bot(other, account_id, scout[0])
+            return super().stream(prompt, blocks, tools)
+
+    execute(run[0], _Deleting(reply=RESULT, input_tokens=3, output_tokens=2, total_tokens=5))
+
+    rows = connection.execute(
+        "SELECT operation, run_id, bot_id, total_tokens FROM usage WHERE email = %s", (email,)
+    ).fetchall()
+    assert rows == [("schedule", run[0], None, 5)]
+    assert tokens_for_email(connection, email) == 5
+    stored = get_run(connection, run[0])
+    assert stored is not None and stored[5] == "cancelled"
 
 
 def test_no_database_transaction_is_open_while_the_model_runs(connection, account, enqueued):

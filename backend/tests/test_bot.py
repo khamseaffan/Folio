@@ -468,6 +468,7 @@ def test_deleting_a_bot_removes_its_threads_notes_abilities_and_schedules(accoun
         )
         assert mine is not None and kept is not None
         knowledge_file.put_file(connection, account_id, "own.md", "scout note", scout[0])
+        knowledge_file.put_file(connection, account_id, "profile.md", "scout profile", scout[0])
         knowledge_file.put_file(connection, account_id, "shared.md", "shared note")
         knowledge_file.put_file(connection, account_id, "folio.md", "folio note", folio[0])
         ability.create_ability(connection, account_id, "own-ability", "scout ability", scout[0])
@@ -491,11 +492,8 @@ def test_deleting_a_bot_removes_its_threads_notes_abilities_and_schedules(accoun
             (kept[0],)
         }
         assert _rows(
-            connection, "SELECT name FROM knowledge_file WHERE account_id = %s", account_id
-        ) >= {("shared.md",), ("folio.md",)}
-        assert ("own.md",) not in _rows(
-            connection, "SELECT name FROM knowledge_file WHERE account_id = %s", account_id
-        )
+            connection, "SELECT name, bot_id FROM knowledge_file WHERE account_id = %s", account_id
+        ) == {("shared.md", None), ("folio.md", folio[0])}
         assert _rows(connection, "SELECT name FROM ability WHERE account_id = %s", account_id) == {
             ("shared-ability",)
         }
@@ -568,6 +566,13 @@ def test_deleting_a_bot_cancels_its_working_run(account_id):
         untagged = run_table.create_run(connection, account_id, older[0], None, "research", "q")
         assert untagged is not None
         run_table.start_attempt(connection, untagged[0])
+        # A run still waiting in the queue is cancelled too. Another thread keeps the one
+        # in-flight research run per thread rule from refusing it.
+        second = thread.create_thread(connection, account_id, "second", scout[0])
+        waiting = run_table.create_run(
+            connection, account_id, second[0], None, "research", "q", None, scout[0]
+        )
+        assert waiting is not None
         mine = run_table.create_run(
             connection, account_id, folio[6], None, "research", "q", None, folio[0]
         )
@@ -578,7 +583,12 @@ def test_deleting_a_bot_cancels_its_working_run(account_id):
 
         assert _rows(
             connection, "SELECT id, status FROM run WHERE account_id = %s", account_id
-        ) == {(tagged[0], "cancelled"), (untagged[0], "cancelled"), (mine[0], "working")}
+        ) == {
+            (tagged[0], "cancelled"),
+            (untagged[0], "cancelled"),
+            (waiting[0], "cancelled"),
+            (mine[0], "working"),
+        }
 
 
 def test_deleting_a_bot_cancels_its_working_schedule_run(account_id):
