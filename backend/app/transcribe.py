@@ -8,6 +8,7 @@ import httpx
 import psycopg
 
 from app.model import ModelError
+from app.runtime import on_cloud_run
 from app.turn import _CAPPED, _STOPPED, _limit
 from app.usage import record_usage, tokens_for_email
 
@@ -21,6 +22,7 @@ AUDIO_TYPES = ("audio/webm", "audio/mp4", "audio/ogg", "audio/wav", "audio/mpeg"
 NO_AUDIO = "No recording arrived. Record again."
 TOO_LONG = "That recording is too large. Record a shorter one."
 BAD_AUDIO_TYPE = "That recording format is not supported."
+NOT_SET_UP = "Voice input is not set up on this server."
 FAILED = "The recording could not be turned into text. Try again."
 
 _KEY_ENV = "ASSEMBLYAI_API_KEY"
@@ -114,9 +116,16 @@ def _key() -> str | None:
     return key if key != "" else None
 
 
+class NotConfigured(Exception):
+    pass
+
+
 def open_transcriber() -> Transcriber:
     key = _key()
     if key is None:
+        # A canned transcript is fine on a laptop. On Cloud Run it would pass for what was said.
+        if on_cloud_run():
+            raise NotConfigured
         return FakeTranscriber(text="This is a test transcript.")
     client = httpx.Client(
         base_url=_BASE_URL,
