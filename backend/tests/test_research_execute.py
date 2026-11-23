@@ -34,6 +34,8 @@ RAW = "RAWSECRET-page-text-quill"
 URL_A = "https://a.example/heat"
 URL_B = "https://b.example/gas"
 WAIT = 30
+# Given to most runs so they skip the plan call, as a run started from a chat does.
+PLAN = "1. Compare running costs."
 
 
 def _new_account() -> tuple[uuid.UUID, str]:
@@ -143,6 +145,10 @@ def _open(url):
     return _call("open_page", {"url": url})
 
 
+def _finish():
+    return _call("finish_reading", {"reason": "I have read enough."}, "f1")
+
+
 def _submit(sources=(), note="Enough was read."):
     return _call(
         "submit_report",
@@ -151,7 +157,7 @@ def _submit(sources=(), note="Enough was read."):
 
 
 def _happy():
-    return (_search(), _open(URL_A), _say("Digest A"), _submit())
+    return (_search(), _open(URL_A), _say("Digest A"), _finish(), _submit())
 
 
 class _Hook(FakeModel):
@@ -182,9 +188,9 @@ class _Raising(FakeModel):
         raise RuntimeError(f"provider said {QUESTION} {RAW}")
 
 
-def _make(connection, account_id, task=QUESTION):
+def _make(connection, account_id, task=QUESTION, plan=PLAN):
     thread = create_thread(connection, account_id)
-    run = create_run(connection, account_id, thread[0], None, "research", task)
+    run = create_run(connection, account_id, thread[0], None, "research", task, plan=plan)
     assert run is not None
     return thread[0], run[0]
 
@@ -229,6 +235,7 @@ def test_a_run_saves_one_report_and_records_usage_as_it_goes(connection, account
             _say("Digest A"),
             _open(URL_B),
             _say("Digest B"),
+            _finish(),
             _submit(sources=[{"number": 2, "used_for": "Running costs"}]),
         ),
     )
@@ -247,7 +254,7 @@ def test_a_run_saves_one_report_and_records_usage_as_it_goes(connection, account
 
     assert out == ["ready"]
     rows = _usage(connection, email)
-    assert len(rows) == 7
+    assert len(rows) == 8
     assert all(row[0] == "research" and row[1] == run_id and row[2] is None for row in rows)
     assert sum(1 for row in rows if row[4] == "tavily") == 1
     reports = _reports(connection, account_id)
@@ -393,7 +400,7 @@ def test_a_capped_account_gets_one_last_call_and_a_report(connection, account, w
     def cap() -> None:
         connection.execute("UPDATE email_limit SET token_cap = 250 WHERE email = %s", (email,))
 
-    model = _Hook(hooks={3: cap}, script=_happy())
+    model = _Hook(hooks={3: cap}, script=(_search(), _open(URL_A), _say("Digest A"), _submit()))
 
     assert execute(run_id, model) == "ready"
 
@@ -528,10 +535,10 @@ def test_a_run_marked_dead_while_it_works_drops_its_late_report(
 
     assert execute(run_id, model) == "dead"
 
-    assert len(model.seen) == 4
+    assert len(model.seen) == 5
     assert _reports(connection, account_id) == []
     assert _lines(connection, account_id, thread_id) == []
-    assert len(_usage(connection, email)) == 5
+    assert len(_usage(connection, email)) == 6
     assert _state(connection, run_id)[5] == "dead"
 
 
@@ -559,6 +566,7 @@ def test_the_loop_can_read_knowledge_files_and_no_other_tool(connection, account
             _call("write_knowledge", {"name": "evil.md", "body": "x"}, "w1"),
             _call("read_knowledge", {"name": "notes.md"}, "r1"),
             _call("start_research", {"question": "again"}, "s1"),
+            _finish(),
             _submit(sources=[{"number": 1, "used_for": "Own notes"}]),
         )
     )
@@ -673,3 +681,34 @@ def test_the_proxy_and_the_browser_are_closed_when_the_loop_fails(
 
     assert world.opener.closed
     assert world.proxies[0].started and world.proxies[0].stopped
+
+
+def test_a_plan_call_that_raises_follows_the_retry_path(connection, account, world) -> None:
+    account_id, email = account
+    thread_id, run_id = _make(connection, account_id, plan=None)
+    model = _Raising()
+
+    assert execute(run_id, model) == "retry"
+
+    assert model.calls == 1
+    state = _state(connection, run_id)
+    assert state[5] == "working" and state[8] == 1
+    assert _lines(connection, account_id, thread_id) == []
+    rows = _usage(connection, email)
+    assert len(rows) == 1 and rows[0][3] is True and rows[0][1] == run_id
+
+
+def test_a_run_with_no_plan_plans_first_and_still_saves_its_report(
+    connection, account, world
+) -> None:
+    account_id, email = account
+    _, run_id = _make(connection, account_id, plan=None)
+    model = FakeModel(script=(_say("1. Costs"), *_happy()))
+
+    assert execute(run_id, model) == "ready"
+
+    assert model.seen[0][1] == ()
+    assert model.seen[1][0][0].text == QUESTION + "\n\nPlan to follow:\n1. Costs"
+    assert len(_reports(connection, account_id)) == 1
+    rows = _usage(connection, email)
+    assert len(rows) == 7 and all(row[0] == "research" and row[1] == run_id for row in rows)
