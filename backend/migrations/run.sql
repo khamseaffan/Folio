@@ -25,6 +25,7 @@ CREATE TABLE IF NOT EXISTS run (
 
 -- A table made before this column existed gets it here.
 ALTER TABLE run ADD COLUMN IF NOT EXISTS started_at timestamptz;
+ALTER TABLE run ADD COLUMN IF NOT EXISTS plan text;
 
 CREATE INDEX IF NOT EXISTS run_status_queued
     ON run (status)

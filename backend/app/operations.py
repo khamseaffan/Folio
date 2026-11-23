@@ -34,6 +34,7 @@ NO_REPORT = "Report not found."
 NO_RUN = "Run not found."
 BAD_REPORT_NAME = "A report name is 1 to 80 characters."
 BAD_QUESTION = "A research question is 1 to 2,000 characters."
+BAD_PLAN = "A research plan is 1 to 6,000 characters."
 NOT_AVAILABLE = "Research is not available right now."
 RESEARCH_BUSY = "A research run is already working in this thread."
 TOO_MANY = "This turn has already opened five files."
@@ -46,6 +47,7 @@ PROFILE_LIMIT = 20_000
 _NAME_LIMIT = 80
 _SCHEDULE_TEXT_LIMIT = 2_000
 _QUESTION_LIMIT = 2_000
+_PLAN_LIMIT = 6_000
 _log = logging.getLogger("folio.operations")
 
 Result = dict[str, Any]
@@ -145,6 +147,7 @@ class _DeleteSchedule(_Input):
 
 class _StartResearch(_Input):
     question: str
+    plan: str | None = None
 
 
 class _CancelResearch(_Input):
@@ -537,6 +540,9 @@ def _start_research(
     question = given.question.strip()
     if len(question) < 1 or len(question) > _QUESTION_LIMIT or not _clean(question):
         return _refused("invalid", BAD_QUESTION)
+    plan = None if given.plan is None else given.plan.strip()
+    if plan is not None and (len(plan) < 1 or len(plan) > _PLAN_LIMIT or not _clean(plan)):
+        return _refused("invalid", BAD_PLAN)
     if context.thread_id is None:
         return _refused("not_found", NOT_FOUND)
     if thread.get_thread(connection, account_id, context.thread_id) is None:
@@ -552,7 +558,7 @@ def _start_research(
     if turn.tokens_for_email(connection, email) >= cap:
         return _refused("limit", turn._CAPPED)
     row = run_table.create_run(
-        connection, account_id, context.thread_id, None, "research", question
+        connection, account_id, context.thread_id, None, "research", question, plan
     )
     if row is None:
         return _refused("not_found", NOT_FOUND)
@@ -902,7 +908,8 @@ OPERATIONS: dict[str, Operation] = {
             "start_research",
             "Start a research run for the question, written out in full. Folio searches the "
             "web, reads pages, and writes one report with its sources, which appears in "
-            "Reports when it is ready. It can take up to 30 minutes.",
+            "Reports when it is ready. It can take up to 30 minutes. Pass plan only when the "
+            "person approved one in the chat: the sub-questions and report outline, as plain text.",
             _StartResearch,
             _start_research,
             True,

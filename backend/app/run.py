@@ -12,7 +12,7 @@ from app.usage import apply as apply_usage
 _MIGRATION = Path(__file__).resolve().parent.parent / "migrations" / "run.sql"
 
 # id, account_id, thread_id, schedule_id, kind, status, task, work_ms, attempt_count,
-# delivered_at, created_at, started_at
+# delivered_at, created_at, started_at, plan
 RunRow = tuple[
     uuid.UUID,
     uuid.UUID,
@@ -26,6 +26,7 @@ RunRow = tuple[
     datetime | None,
     datetime,
     datetime | None,
+    str | None,
 ]
 
 MAX_ATTEMPTS = 4
@@ -42,7 +43,7 @@ REQUEUE_AFTER_MINUTES = 2
 
 _COLUMNS = (
     "id, account_id, thread_id, schedule_id, kind, status, task, work_ms, attempt_count, "
-    "delivered_at, created_at, started_at"
+    "delivered_at, created_at, started_at, plan"
 )
 
 
@@ -64,17 +65,18 @@ def create_run(
     schedule_id: uuid.UUID | None,
     kind: str,
     task: str,
+    plan: str | None = None,
 ) -> RunRow | None:
     apply(connection)
     # The unique index decides, so two ticks at once cannot both insert.
     return connection.execute(
         f"""
-        INSERT INTO run (account_id, thread_id, schedule_id, kind, status, task)
-        VALUES (%s, %s, %s, %s, 'queued', %s)
+        INSERT INTO run (account_id, thread_id, schedule_id, kind, status, task, plan)
+        VALUES (%s, %s, %s, %s, 'queued', %s, %s)
         ON CONFLICT DO NOTHING
         RETURNING {_COLUMNS}
         """,
-        (account_id, thread_id, schedule_id, kind, task),
+        (account_id, thread_id, schedule_id, kind, task, plan),
     ).fetchone()
 
 

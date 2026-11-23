@@ -55,6 +55,28 @@ def _setup(connection, account_id):
     return thread[0], schedule[0]
 
 
+def test_create_run_stores_the_plan(connection, account):
+    account_id, _ = account
+    thread_id, schedule_id = _setup(connection, account_id)
+
+    run = create_run(
+        connection, account_id, thread_id, schedule_id, "schedule", "do it", "the plan"
+    )
+
+    assert run is not None and run[12] == "the plan"
+    kept = get_run(connection, run[0])
+    assert kept is not None and kept[12] == "the plan"
+
+
+def test_create_run_without_a_plan_stores_none(connection, account):
+    account_id, _ = account
+    thread_id, schedule_id = _setup(connection, account_id)
+
+    run = create_run(connection, account_id, thread_id, schedule_id, "schedule", "do it")
+
+    assert run is not None and run[12] is None
+
+
 def test_deleting_the_thread_clears_the_run_thread(connection, account):
     account_id, _ = account
     thread_id, schedule_id = _setup(connection, account_id)

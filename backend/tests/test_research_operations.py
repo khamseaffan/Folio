@@ -9,6 +9,7 @@ from app.account import ensure_account
 from app.db import connect
 from app.operations import (
     BAD_INPUT,
+    BAD_PLAN,
     BAD_QUESTION,
     BAD_REPORT_NAME,
     NO_REPORT,
@@ -83,13 +84,13 @@ def queued(monkeypatch: pytest.MonkeyPatch) -> list[tuple[uuid.UUID, str]]:
     return seen
 
 
-def _start(connection, account_id, thread_id, question="How do heat pumps compare?"):
+def _start(connection, account_id, thread_id, question="How do heat pumps compare?", **extra):
     return call(
         connection,
         account_id,
         Context(thread_id, Turn(opened=set())),
         "start_research",
-        {"question": question},
+        {"question": question, **extra},
     )
 
 
@@ -127,6 +128,40 @@ def test_start_research_makes_a_research_run_and_enqueues_it_once(connection, ac
     assert row[1] == account_id and row[2] == thread[0] and row[3] is None
     assert row[4] == "research" and row[5] == "queued" and row[6] == "How do heat pumps compare?"
     assert queued == [(run_id, "research")]
+
+
+def test_start_research_passes_the_plan_to_the_run(connection, account, queued):
+    account_id, _ = account
+    thread = create_thread(connection, account_id)
+
+    made = _start(connection, account_id, thread[0], plan="  1. Costs\n2. Noise  ")
+
+    assert made["ok"] is True
+    row = get_run(connection, uuid.UUID(made["run"]["id"]))
+    assert row is not None and row[12] == "1. Costs\n2. Noise"
+
+
+def test_start_research_without_a_plan_still_starts(connection, account, queued):
+    account_id, _ = account
+    thread = create_thread(connection, account_id)
+
+    made = _start(connection, account_id, thread[0])
+
+    assert made["ok"] is True
+    row = get_run(connection, uuid.UUID(made["run"]["id"]))
+    assert row is not None and row[12] is None
+    assert len(queued) == 1
+
+
+@pytest.mark.parametrize("plan", ["", "   ", "x" * 6001, "a\x00b"])
+def test_start_research_refuses_a_bad_plan(connection, account, queued, plan):
+    account_id, _ = account
+    thread = create_thread(connection, account_id)
+
+    refused = _start(connection, account_id, thread[0], plan=plan)
+
+    assert refused == {"ok": False, "code": "invalid", "error": BAD_PLAN}
+    assert queued == []
 
 
 def test_the_run_is_committed_before_it_is_enqueued(account, monkeypatch):
