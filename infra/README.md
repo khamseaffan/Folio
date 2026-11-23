@@ -41,12 +41,18 @@ The AssemblyAI key (voice) is added the same way. Do it before the API deploys, 
 grep '^ASSEMBLYAI_API_KEY=' ../.env | cut -d= -f2- | gcloud secrets versions add assemblyai-api-key --data-file=-
 ```
 
-The Anthropic and Grok keys are added the same way. A service reads a provider's key only when a tier is mapped to that provider, but the secret must hold a value before Cloud Run will start a service that binds it, so add a value to each, even a placeholder:
+The Anthropic and Grok keys are added once by hand, in the same way. Do this before the next apply, because the api, worker, and research services bind both secrets and will fail to start while a secret has no version. The existing services are live, so the order matters:
+
+1. Make the secrets first: `terraform apply -target=google_secret_manager_secret.anthropic_api_key -target=google_secret_manager_secret.grok_ai_api_key`. A secret has to exist before it can get a value.
+2. Add a value to each, with the commands below.
+3. Apply Terraform as above.
 
 ```bash
 grep '^ANTHROPIC_API_KEY=' ../.env | cut -d= -f2- | gcloud secrets versions add anthropic-api-key --data-file=-
 grep '^GROK_AI_API_KEY=' ../.env | cut -d= -f2- | gcloud secrets versions add grok-ai-api-key --data-file=-
 ```
+
+A service reads a provider's key only when a tier is mapped to that provider. If you add a placeholder value, do not map a tier to that provider later without replacing it with the real key, because a fake-looking key would then be sent to the provider.
 
 ## Research
 
