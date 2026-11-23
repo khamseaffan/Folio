@@ -289,3 +289,71 @@ def test_the_public_app_imports_neither_worker() -> None:
     )
 
     assert done.returncode == 0, done.stderr
+
+
+def test_schedules_route_answers_strings_after_the_thread_is_deleted(
+    account, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.bot import current_thread
+
+    account_id, email = account
+    client = _signed_in(monkeypatch, email)
+    soon = datetime.now(UTC) + timedelta(hours=1)
+
+    from app.thread import delete_thread
+
+    with connect() as connection:
+        folio = default_bot(connection, account_id)
+        own = create_thread(connection, account_id, "Old", folio[0])
+        made = create_schedule(connection, account_id, own[0], "t", "daily", soon, bot_id=folio[0])
+        assert made is not None
+        delete_thread(connection, account_id, own[0])
+        current = current_thread(connection, account_id, folio[0])
+
+    listed = client.get("/schedules")
+
+    assert listed.status_code == 200
+    body = listed.json()
+    assert [entry["id"] for entry in body] == [str(made[0])]
+    assert all(
+        isinstance(entry["thread_id"], str) and isinstance(entry["thread_name"], str)
+        for entry in body
+    )
+    assert body[0]["thread_id"] == str(current[0])
+    assert body[0]["thread_name"] == current[2]
+
+
+def test_schedules_route_repairs_nothing_it_cannot_and_never_answers_null(
+    account, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.thread import delete_thread
+
+    account_id, email = account
+    client = _signed_in(monkeypatch, email)
+    soon = datetime.now(UTC) + timedelta(hours=1)
+    with connect() as connection:
+        folio = default_bot(connection, account_id)
+        own = create_thread(connection, account_id, "Old", folio[0])
+        made = create_schedule(connection, account_id, own[0], "t", "daily", soon, bot_id=folio[0])
+        assert made is not None
+        delete_thread(connection, account_id, own[0])
+        connection.execute("UPDATE bot SET current_thread_id = NULL WHERE id = %s", (folio[0],))
+        # A schedule with no bot and no thread, as a row from before bots could be left.
+        plain = create_thread(connection, account_id, "Plain")
+        loose = connection.execute(
+            """
+            INSERT INTO schedule (account_id, thread_id, task, when_text)
+            VALUES (%s, %s, 'loose', 'once') RETURNING id
+            """,
+            (account_id, plain[0]),
+        ).fetchone()
+        delete_thread(connection, account_id, plain[0])
+
+    body = client.get("/schedules").json()
+
+    by_id = {entry["id"]: entry for entry in body}
+    assert set(by_id) == {str(made[0]), str(loose[0])}
+    for entry in body:
+        assert isinstance(entry["thread_id"], str) and isinstance(entry["thread_name"], str)
+    assert by_id[str(loose[0])]["thread_id"] == ""
+    assert by_id[str(loose[0])]["thread_name"] == ""

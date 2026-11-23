@@ -28,6 +28,7 @@ from app.account import (
     load_firebase_uid,
     set_display_name,
 )
+from app.bot import current_thread as bot_current_thread
 from app.bot import default_bot, get_bot
 from app.db import connect, database_ready
 from app.file import (
@@ -704,6 +705,20 @@ def get_schedules(request: Request) -> Response:
             # COMPAT(bots): the panel lists every bot's schedules until the interface is per bot.
             rows = schedule.list_schedules(connection, account_id)
             names = {row[0]: row[2] for row in list_threads(connection, account_id)}
+            # COMPAT(bots): the UI shows a schedule by bot from Task 9. Until then the panel needs
+            # a thread that is a string: the schedule's own while it exists, else its bot's
+            # current thread (which can be made again here), else an empty string.
+            shown: dict[uuid.UUID, tuple[str, str]] = {}
+            for row in rows:
+                if row[2] is not None:
+                    shown[row[0]] = (str(row[2]), names.get(row[2], ""))
+                    continue
+                current = (
+                    bot_current_thread(connection, account_id, row[8])
+                    if row[8] is not None
+                    else None
+                )
+                shown[row[0]] = (str(current[0]), current[2]) if current is not None else ("", "")
     except Exception:
         return _down()
     return JSONResponse(
@@ -713,8 +728,8 @@ def get_schedules(request: Request) -> Response:
                 "task": row[3],
                 "when_text": row[4],
                 "next_run_at": row[5].isoformat() if row[5] is not None else None,
-                "thread_id": str(row[2]) if row[2] is not None else None,
-                "thread_name": names.get(row[2], "") if row[2] is not None else "",
+                "thread_id": shown[row[0]][0],
+                "thread_name": shown[row[0]][1],
             }
             for row in rows
         ]
