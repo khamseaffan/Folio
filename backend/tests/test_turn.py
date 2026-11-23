@@ -9,7 +9,7 @@ from app.message import insert_message, list_messages
 from app.model import Block, ModelError, Reply
 from app.session import apply as apply_session
 from app.thread import create_thread
-from app.turn import ROSTER_HEADING, TurnResult, run_turn
+from app.turn import HANDOFF_SENTENCE, ROSTER_HEADING, TurnResult, run_turn
 from app.usage import apply as apply_usage
 from app.usage import record_usage
 
@@ -797,7 +797,10 @@ def test_prompt_lists_the_other_bots_by_name_and_job_only(accounts) -> None:
     # The roster is oldest first and never lists the calling bot.
     assert prompt.index("Folio: ") < prompt.index("Bo: ")
     assert "Ann: " not in prompt
-    assert "message_bot" not in prompt
+    # The one sentence about handing work over follows the roster, and nothing else of it.
+    roster = prompt[prompt.index(ROSTER_HEADING) :]
+    assert HANDOFF_SENTENCE in roster
+    assert prompt.count("message_bot") == 1
 
 
 def test_prompt_has_no_roster_when_the_account_has_one_bot(accounts) -> None:
@@ -811,6 +814,7 @@ def test_prompt_has_no_roster_when_the_account_has_one_bot(accounts) -> None:
         prompt = _chat_prompt(connection, accounts, thread[0])
     assert "Keeps the day in order." in prompt
     assert ROSTER_HEADING not in prompt
+    assert "message_bot" not in prompt and HANDOFF_SENTENCE not in prompt
 
 
 def test_an_empty_own_profile_prints_no_heading(accounts) -> None:
