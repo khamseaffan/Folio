@@ -623,6 +623,13 @@ def test_the_prompt_holds_the_question_and_the_rules_and_no_chat_tools(
 
     assert QUESTION in model.seen[0][0][0].text
     assert "start_research" not in prompts[0]
+    # The standard tier is never offered submit_report, so its prompt does not name it.
+    research = [
+        prompt
+        for prompt, (_, tools) in zip(prompts, model.seen, strict=True)
+        if any(tool.name == "finish_reading" for tool in tools)
+    ]
+    assert research and all("submit_report" not in prompt for prompt in research)
     names = {tool.name for tool in model.seen[0][1]}
     assert "write_knowledge" not in names and "create_thread" not in names
 

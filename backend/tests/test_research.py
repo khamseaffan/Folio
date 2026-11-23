@@ -1298,3 +1298,18 @@ def test_no_write_line_when_no_write_call_is_made() -> None:
     assert tiers["strong"].seen == []
     assert outcome.status == "ready"
     assert late.steps == []
+
+
+def test_the_write_note_asks_why_the_reading_ended_and_promises_no_added_reason() -> None:
+    tiers = _tiers(
+        strong=(_submit(),),
+        standard=(_search(), _open(URL_A), _finish()),
+        light=(_say("Digest A"),),
+    )
+
+    _run(_models(**tiers), search=FakeSearch(_results(URL_A)), pages=_two_pages())
+
+    note = tiers["strong"].seen[-1][0][-1].text
+    assert "The system adds" not in note
+    assert "why the reading ended" in note
+    assert "cites sources by their numbers" in note
