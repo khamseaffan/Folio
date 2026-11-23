@@ -1,6 +1,7 @@
 import os
 import threading
-from collections.abc import Iterator, Sequence
+from collections.abc import AsyncIterator, Iterator, Sequence
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import Literal, Protocol
 
@@ -264,3 +265,12 @@ def open_models() -> ModelSet:
 def open_model() -> Model:
     # Chat and scheduled runs use the standard tier to keep everyday cost down.
     return open_models().standard
+
+
+@asynccontextmanager
+async def check_at_start(app: object) -> AsyncIterator[None]:
+    # A bad tier mapping or a partly keyed one fails the start, so the old revision keeps serving.
+    from app.brain import check_models
+
+    check_models()
+    yield

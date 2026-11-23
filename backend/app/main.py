@@ -64,7 +64,7 @@ from app.integration import (
 from app.kms import open_kms
 from app.live import stop_account, stop_reply
 from app.message import MessageRow, list_messages
-from app.model import open_model
+from app.model import ModelError, check_at_start, open_model
 from app.run_activity import list_activity
 from app.session import (
     end_account_session,
@@ -87,7 +87,7 @@ from app.transcribe import open_transcriber
 from app.turn import NO_FAILURE, start_reply, start_retry
 from app.usage import token_totals_for_email
 
-app = FastAPI()
+app = FastAPI(lifespan=check_at_start)
 
 _CONTINUE = "Sign in to continue."
 _NAME = "Enter a name, up to 40 characters."
@@ -991,6 +991,10 @@ async def post_message(request: Request, thread_id: str) -> Response:
                 open_model(),
                 time_zone,
             )
+    except ModelError as error:
+        # The message names the tier and provider, and a key in it is already redacted.
+        _log.error("the model could not be opened: %s", error)
+        return _down()
     except Exception:
         return _down()
     if isinstance(started, str):
@@ -1024,6 +1028,10 @@ async def retry_message(request: Request, thread_id: str) -> Response:
                 open_model(),
                 time_zone,
             )
+    except ModelError as error:
+        # The message names the tier and provider, and a key in it is already redacted.
+        _log.error("the model could not be opened: %s", error)
+        return _down()
     except Exception:
         return _down()
     if started == NO_FAILURE:

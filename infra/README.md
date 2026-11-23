@@ -52,7 +52,7 @@ grep '^ANTHROPIC_API_KEY=' ../.env | cut -d= -f2- | gcloud secrets versions add 
 grep '^GROK_AI_API_KEY=' ../.env | cut -d= -f2- | gcloud secrets versions add grok-ai-api-key --data-file=-
 ```
 
-A service reads a provider's key only when a tier is mapped to that provider. If you add a placeholder value, do not map a tier to that provider later without replacing it with the real key, because a fake-looking key would then be sent to the provider.
+A service reads a provider's key only when a tier is mapped to that provider. If you add a placeholder value, do not map a tier to that provider later without replacing it with the real key, because a fake-looking key would then be sent to the provider. Make a placeholder long and distinctive, for example a 32-character random-looking string. Folio replaces every key value it holds with "redacted" in model error messages, so a short placeholder such as "none" would also blank out that word wherever it appears in an error.
 
 ## Research
 

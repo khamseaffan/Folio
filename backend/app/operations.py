@@ -540,7 +540,8 @@ def _start_research(
     question = given.question.strip()
     if len(question) < 1 or len(question) > _QUESTION_LIMIT or not _clean(question):
         return _refused("invalid", BAD_QUESTION)
-    plan = None if given.plan is None else given.plan.strip()
+    # A run's own model cannot hand over a plan, so a scheduled run always plans on the strong tier.
+    plan = None if given.plan is None or context.in_run else given.plan.strip()
     if plan is not None and (len(plan) < 1 or len(plan) > _PLAN_LIMIT or not _clean(plan)):
         return _refused("invalid", BAD_PLAN)
     if context.thread_id is None:

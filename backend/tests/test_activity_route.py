@@ -134,3 +134,21 @@ def test_items_carry_the_model(account, monkeypatch) -> None:
     items = client.get(f"/threads/{thread[0]}/activity").json()["items"]
 
     assert [item["model"] for item in items] == [None, "Haiku"]
+
+
+def test_plan_and_write_lines_are_listed_with_their_model(account, monkeypatch) -> None:
+    account_id, email = account
+    client = _signed_in(monkeypatch, email)
+    with connect() as connection:
+        thread = create_thread(connection, account_id, "Planning")
+        run = create_run(connection, account_id, thread[0], None, "research", "question")
+        assert run is not None
+        for kind, text in (("plan", "Planning the research"), ("write", "Writing the report")):
+            record_activity(connection, account_id, run[0], kind, text, None, "Sol")
+
+    body = client.get(f"/threads/{thread[0]}/activity").json()
+
+    assert [(item["kind"], item["text"], item["model"]) for item in body["items"]] == [
+        ("plan", "Planning the research", "Sol"),
+        ("write", "Writing the report", "Sol"),
+    ]

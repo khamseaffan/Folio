@@ -8,13 +8,13 @@ from fastapi.responses import JSONResponse
 from app import scheduled
 from app.db import connect
 from app.file import discard_stale
-from app.model import Model, ModelSet, open_model
+from app.model import Model, ModelSet, check_at_start, open_model
 from app.run import get_run
 from app.storage import open_storage
 
 # Closed to the internet by Cloud Run, so only the queue and the clock can call these routes.
 # There are no session routes here.
-app = FastAPI()
+app = FastAPI(lifespan=check_at_start)
 _log = logging.getLogger("folio.worker")
 
 

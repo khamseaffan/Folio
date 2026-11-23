@@ -130,9 +130,21 @@ class _Raises(FakeModel):
 
 
 class _Activity:
-    def __init__(self):
+    def __init__(self, watch=None):
         self.lines = []
         self.labels = []
+        # Plan and write lines, each with how many calls the watched model had seen by then.
+        self.steps = []
+        self._watch = watch
+
+    def _seen(self):
+        return len(self._watch.seen) if self._watch is not None else None
+
+    def planning(self, model=None):
+        self.steps.append(("plan", model, self._seen()))
+
+    def writing(self, model=None):
+        self.steps.append(("write", model, self._seen()))
 
     def searched(self, query, model=None):
         self.lines.append(("search", query))
@@ -1222,3 +1234,107 @@ def test_a_cap_after_finish_reading_still_writes_the_report() -> None:
     assert [tool.name for tool in tiers["strong"].seen[0][1]] == ["submit_report"]
     assert outcome.status == "ready" and outcome.reason == "enough"
     assert outcome.name == "Heat pumps" and outcome.stop_note == "Done."
+
+
+def test_the_plan_and_write_lines_come_before_their_strong_calls() -> None:
+    tiers = _tiers(
+        strong=(_say("1. Running costs"), _submit()),
+        standard=(_search(), _open(URL_A), _finish()),
+        light=(_say("Digest A"),),
+    )
+    activity = _Activity(watch=tiers["strong"])
+
+    outcome, _, _ = _run(
+        _models(**tiers),
+        search=FakeSearch(_results(URL_A)),
+        pages=_two_pages(),
+        activity=activity,
+        plan=None,
+    )
+
+    assert outcome.status == "ready"
+    assert activity.steps == [("plan", "strong", 0), ("write", "strong", 1)]
+
+
+def test_a_run_with_a_plan_writes_no_plan_line() -> None:
+    tiers = _tiers(
+        strong=(_submit(),),
+        standard=(_search(), _open(URL_A), _finish()),
+        light=(_say("Digest A"),),
+    )
+    activity = _Activity(watch=tiers["strong"])
+
+    _run(
+        _models(**tiers),
+        search=FakeSearch(_results(URL_A)),
+        pages=_two_pages(),
+        activity=activity,
+    )
+
+    assert activity.steps == [("write", "strong", 0)]
+
+
+def test_no_write_line_when_no_write_call_is_made() -> None:
+    no_source = _Activity()
+    _run(_models(**_tiers(strong=(_submit(),), standard=(_finish(),))), activity=no_source)
+    assert no_source.steps == []
+
+    recorder = _Recorder()
+    tiers = _tiers(standard=(_search(), _open(URL_A)), light=(_say("Digest A"),))
+    late = _Activity()
+
+    def elapsed():
+        return float(WORK_SECONDS) if len(recorder.calls) >= 3 else 0.0
+
+    outcome, _, _ = _run(
+        _models(**tiers),
+        search=FakeSearch(_results(URL_A)),
+        pages=_two_pages(),
+        recorder=recorder,
+        elapsed=elapsed,
+        activity=late,
+    )
+
+    assert tiers["strong"].seen == []
+    assert outcome.status == "ready"
+    assert late.steps == []
+
+
+def test_the_write_note_asks_why_the_reading_ended_and_promises_no_added_reason() -> None:
+    tiers = _tiers(
+        strong=(_submit(),),
+        standard=(_search(), _open(URL_A), _finish()),
+        light=(_say("Digest A"),),
+    )
+
+    _run(_models(**tiers), search=FakeSearch(_results(URL_A)), pages=_two_pages())
+
+    note = tiers["strong"].seen[-1][0][-1].text
+    assert "The system adds" not in note
+    assert "why the reading ended" in note
+    assert "cites sources by their numbers" in note
+
+
+def test_the_graph_runs_with_a_recursion_limit_of_the_steps_plus_ten(monkeypatch) -> None:
+    from langgraph.graph import StateGraph
+
+    configs = []
+    real_compile = StateGraph.compile
+
+    def compile_and_watch(self, *args, **kwargs):
+        compiled = real_compile(self, *args, **kwargs)
+        real_invoke = compiled.invoke
+
+        def invoke(state, config=None, **rest):
+            configs.append(config)
+            return real_invoke(state, config=config, **rest)
+
+        compiled.invoke = invoke
+        return compiled
+
+    monkeypatch.setattr(StateGraph, "compile", compile_and_watch)
+    tiers = _tiers(strong=(_submit(),), standard=(_finish(),))
+
+    _run(_models(**tiers))
+
+    assert [config["recursion_limit"] for config in configs] == [MAX_STEPS + 10]
