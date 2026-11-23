@@ -681,13 +681,15 @@ export async function getUsage(): Promise<ApiResult<TokenTotals>> {
   return classify(result, usageFrom);
 }
 
-// The owner is "shared" for a note every bot reads, or the name of the bot that owns it.
+// The owner is "shared" for a note every bot reads, or the name of the bot that owns it. A bot
+// can be named "shared", so whether a note is in the shared pool is told by `shared` alone.
 export type KnowledgeItem = {
   id: string;
   name: string;
   byte_size: number;
   updated_at: string;
   owner: string;
+  shared: boolean;
 };
 export type KnowledgeFile = KnowledgeItem & { body: string };
 export type AbilityItem = {
@@ -696,6 +698,7 @@ export type AbilityItem = {
   body: string;
   updated_at: string;
   owner: string;
+  shared: boolean;
 };
 
 // The notes and abilities a bot sees: its own and the shared ones.
@@ -711,8 +714,8 @@ function knowledgeItemFrom(body: unknown): KnowledgeItem | null {
   const updatedAt = textField(body, "updated_at");
   const owner = textField(body, "owner");
   if (id === null || id === "" || name === null || size === null || updatedAt === null) return null;
-  if (owner === null) return null;
-  return { id, name, byte_size: size, updated_at: updatedAt, owner };
+  if (owner === null || typeof body.shared !== "boolean") return null;
+  return { id, name, byte_size: size, updated_at: updatedAt, owner, shared: body.shared };
 }
 
 function knowledgeListFrom(body: unknown): KnowledgeItem[] | null {
@@ -742,8 +745,8 @@ function abilityFrom(body: unknown): AbilityItem | null {
   const updatedAt = textField(body, "updated_at");
   const owner = textField(body, "owner");
   if (id === null || id === "" || name === null || text === null || updatedAt === null) return null;
-  if (owner === null) return null;
-  return { id, name, body: text, updated_at: updatedAt, owner };
+  if (owner === null || typeof body.shared !== "boolean") return null;
+  return { id, name, body: text, updated_at: updatedAt, owner, shared: body.shared };
 }
 
 function abilityListFrom(body: unknown): AbilityItem[] | null {

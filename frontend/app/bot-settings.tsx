@@ -43,10 +43,22 @@ export function BotSettings({ bot, isLast, onClose, onSave, onDelete }: Props) {
   const deleteRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
-    // Focus goes back to the control that opened the dialog when it closes.
+    // Focus goes back to the control that opened the dialog when it closes. When that control
+    // is gone (its bot was deleted), it goes to the selected bot's row, or else to the "+".
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     nameRef.current?.focus();
-    return () => opener?.focus();
+    return () => {
+      if (opener !== null && opener.isConnected) {
+        opener.focus();
+        return;
+      }
+      requestAnimationFrame(() => {
+        const fallback =
+          document.querySelector<HTMLElement>('#rail .thread-open[aria-current="true"]') ??
+          document.getElementById("bot-add");
+        fallback?.focus();
+      });
+    };
   }, []);
 
   const patch: BotPatch = {};
@@ -105,7 +117,7 @@ export function BotSettings({ bot, isLast, onClose, onSave, onDelete }: Props) {
       <ConfirmDialog
         title={`Delete ${bot.name}?`}
         body={
-          "Its conversation, its schedules, and its own notes and abilities are deleted. " +
+          "Its conversations, its schedules, and its own notes and abilities are deleted. " +
           "Reports and shared notes stay. This cannot be undone."
         }
         confirmLabel="Delete"

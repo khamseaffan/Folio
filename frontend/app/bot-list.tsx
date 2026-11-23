@@ -114,6 +114,7 @@ export function BotList({
           <h3 id="bot-heading">Bots</h3>
           <button
             ref={addRef}
+            id="bot-add"
             type="button"
             className="bot-add"
             aria-label="New bot"
@@ -161,7 +162,11 @@ export function BotList({
               <button type="button" className="quiet" onClick={closeForm} disabled={saving}>
                 Cancel
               </button>
-              <button type="submit" className="primary" disabled={saving || name.trim() === ""}>
+              <button
+                type="submit"
+                className="primary"
+                disabled={saving || disabled || name.trim() === ""}
+              >
                 Create
               </button>
             </div>

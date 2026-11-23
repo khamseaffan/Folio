@@ -114,7 +114,6 @@ h4 {
 .confirm-delete,
 .report-download,
 .quiet,
-.new-thread,
 .sign-out,
 .nav-item,
 .menu-button {
@@ -151,15 +150,13 @@ a svg {
   flex: none;
 }
 
-.primary,
-.new-thread {
+.primary {
   background: var(--accent);
   color: var(--on-accent);
   border-color: var(--accent);
 }
 
-.primary:hover:not(:disabled),
-.new-thread:hover:not(:disabled) {
+.primary:hover:not(:disabled) {
   background: var(--accent);
   opacity: 0.88;
 }
@@ -483,12 +480,6 @@ a svg {
 
 .rail .wordmark {
   padding: 0.25rem 0.5rem 1rem;
-}
-
-.new-thread {
-  width: 100%;
-  justify-content: flex-start;
-  margin-bottom: 0.75rem;
 }
 
 .thread-scroll {

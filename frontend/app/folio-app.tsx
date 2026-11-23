@@ -518,6 +518,9 @@ export function FolioApp() {
   const messagePane = useRef<HTMLDivElement>(null);
   const requestGeneration = useRef(0);
   const acting = useRef(false);
+  // The generation of the action that holds `acting`. An action lets go of it only while it is
+  // still the holder, so a stream that was let go of cannot clear a newer action's hold.
+  const actingFor = useRef<number | null>(null);
   const pollBusy = useRef(false);
   // Raised when the list is changed by a rename, create or delete, so an older poll answer is dropped.
   const listEdits = useRef(0);
@@ -558,6 +561,8 @@ export function FolioApp() {
   const endSession = useCallback(async (message: string | null, stillActive: () => boolean) => {
     requestGeneration.current += 1;
     streamAbort.current?.abort();
+    acting.current = false;
+    actingFor.current = null;
     setStreaming(false);
     setWorking(false);
     setToolLine(null);
@@ -936,9 +941,17 @@ export function FolioApp() {
 
   // Shows a thread of a bot: its current conversation, or one of its older ones.
   async function onOpenThread(id: string, botId: string) {
-    if (acting.current || pending || id === openId) return;
+    if (pending || id === openId) return;
+    if (acting.current) {
+      // Another open is on its way, so this one waits for the person's next click.
+      if (streamAbort.current === null) return;
+      // A reply is streaming into the thread being left. Let go of it: the reply goes on at
+      // the server and is kept with its thread.
+      releaseStream();
+    }
     acting.current = true;
     const generation = ++requestGeneration.current;
+    actingFor.current = generation;
     setPending(true);
     setNotice(null);
     try {
@@ -952,7 +965,7 @@ export function FolioApp() {
       setDraft("");
       setToolLine(null);
     } finally {
-      acting.current = false;
+      letGo(generation);
       if (requestGeneration.current === generation) setPending(false);
     }
   }
@@ -1017,16 +1030,33 @@ export function FolioApp() {
     return null;
   }
 
-  // Clears the open thread, stopping a reply that is still being typed into it.
-  function closeOpen() {
+  function letGo(generation: number) {
+    if (actingFor.current !== generation) return;
+    acting.current = false;
+    actingFor.current = null;
+  }
+
+  // Stops reading a reply that is streaming into the open thread, and frees the chat at once.
+  // The generation bump makes the stream's late callbacks and its finally leave the page alone:
+  // each callback returns when the generation moved on, and the finally clears `acting` only
+  // while the stream is still the holder (see letGo).
+  function releaseStream() {
     requestGeneration.current += 1;
     streamAbort.current?.abort();
-    setOpenId(null);
-    setMessages([]);
-    setDraft("");
+    streamAbort.current = null;
+    acting.current = false;
+    actingFor.current = null;
     setStreaming(false);
     setWorking(false);
     setToolLine(null);
+  }
+
+  // Clears the open thread, stopping a reply that is still being typed into it.
+  function closeOpen() {
+    releaseStream();
+    setOpenId(null);
+    setMessages([]);
+    setDraft("");
   }
 
   async function onDeleteOlder(id: string): Promise<string | null> {
@@ -1100,6 +1130,7 @@ export function FolioApp() {
     const threadId = openId;
     acting.current = true;
     const generation = ++requestGeneration.current;
+    actingFor.current = generation;
     const controller = new AbortController();
     streamAbort.current = controller;
     setNotice(null);
@@ -1191,7 +1222,7 @@ export function FolioApp() {
       await showChatError(result);
     } finally {
       if (streamAbort.current === controller) streamAbort.current = null;
-      acting.current = false;
+      letGo(generation);
       if (requestGeneration.current === generation) {
         setStreaming(false);
         setWorking(false);
@@ -1215,6 +1246,7 @@ export function FolioApp() {
     const assistantId = retryTarget(messages);
     acting.current = true;
     const generation = ++requestGeneration.current;
+    actingFor.current = generation;
     const controller = new AbortController();
     streamAbort.current = controller;
     setNotice(null);
@@ -1264,7 +1296,7 @@ export function FolioApp() {
       await showChatError(result);
     } finally {
       if (streamAbort.current === controller) streamAbort.current = null;
-      acting.current = false;
+      letGo(generation);
       if (requestGeneration.current === generation) {
         setStreaming(false);
         setWorking(false);

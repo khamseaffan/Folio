@@ -42,8 +42,9 @@ function profileFirst(items: KnowledgeItem[]): KnowledgeItem[] {
 }
 
 // A shared note or ability is read by every bot, so it carries a mark. A bot's own has none.
-function SharedMark({ owner }: { owner: string }) {
-  if (owner !== "shared") return null;
+// The flag, not the owner label, decides: a bot can be named "shared".
+function SharedMark({ shared }: { shared: boolean }) {
+  if (!shared) return null;
   return (
     <>
       {" "}
@@ -215,7 +216,7 @@ export function ProfilePanel({ onSignedOut, onDown, reloadKey, botId, botName }:
                   onClick={() => void choose(item)}
                 >
                   {item.name}
-                  <SharedMark owner={item.owner} />
+                  <SharedMark shared={item.shared} />
                 </button>
               </li>
             ))}
@@ -230,7 +231,7 @@ export function ProfilePanel({ onSignedOut, onDown, reloadKey, botId, botName }:
           <div className="profile-text">
             <h4>
               {file.name}
-              <SharedMark owner={file.owner} />
+              <SharedMark shared={file.shared} />
             </h4>
             <p className="settings-note">Updated {whenText(file.updated_at)}</p>
             <pre>{file.body}</pre>
@@ -255,7 +256,7 @@ export function ProfilePanel({ onSignedOut, onDown, reloadKey, botId, botName }:
               <li key={ability.id}>
                 <strong>
                   {ability.name}
-                  <SharedMark owner={ability.owner} />
+                  <SharedMark shared={ability.shared} />
                 </strong>
                 <pre>{ability.body}</pre>
               </li>
