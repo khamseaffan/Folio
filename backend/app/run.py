@@ -190,6 +190,52 @@ def cancel_run(connection: psycopg.Connection, account_id: uuid.UUID, run_id: uu
     return changed is not None
 
 
+def cancel_bot_runs(
+    connection: psycopg.Connection, account_id: uuid.UUID, bot_id: uuid.UUID
+) -> int:
+    """Cancel every queued or working run of a bot, of any kind, before the bot is deleted.
+
+    A run belongs to the bot it is tagged with, or, when it has no tag, to the bot of its thread.
+    """
+    # COMPAT(bots): the thread fallback serves runs made by old code with no tag; the cleanup
+    # change that makes run.bot_id required removes it.
+    apply(connection)
+    cancelled = connection.execute(
+        """
+        UPDATE run
+        SET status = 'cancelled'
+        WHERE account_id = %(account)s
+          AND status IN ('queued', 'working')
+          AND COALESCE(
+                bot_id,
+                (SELECT t.bot_id FROM thread t
+                 WHERE t.id = run.thread_id AND t.account_id = run.account_id)
+              ) = %(bot)s
+        RETURNING id
+        """,
+        {"account": account_id, "bot": bot_id},
+    ).fetchall()
+    return len(cancelled)
+
+
+def bots_in_flight(connection: psycopg.Connection, account_id: uuid.UUID) -> set[uuid.UUID]:
+    """The bots of the account that have a queued or working run, found in one query."""
+    # COMPAT(bots): the thread join serves runs made by old code with no tag; the cleanup change
+    # that makes run.bot_id required removes it.
+    apply(connection)
+    rows = connection.execute(
+        """
+        SELECT DISTINCT COALESCE(ru.bot_id, t.bot_id)
+        FROM run ru
+        LEFT JOIN thread t ON t.id = ru.thread_id AND t.account_id = ru.account_id
+        WHERE ru.account_id = %s
+          AND ru.status IN ('queued', 'working')
+        """,
+        (account_id,),
+    ).fetchall()
+    return {row[0] for row in rows if row[0] is not None}
+
+
 def list_in_flight(
     connection: psycopg.Connection, account_id: uuid.UUID, kind: str
 ) -> list[RunRow]:
