@@ -292,7 +292,7 @@ def _search_knowledge(
 ) -> Result:
     if not _clean(given.query):
         return _refused("invalid", BAD_TEXT)
-    found = knowledge_file.search_files(connection, account_id, given.query, READ_LIMIT)
+    found = knowledge_file.search_files(connection, account_id, given.query, limit=READ_LIMIT)
     return {
         "ok": True,
         "matches": [{"name": name, "snippet": snippet} for name, snippet in found],
