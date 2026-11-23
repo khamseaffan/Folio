@@ -76,8 +76,8 @@ class Context:
     # True when a scheduled run, and not a person in the chat, is calling.
     in_run: bool = False
     # The bot whose notes and abilities the call reads and writes, besides the shared ones.
-    # COMPAT(bots): None means no bot was given (a route call of the old frontend), which reads
-    # and writes the shared pool only; the cleanup change makes a bot required.
+    # COMPAT(bots): None means no bot was given (a run with no thread), which reads and writes
+    # the shared pool only; the cleanup change makes a bot required.
     bot_id: uuid.UUID | None = None
 
 
@@ -89,6 +89,8 @@ def thread_context(
 ) -> Context:
     """A Context for work in a thread, acting as the thread's bot."""
     if thread_id is None:
+        # COMPAT(bots): a run with no thread names no bot and reads the shared notes only; Task
+        # 4's repointing of every run and schedule to a bot's thread removes this.
         return Context(None, turn)
     found = bot.bot_for_thread(connection, account_id, thread_id)
     if found is not None:
@@ -477,11 +479,11 @@ def _delete_profile(
         # COMPAT(bots): with no bot given, the old meaning holds for the shared notes, and the
         # bots' own notes stay; the cleanup change that makes a bot required removes this.
         return {"ok": True, "deleted": knowledge_file.delete_shared(connection, account_id)}
-    # A bot deletes only its own profile.md, never the shared one.
-    deleted = knowledge_file.delete_file(
-        connection, account_id, knowledge_file.PROFILE, context.bot_id
-    )
-    return {"ok": True, "deleted": 1 if deleted else 0}
+    # The person's "forget me": the bot's own profile.md and the shared one, which the prompt
+    # shows both of. Another bot's profile and every other note stay.
+    own = knowledge_file.delete_file(connection, account_id, knowledge_file.PROFILE, context.bot_id)
+    shared = knowledge_file.delete_file(connection, account_id, knowledge_file.PROFILE, None)
+    return {"ok": True, "deleted": int(own) + int(shared), "own": int(own), "shared": int(shared)}
 
 
 def _share_note(
@@ -1013,8 +1015,10 @@ OPERATIONS: dict[str, Operation] = {
         ),
         Operation(
             "delete_profile",
-            "Delete your own profile.md. The shared profile.md, other files, and abilities "
-            "stay. It cannot be restored.",
+            "Delete what you know of the person's profile: your own profile.md and the shared "
+            "profile.md. The answer says how many went from each (own, shared). Other files "
+            "and abilities stay; delete those one by one with delete_knowledge. It cannot be "
+            "restored.",
             _NoInput,
             _delete_profile,
             True,

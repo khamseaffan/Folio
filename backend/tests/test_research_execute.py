@@ -634,6 +634,34 @@ def test_the_prompt_holds_the_question_and_the_rules_and_no_chat_tools(
     assert "write_knowledge" not in names and "create_thread" not in names
 
 
+def test_the_research_prompt_has_the_bots_own_profile(connection, account, world) -> None:
+    from app.bot import create_bot, default_bot
+
+    account_id, _ = account
+    folio = default_bot(connection, account_id)[0]
+    ann = create_bot(connection, account_id, "Ann")[0]
+    thread = create_thread(connection, account_id, None, folio)
+    created = create_run(connection, account_id, thread[0], None, "research", QUESTION, plan=PLAN)
+    assert created is not None
+    put_file(connection, account_id, "profile.md", "shared-profile-reed")
+    put_file(connection, account_id, "profile.md", "own-profile-fern", folio)
+    put_file(connection, account_id, "profile.md", "ann-profile-moss", ann)
+    prompts: list[str] = []
+
+    class _Capture(FakeModel):
+        def complete(self, prompt, blocks, tools=()):
+            prompts.append(prompt)
+            return super().complete(prompt, blocks, tools)
+
+    execute(created[0], _Capture(script=_happy()))
+
+    own = "shared-profile-reed\nYour own notes about the person:\nown-profile-fern"
+    # Every step that carries the person's profile carries the bot's own one after it.
+    with_profile = [prompt for prompt in prompts if "shared-profile-reed" in prompt]
+    assert with_profile and all(own in prompt for prompt in with_profile)
+    assert not any("ann-profile-moss" in prompt for prompt in prompts)
+
+
 def test_execute_research_with_given_search_and_opener_starts_no_browser(
     connection, account, world
 ) -> None:

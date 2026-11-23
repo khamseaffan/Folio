@@ -108,12 +108,29 @@ def _time_line(time_zone: str | None) -> str:
     return f"The time now is {now}. The person's time zone is {name}."
 
 
+OWN_PROFILE_HEADING = "Your own notes about the person:"
+
+
+def _own_profile(
+    connection: psycopg.Connection, account_id: uuid.UUID, bot_id: uuid.UUID | None
+) -> str | None:
+    """The text of the bot's own profile.md, never the shared one or another bot's."""
+    if bot_id is None:
+        return None
+    row = get_file(connection, account_id, PROFILE, bot_id)
+    # The read falls back to the shared note, which the prompt already shows on its own line.
+    if row is None or row[7] != bot_id:
+        return None
+    return row[3]
+
+
 def _system_prompt(
     display_name: str | None,
     summary: str | None,
     profile: str | None,
     time_zone: str | None = None,
     chat: bool = False,
+    own_profile: str | None = None,
 ) -> str:
     parts: list[str] = []
     if display_name is not None:
@@ -128,6 +145,9 @@ def _system_prompt(
     if profile is not None:
         parts.append("The person's profile:")
         parts.append(profile)
+    if own_profile is not None:
+        parts.append(OWN_PROFILE_HEADING)
+        parts.append(own_profile)
     if summary is not None:
         parts.append(summary)
     return "\n".join(parts)
@@ -220,12 +240,17 @@ def _cover(
     messages: list[MessageRow],
     model: Model,
     time_zone: str | None = None,
+    *,
+    bot_id: uuid.UUID | None,
 ) -> tuple[str, list[Block], list[MessageRow]]:
     covered: set[uuid.UUID] = set()
     profile_file = get_file(connection, account_id, PROFILE)
     profile = profile_file[3] if profile_file is not None else None
+    own_profile = _own_profile(connection, account_id, bot_id)
     while True:
-        prompt = _system_prompt(display_name, summary, profile, time_zone, chat=True)
+        prompt = _system_prompt(
+            display_name, summary, profile, time_zone, chat=True, own_profile=own_profile
+        )
         blocks, omitted = select_blocks(prompt, messages, model)
         if all(message[0] in covered for message in omitted):
             return prompt, blocks, omitted
@@ -298,6 +323,9 @@ class _Prepared:
     blocks: list[Block]
     omitted: list[MessageRow]
     model: Model
+    # The thread's bot, found once when the turn starts and kept for every tool call, so a
+    # thread deleted during the turn cannot turn the bot's writes shared.
+    bot_id: uuid.UUID | None
 
 
 @dataclass
@@ -344,6 +372,7 @@ def _prepare(
     messages = list_messages(connection, account_id, thread_id)
     if messages is None:
         raise RuntimeError("thread is missing")
+    bot_id = operations.thread_context(connection, account_id, thread_id).bot_id
     prompt, blocks, omitted = _cover(
         connection,
         account_id,
@@ -354,6 +383,7 @@ def _prepare(
         messages,
         model,
         time_zone,
+        bot_id=bot_id,
     )
     return _Prepared(
         session_id=session_id,
@@ -364,6 +394,7 @@ def _prepare(
         blocks=blocks,
         omitted=omitted,
         model=model,
+        bot_id=bot_id,
     )
 
 
@@ -637,6 +668,7 @@ def _prepare_retry(
     messages = list_messages(connection, account_id, thread_id)
     if messages is None:
         raise RuntimeError("thread is missing")
+    bot_id = operations.thread_context(connection, account_id, thread_id).bot_id
     failed = _failed_turn(messages)
     if failed is None:
         return NO_FAILURE
@@ -652,6 +684,7 @@ def _prepare_retry(
         context,
         model,
         time_zone,
+        bot_id=bot_id,
     )
     prepared = _Prepared(
         session_id=session_id,
@@ -662,6 +695,7 @@ def _prepare_retry(
         blocks=blocks,
         omitted=omitted,
         model=model,
+        bot_id=bot_id,
     )
     return _Retry(prepared=prepared, failure_id=failure_id, partial_id=partial_id)
 
@@ -751,15 +785,13 @@ def _write_reply(
     failed = False
     replies: list[Reply] = []
     turn = operations.Turn(opened=set())
+    context = operations.Context(prepared.thread_id, turn, bot_id=prepared.bot_id)
 
     def call_tool(call: ToolCall) -> ToolOutput:
         if call.unreadable:
             result = {"ok": False, "code": "invalid", "error": operations.BAD_INPUT}
         else:
             with connect() as connection:
-                context = operations.thread_context(
-                    connection, prepared.account_id, prepared.thread_id, turn
-                )
                 result = operations.call(
                     connection,
                     prepared.account_id,

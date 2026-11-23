@@ -28,7 +28,7 @@ from app.account import (
     load_firebase_uid,
     set_display_name,
 )
-from app.bot import get_bot
+from app.bot import default_bot, get_bot
 from app.db import connect, database_ready
 from app.file import (
     ACCOUNT_LIMIT_BYTES,
@@ -532,12 +532,13 @@ def _operate(
 ) -> dict[str, object] | JSONResponse:
     try:
         with connect() as connection:
+            # COMPAT(bots): the UI passes ?bot= from Task 9. Until then a route call acts as the
+            # account's default bot.
+            folio = default_bot(connection, account_id)
             result = operations.call(
                 connection,
                 account_id,
-                # COMPAT(bots): the old thread routes name no bot; the interface change that
-                # chooses a bot removes this.
-                operations.Context(None),
+                operations.Context(None, bot_id=folio[0]),
                 name,
                 arguments,
             )
@@ -558,12 +559,13 @@ class _NoSuchBot(Exception):
 
 def _viewer(
     connection: psycopg.Connection, account_id: uuid.UUID, raw: str | None
-) -> tuple[uuid.UUID | None, str | None]:
+) -> tuple[uuid.UUID, str]:
     """The bot named by ?bot= and its name. A bot of another account is no bot at all."""
-    # COMPAT(bots): no ?bot= means the old frontend, which sees the shared notes only; the
-    # interface change that always names a bot removes this.
     if raw is None:
-        return None, None
+        # COMPAT(bots): the UI passes ?bot= from Task 9. Until then the old frontend sees the
+        # default bot's notes and the shared ones, so notes saved in chat show on its page.
+        folio = default_bot(connection, account_id)
+        return folio[0], folio[2]
     parsed = _parse_thread_id(raw)
     found = get_bot(connection, account_id, parsed) if parsed is not None else None
     if found is None:
@@ -571,7 +573,7 @@ def _viewer(
     return found[0], found[2]
 
 
-def _owner_label(owner: uuid.UUID | None, bot_name: str | None) -> str | None:
+def _owner_label(owner: uuid.UUID | None, bot_name: str) -> str:
     # The viewer sees only its own rows and the shared ones, so an owner is the viewer's bot.
     return "shared" if owner is None else bot_name
 

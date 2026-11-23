@@ -33,7 +33,15 @@ from app.schedule import ScheduleRow, due_schedules, set_next_run
 from app.scheduled_web import MAX_PAGES, MAX_SEARCHES, ScheduledWeb
 from app.search import Search
 from app.thread import get_thread
-from app.turn import _CAPPED, _STOPPED, _account, _limit, _system_prompt, _who
+from app.turn import (
+    _CAPPED,
+    _STOPPED,
+    _account,
+    _limit,
+    _own_profile,
+    _system_prompt,
+    _who,
+)
 from app.usage import record_search, record_usage, tokens_for_email
 
 FAILED_LINE = "A scheduled run failed."
@@ -253,11 +261,19 @@ def _answer(
     profile: str | None,
     search: Search | None = None,
     opener: PageOpener | None = None,
+    *,
+    bot_id: uuid.UUID | None,
+    own_profile: str | None,
 ) -> tuple[str, list[Reply], bool]:
     account_id, thread_id = run[1], run[2]
-    prompt = _system_prompt(display_name, summary, profile) + "\n" + _RUN_LINE
+    prompt = (
+        _system_prompt(display_name, summary, profile, own_profile=own_profile) + "\n" + _RUN_LINE
+    )
     blocks = [Block(role="person", text=run[6])]
     turn = operations.Turn(opened=set())
+    # The bot is found once when the run starts, so a thread deleted during the run cannot
+    # turn the bot's writes shared.
+    context = operations.Context(thread_id, turn, bot_id=bot_id)
     parts: list[str] = []
     replies: list[Reply] = []
 
@@ -283,7 +299,7 @@ def _answer(
                 result = operations.call(
                     connection,
                     account_id,
-                    operations.thread_context(connection, account_id, thread_id, turn),
+                    context,
                     call.name,
                     call.arguments,
                     in_run=True,
@@ -367,11 +383,13 @@ def _execute(
                 line = _STOPPED if _limit(connection, email)[1] else _CAPPED
                 _write_line(connection, account_id, thread_id, line, run_id)
             return "cancelled"
-        display_name = profile = summary = None
+        display_name = profile = summary = own_profile = None
+        bot_id = operations.thread_context(connection, account_id, thread_id).bot_id
         if run[4] != "research":
             display_name = _account(connection, account_id)[1]
             profile_file = get_file(connection, account_id, PROFILE)
             profile = profile_file[3] if profile_file is not None else None
+            own_profile = _own_profile(connection, account_id, bot_id)
             summary = thread[3]
     # The start is committed above, so no transaction is open while the agent loop runs.
     if run[4] == "research":
@@ -381,7 +399,16 @@ def _execute(
     chosen = model if model is not None else open_model()
     started = time.monotonic()
     text, replies, failed = _answer(
-        chosen, run, email, display_name, summary, profile, search, opener
+        chosen,
+        run,
+        email,
+        display_name,
+        summary,
+        profile,
+        search,
+        opener,
+        bot_id=bot_id,
+        own_profile=own_profile,
     )
     work_ms = int((time.monotonic() - started) * 1000)
     if not failed:

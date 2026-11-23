@@ -33,7 +33,7 @@ from app.run import (
 from app.run_activity import record_activity
 from app.search import Search, SearchError, open_search
 from app.thread import get_thread
-from app.turn import _STOPPED, _account, _limit, _system_prompt, _who
+from app.turn import _STOPPED, _account, _limit, _own_profile, _system_prompt, _who
 from app.urlcheck import BadAddress, normalize_url
 from app.usage import record_search, record_usage, tokens_for_email
 from app.web import (
@@ -660,6 +660,10 @@ def run_research(
 def _memory_for(account_id: uuid.UUID, thread_id: uuid.UUID | None) -> Callable[[ToolCall], str]:
     # One turn for the attempt, so the limit on files opened is counted across its steps.
     turn = operations.Turn(opened=set())
+    # The bot is found once when the attempt starts, so a thread deleted during the run does
+    # not change whose notes it reads.
+    with connect() as connection:
+        context = operations.thread_context(connection, account_id, thread_id, turn)
 
     def memory(call: ToolCall) -> str:
         if call.name not in _READ_TOOLS or call.unreadable:
@@ -668,7 +672,7 @@ def _memory_for(account_id: uuid.UUID, thread_id: uuid.UUID | None) -> Callable[
             result = operations.call(
                 connection,
                 account_id,
-                operations.thread_context(connection, account_id, thread_id, turn),
+                context,
                 call.name,
                 call.arguments,
                 in_run=True,
@@ -865,12 +869,15 @@ def execute_research(
         except RuntimeError:
             return "cancelled"
         profile_file = get_file(connection, account_id, PROFILE)
+        bot_id = operations.thread_context(connection, account_id, run[2]).bot_id
+        own_profile = _own_profile(connection, account_id, bot_id)
         thread = get_thread(connection, account_id, run[2]) if run[2] is not None else None
     prompt = (
         _system_prompt(
             display_name,
             thread[3] if thread is not None else None,
             profile_file[3] if profile_file is not None else None,
+            own_profile=own_profile,
         )
         + "\n"
         + _RESEARCH_LINE

@@ -1,14 +1,17 @@
+import json
 import uuid
 from collections.abc import Iterator
 
 import psycopg
 import pytest
+from app import research
 from app.ability import create_ability
 from app.account import ensure_account
 from app.bot import create_bot, default_bot
 from app.db import connect
 from app.knowledge_file import BOT_PROFILE_CHARS, PROFILE, put_file
 from app.main import app
+from app.model import ToolCall
 from app.operations import (
     BOT_PROFILE_TOO_LONG,
     NO_ABILITY,
@@ -185,24 +188,59 @@ def test_delete_as_another_bot_is_not_found(connection, account, bots, ann_note)
     assert _notes(connection, account) == ann_note
 
 
-def test_delete_profile_deletes_only_the_callers_own_profile(connection, account, bots) -> None:
+def test_delete_profile_deletes_the_callers_own_and_the_shared_profile(
+    connection, account, bots
+) -> None:
     ann, ben = bots
     put_file(connection, account, PROFILE, "Shared profile.")
+    put_file(connection, account, "shared.md", "Shared note.")
     put_file(connection, account, PROFILE, "Ann's profile.", ann)
     put_file(connection, account, "diet.md", "Ann eats plums.", ann)
     put_file(connection, account, PROFILE, "Ben's profile.", ben)
     put_file(connection, account, "ben.md", "Ben's note.", ben)
     deleted = _call(connection, account, ben, "delete_profile", {})
-    assert deleted == {"ok": True, "deleted": 1}
+    assert deleted == {"ok": True, "deleted": 2, "own": 1, "shared": 1}
+    # Ann's own profile and every other note survive.
     assert set(_notes(connection, account)) == {
-        (PROFILE, None, "Shared profile."),
+        ("shared.md", None, "Shared note."),
         (PROFILE, ann, "Ann's profile."),
         ("diet.md", ann, "Ann eats plums."),
         ("ben.md", ben, "Ben's note."),
     }
-    # With no profile of its own, nothing goes: never the shared one, never Ann's.
-    assert _call(connection, account, ben, "delete_profile", {}) == {"ok": True, "deleted": 0}
+    again = _call(connection, account, ben, "delete_profile", {})
+    assert again == {"ok": True, "deleted": 0, "own": 0, "shared": 0}
     assert len(_notes(connection, account)) == 4
+
+
+def test_a_vanished_thread_does_not_turn_writes_shared(connection, account, bots) -> None:
+    ann, _ = bots
+    put_file(connection, account, "shared.md", "Shared note.")
+    thread_id = connection.execute(
+        "SELECT current_thread_id FROM bot WHERE id = %s", (ann,)
+    ).fetchone()[0]
+    context = thread_context(connection, account, thread_id)
+    connection.execute("DELETE FROM thread WHERE id = %s", (thread_id,))
+    written = call(
+        connection, account, context, "write_knowledge", {"name": "x.md", "body": "private"}
+    )
+    assert written["ok"] is True
+    assert call(connection, account, context, "delete_profile", {})["ok"] is True
+    assert set(_notes(connection, account)) == {
+        ("shared.md", None, "Shared note."),
+        ("x.md", ann, "private"),
+    }
+
+
+def test_research_memory_keeps_its_bot_after_the_thread_is_gone(connection, account, bots) -> None:
+    ann, _ = bots
+    put_file(connection, account, "diet.md", "Ann eats plums.", ann)
+    thread_id = connection.execute(
+        "SELECT current_thread_id FROM bot WHERE id = %s", (ann,)
+    ).fetchone()[0]
+    memory = research._memory_for(account, thread_id)
+    connection.execute("DELETE FROM thread WHERE id = %s", (thread_id,))
+    listed = json.loads(memory(ToolCall("c", "list_knowledge", {})))
+    assert [(item["name"], item["owner"]) for item in listed["files"]] == [("diet.md", "own")]
 
 
 def test_share_as_another_bot_is_not_found(connection, account, bots, ann_note) -> None:
@@ -636,9 +674,13 @@ def signed_in(monkeypatch: pytest.MonkeyPatch) -> Iterator[dict[str, object]]:
             shared = put_file(connection, account_id, "a.md", "shared")
             ann_note = put_file(connection, account_id, "diet.md", "Ann's diet.", ann)
             ben_note = put_file(connection, account_id, "ben.md", "Ben's note.", ben)
+            folio = default_bot(connection, account_id)[0]
+            folio_note = put_file(connection, account_id, "folio.md", "Folio's note.", folio)
+            stranger_note = put_file(connection, other_id, "stranger.md", "Not yours.")
             create_ability(connection, account_id, "Shared", "kind")
             create_ability(connection, account_id, "AnnOnly", "brief", ann)
             create_ability(connection, account_id, "BenOnly", "loud", ben)
+            create_ability(connection, account_id, "FolioOnly", "calm", folio)
         yield {
             "client": client,
             "ann": ann,
@@ -647,6 +689,8 @@ def signed_in(monkeypatch: pytest.MonkeyPatch) -> Iterator[dict[str, object]]:
             "shared": shared[0],
             "ann_note": ann_note[0],
             "ben_note": ben_note[0],
+            "folio_note": folio_note[0],
+            "stranger_note": stranger_note[0],
         }
     finally:
         _remove(mine)
@@ -699,13 +743,35 @@ def test_knowledge_route_with_another_accounts_bot_is_404(signed_in) -> None:
             assert refused.json() == {"error": "Not found"}
 
 
-def test_knowledge_route_with_no_bot_lists_shared_only(signed_in) -> None:
+def test_knowledge_route_with_no_bot_lists_the_default_bots_and_shared(signed_in) -> None:
     client = signed_in["client"]
     listed = client.get("/knowledge")
     assert listed.status_code == 200
-    assert [(item["name"], item["owner"]) for item in listed.json()] == [("a.md", "shared")]
+    # Exactly these: Ann's and Ben's own notes and the other account's note never show.
+    assert [(item["name"], item["owner"]) for item in listed.json()] == [
+        ("a.md", "shared"),
+        ("folio.md", "Folio"),
+    ]
     abilities = client.get("/abilities")
-    assert [(item["name"], item["owner"]) for item in abilities.json()] == [("Shared", "shared")]
+    assert sorted((item["name"], item["owner"]) for item in abilities.json()) == [
+        ("FolioOnly", "Folio"),
+        ("Shared", "shared"),
+    ]
     opened = client.get(f"/knowledge/{signed_in['shared']}")
     assert opened.status_code == 200
     assert opened.json()["owner"] == "shared"
+    own = client.get(f"/knowledge/{signed_in['folio_note']}")
+    assert own.status_code == 200
+    assert (own.json()["body"], own.json()["owner"]) == ("Folio's note.", "Folio")
+
+
+def test_a_non_default_bots_note_never_shows_without_a_bot(signed_in) -> None:
+    client = signed_in["client"]
+    names = {item["name"] for item in client.get("/knowledge").json()}
+    assert "diet.md" not in names and "ben.md" not in names and "stranger.md" not in names
+    abilities = {item["name"] for item in client.get("/abilities").json()}
+    assert "AnnOnly" not in abilities and "BenOnly" not in abilities
+    for note in (signed_in["ann_note"], signed_in["ben_note"], signed_in["stranger_note"]):
+        refused = client.get(f"/knowledge/{note}")
+        assert refused.status_code == 404
+        assert refused.json() == {"error": "Not found"}

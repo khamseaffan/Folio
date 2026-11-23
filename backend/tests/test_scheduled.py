@@ -8,6 +8,7 @@ from zoneinfo import ZoneInfo
 import psycopg
 import pytest
 from app.account import ensure_account
+from app.bot import create_bot, default_bot
 from app.db import connect
 from app.knowledge_file import put_file
 from app.message import list_messages
@@ -375,6 +376,60 @@ def test_a_run_uses_memory_and_cannot_make_schedules(connection, account):
     refused = [b for b in model.seen[2][0] if b.role == "tool"]
     assert '"unknown"' in refused[-1].text
     assert [row[0] for row in list_schedules(connection, account_id)] == [schedule_id]
+
+
+def _notes(connection, account_id):
+    rows = connection.execute(
+        "SELECT name, bot_id, body FROM knowledge_file WHERE account_id = %s", (account_id,)
+    ).fetchall()
+    return {(row[0], row[1], row[2]) for row in rows}
+
+
+def test_a_run_prompt_has_the_bots_own_profile(connection, account):
+    account_id, _ = account
+    folio = default_bot(connection, account_id)[0]
+    ann = create_bot(connection, account_id, "Ann")[0]
+    thread = create_thread(connection, account_id, None, folio)
+    run = _make_run(connection, account_id, thread[0])
+    put_file(connection, account_id, "profile.md", "shared-profile-reed")
+    put_file(connection, account_id, "profile.md", "own-profile-fern", folio)
+    put_file(connection, account_id, "profile.md", "ann-profile-moss", ann)
+    model = _PromptModel(reply=RESULT, input_tokens=1, output_tokens=1, total_tokens=2)
+
+    assert execute(run[0], model) == "ready"
+
+    prompt = model.prompts[0]
+    assert "shared-profile-reed\nYour own notes about the person:\nown-profile-fern" in prompt
+    assert "ann-profile-moss" not in prompt
+
+
+def test_a_thread_deleted_during_the_run_does_not_turn_writes_shared(connection, account):
+    account_id, _ = account
+    folio = default_bot(connection, account_id)[0]
+    thread = create_thread(connection, account_id, None, folio)
+    run = _make_run(connection, account_id, thread[0])
+    put_file(connection, account_id, "shared.md", "shared-note-reed")
+
+    class _Deleting(FakeModel):
+        def stream(self, prompt, blocks, tools=()):
+            with connect() as other:
+                other.execute("DELETE FROM thread WHERE id = %s", (thread[0],))
+            return super().stream(prompt, blocks, tools)
+
+    model = _Deleting(
+        script=(
+            _tool("write_knowledge", {"name": "x.md", "body": "private"}, "c1"),
+            _tool("delete_profile", {}, "c2"),
+            Reply("Done.", 1, 1, 2),
+        )
+    )
+
+    execute(run[0], model)
+
+    assert _notes(connection, account_id) == {
+        ("shared.md", None, "shared-note-reed"),
+        ("x.md", folio, "private"),
+    }
 
 
 def test_a_scheduled_task_can_start_research_and_a_second_start_is_refused(
