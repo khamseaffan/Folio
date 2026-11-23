@@ -269,10 +269,6 @@ def tick(model: Model, light: Model | None = None) -> dict[str, int]:
         except Exception as error:
             _log.error("schedule %s could not be started: %s", schedule[0], type(error).__name__)
     try:
-        heartbeat.run_heartbeats(light if light is not None else model, counts)
-    except Exception as error:
-        _log.error("heartbeats could not be claimed: %s", type(error).__name__)
-    try:
         _free_stuck(counts)
     except Exception as error:
         _log.error("stuck runs could not be freed: %s", type(error).__name__)
@@ -280,6 +276,11 @@ def tick(model: Model, light: Model | None = None) -> dict[str, int]:
         _recover_queued(counts)
     except Exception as error:
         _log.error("queued runs could not be recovered: %s", type(error).__name__)
+    # Last, and within their own time budget, so slow wake checks never starve the recovery.
+    try:
+        heartbeat.run_heartbeats(light if light is not None else model, counts)
+    except Exception as error:
+        _log.error("heartbeats could not be claimed: %s", type(error).__name__)
     return counts
 
 
