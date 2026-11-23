@@ -88,6 +88,9 @@ _READ_TOOLS = ("list_knowledge", "search_knowledge", "read_knowledge")
 _RESEARCH_NUDGE = "Call a tool. When you have read enough, call finish_reading."
 _NOT_NOW = "submit_report is not available while reading. Call finish_reading when you have enough."
 _PLAN_LINE = "\n\nPlan to follow:\n"
+# The banner lines for the strong steps, shown with the model doing them.
+_PLANNING_TEXT = "Planning the research"
+_WRITING_TEXT = "Writing the report"
 _LAST_CALL = (
     "This note is from the research system, not from the person. The research is over: {why} "
     "The person did not ask you to stop, so do not say they did. Write the report now from "
@@ -200,6 +203,10 @@ class Activity(Protocol):
 
     def skipped(self, url: str, model: str | None = None) -> None: ...
 
+    def planning(self, model: str | None = None) -> None: ...
+
+    def writing(self, model: str | None = None) -> None: ...
+
 
 class _NoActivity:
     def searched(self, query: str, model: str | None = None) -> None:
@@ -209,6 +216,12 @@ class _NoActivity:
         pass
 
     def skipped(self, url: str, model: str | None = None) -> None:
+        pass
+
+    def planning(self, model: str | None = None) -> None:
+        pass
+
+    def writing(self, model: str | None = None) -> None:
         pass
 
 
@@ -345,6 +358,8 @@ class _Research:
                 if gate[0] == "cancel":
                     return {"outcome": Outcome("cancelled", gate[1])}
                 return {"outcome": self._finish(gate[1])}
+            # The plan call can take minutes, so the person sees which model is planning.
+            self.activity.planning(model=self._label("strong"))
             self.plan = make_plan(
                 lambda prompt, blocks, tools: self._complete("strong", prompt, blocks, tools),
                 self.question,
@@ -573,6 +588,8 @@ class _Research:
             return Outcome("failed", "no_source")
         line = _STOP_LINES.get(reason, "")
         if self.elapsed() < WORK_SECONDS:
+            # Only when the strong write call is made, so the banner never names an idle model.
+            self.activity.writing(model=self._label("strong"))
             submission = self._last_call(reason)
             if submission is not None:
                 return self._ready(reason, submission, line)
@@ -746,6 +763,12 @@ class _ActivityLog:
 
     def skipped(self, url: str, model: str | None = None) -> None:
         self._write("skipped", url, None, model)
+
+    def planning(self, model: str | None = None) -> None:
+        self._write("plan", _PLANNING_TEXT, None, model)
+
+    def writing(self, model: str | None = None) -> None:
+        self._write("write", _WRITING_TEXT, None, model)
 
 
 def _status(connection: psycopg.Connection, run_id: uuid.UUID) -> str:

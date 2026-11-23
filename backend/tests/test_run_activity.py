@@ -119,3 +119,21 @@ def test_a_line_without_a_model_lists_none(connection, account):
     record_activity(connection, account_id, run_id, "search", "words")
     (line,) = list_activity(connection, account_id, run_id)
     assert line[4] is None
+
+
+def test_the_migration_runs_twice_and_takes_plan_and_write_lines(connection, account):
+    from app.run_activity import apply
+
+    apply(connection, force=True)
+    apply(connection, force=True)
+    account_id, _ = account
+    run_id = _run(connection, account_id)
+    record_activity(connection, account_id, run_id, "plan", "Planning the research", None, "Sol")
+    record_activity(connection, account_id, run_id, "write", "Writing the report", None, "Sol")
+    lines = list_activity(connection, account_id, run_id)
+    assert [(line[1], line[2], line[4]) for line in lines] == [
+        ("plan", "Planning the research", "Sol"),
+        ("write", "Writing the report", "Sol"),
+    ]
+    with pytest.raises(psycopg.errors.CheckViolation):
+        record_activity(connection, account_id, run_id, "thinking", "x")

@@ -57,3 +57,19 @@ def test_a_line_that_cannot_be_written_is_dropped_and_never_raises(account) -> N
     log.searched("words")
     log.read("Title", "https://a.example/x")
     log.skipped("https://a.example/y")
+
+
+def test_the_log_writes_plan_and_write_lines_with_the_model(account) -> None:
+    account_id, _ = account
+    run_id = _run_for(account_id)
+    log = _ActivityLog(account_id, run_id)
+
+    log.planning("Sol")
+    log.writing("Sol")
+
+    with connect() as connection:
+        lines = list_activity(connection, account_id, run_id)
+    assert [(line[1], line[2], line[3], line[4]) for line in lines] == [
+        ("plan", "Planning the research", None, "Sol"),
+        ("write", "Writing the report", None, "Sol"),
+    ]

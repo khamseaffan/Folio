@@ -349,6 +349,9 @@ function ActivityLineText({ line }: { line: ActivityLine }) {
   if (line.kind === "skipped") {
     return <span className="act-text">Could not open {domainOf(line.text) || line.text}</span>;
   }
+  if (line.kind === "plan" || line.kind === "write") {
+    return <span className="act-text">{line.text}</span>;
+  }
   const site = domainOf(line.url);
   return (
     <>

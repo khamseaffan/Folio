@@ -302,7 +302,7 @@ export async function getThread(id: string): Promise<ApiResult<ThreadWithMessage
 
 export type ActivityLine = {
   at: string;
-  kind: "search" | "read" | "skipped";
+  kind: "search" | "read" | "skipped" | "plan" | "write";
   text: string;
   url: string | null;
   model: string | null;
@@ -320,7 +320,15 @@ function activityLineFrom(body: unknown): ActivityLine | null {
   const kind = body.kind;
   const url = body.url;
   if (at === null || text === null) return null;
-  if (kind !== "search" && kind !== "read" && kind !== "skipped") return null;
+  if (
+    kind !== "search" &&
+    kind !== "read" &&
+    kind !== "skipped" &&
+    kind !== "plan" &&
+    kind !== "write"
+  ) {
+    return null;
+  }
   if (url !== null && typeof url !== "string") return null;
   const model = typeof body.model === "string" ? body.model : null;
   return { at, kind, text, url, model };
