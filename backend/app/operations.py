@@ -41,6 +41,15 @@ TOO_MANY = "This turn has already opened five files."
 PROFILE_TOO_LONG = (
     "profile.md can hold at most 20,000 characters. Shorten it, or move facts into another file."
 )
+BOT_PROFILE_TOO_LONG = (
+    "Your own profile.md can hold at most 8,000 characters. Shorten it, or move facts into "
+    "another file."
+)
+NO_BOT = "Only a bot can share a note or an ability, or make one private."
+SHARED_NAME_TAKEN = "A shared note with that name already exists, so this one cannot be shared."
+OWN_NAME_TAKEN = (
+    "You already have your own note with that name, so this one cannot be made private."
+)
 READ_LIMIT = 5
 PROFILE_LIMIT = 20_000
 
@@ -66,6 +75,34 @@ class Context:
     turn: Turn | None = None
     # True when a scheduled run, and not a person in the chat, is calling.
     in_run: bool = False
+    # The bot whose notes and abilities the call reads and writes, besides the shared ones.
+    # COMPAT(bots): None means no bot was given (a route call of the old frontend), which reads
+    # and writes the shared pool only; the cleanup change makes a bot required.
+    bot_id: uuid.UUID | None = None
+
+
+def thread_context(
+    connection: psycopg.Connection,
+    account_id: uuid.UUID,
+    thread_id: uuid.UUID | None,
+    turn: Turn | None = None,
+) -> Context:
+    """A Context for work in a thread, acting as the thread's bot."""
+    if thread_id is None:
+        return Context(None, turn)
+    found = bot.bot_for_thread(connection, account_id, thread_id)
+    if found is not None:
+        return Context(thread_id, turn, bot_id=found[0])
+    legacy = connection.execute(
+        "SELECT bot_id FROM thread WHERE id = %s AND account_id = %s",
+        (thread_id, account_id),
+    ).fetchone()
+    if legacy is None:
+        # The thread is gone, so no bot can be named and only the shared notes are used.
+        return Context(thread_id, turn)
+    # COMPAT(bots): a legacy thread without a bot acts as the default bot; the cleanup change
+    # that makes thread.bot_id required removes this.
+    return Context(thread_id, turn, bot_id=bot.default_bot(connection, account_id)[0])
 
 
 @dataclass(frozen=True)
@@ -111,6 +148,7 @@ class _SearchKnowledge(_Input):
 class _WriteKnowledge(_Input):
     name: str
     body: str
+    shared: bool = False
 
 
 class _AppendKnowledge(_Input):
@@ -128,6 +166,7 @@ class _WriteAbility(_Input):
     ability_id: uuid.UUID | None = None
     name: str
     body: str
+    shared: bool = False
 
 
 class _DeleteAbility(_Input):
@@ -191,8 +230,15 @@ def _clean(raw: str) -> bool:
     return True
 
 
-def _too_long(name: str, body: str) -> bool:
-    return name == knowledge_file.PROFILE and len(body) > PROFILE_LIMIT
+def _too_long(name: str, body: str, owner: uuid.UUID | None) -> Result | None:
+    """The refusal for a profile.md over its limit: a bot's own is smaller than the shared one."""
+    if name != knowledge_file.PROFILE:
+        return None
+    if owner is not None and len(body) > knowledge_file.BOT_PROFILE_CHARS:
+        return _refused("limit", BOT_PROFILE_TOO_LONG)
+    if len(body) > PROFILE_LIMIT:
+        return _refused("limit", PROFILE_TOO_LONG)
+    return None
 
 
 def _name(raw: str) -> str | None:
@@ -265,6 +311,11 @@ def _delete_thread(
     return {"ok": True, "thread_id": str(thread_id)}
 
 
+def _owner(owner: uuid.UUID | None) -> str:
+    # The viewer only ever sees its own rows and the shared ones, so this is the whole story.
+    return "shared" if owner is None else "own"
+
+
 def _file_result(row: knowledge_file.KnowledgeRow) -> Result:
     return {"ok": True, "name": row[2], "byte_size": row[4]}
 
@@ -275,11 +326,17 @@ def _list_knowledge(
     context: Context,
     given: _NoInput,
 ) -> Result:
-    rows = knowledge_file.list_files(connection, account_id)
+    rows = knowledge_file.list_files(connection, account_id, context.bot_id)
     return {
         "ok": True,
         "files": [
-            {"name": row[2], "byte_size": row[4], "updated_at": row[6].isoformat()} for row in rows
+            {
+                "name": row[2],
+                "byte_size": row[4],
+                "updated_at": row[6].isoformat(),
+                "owner": _owner(row[7]),
+            }
+            for row in rows
         ],
     }
 
@@ -292,10 +349,15 @@ def _search_knowledge(
 ) -> Result:
     if not _clean(given.query):
         return _refused("invalid", BAD_TEXT)
-    found = knowledge_file.search_files(connection, account_id, given.query, limit=READ_LIMIT)
+    found = knowledge_file.search_with_owner(
+        connection, account_id, given.query, context.bot_id, limit=READ_LIMIT
+    )
     return {
         "ok": True,
-        "matches": [{"name": name, "snippet": snippet} for name, snippet in found],
+        "matches": [
+            {"name": name, "snippet": snippet, "owner": _owner(owner)}
+            for name, snippet, owner in found
+        ],
     }
 
 
@@ -308,7 +370,7 @@ def _read_knowledge(
     name = _name(given.name)
     if name is None:
         return _refused("invalid", BAD_FILE_NAME)
-    row = knowledge_file.get_file(connection, account_id, name)
+    row = knowledge_file.get_file(connection, account_id, name, context.bot_id)
     if row is None:
         return _refused("not_found", NO_FILE)
     turn = context.turn
@@ -316,7 +378,7 @@ def _read_knowledge(
         if len(turn.opened) >= READ_LIMIT:
             return _refused("limit", TOO_MANY)
         turn.opened.add(name)
-    return {"ok": True, "name": row[2], "body": row[3]}
+    return {"ok": True, "name": row[2], "body": row[3], "owner": _owner(row[7])}
 
 
 def _write_knowledge(
@@ -330,9 +392,12 @@ def _write_knowledge(
         return _refused("invalid", BAD_FILE_NAME)
     if not _clean(given.body):
         return _refused("invalid", BAD_TEXT)
-    if _too_long(name, given.body):
-        return _refused("limit", PROFILE_TOO_LONG)
-    return _file_result(knowledge_file.put_file(connection, account_id, name, given.body))
+    # The flag picks the pool: the bot's own notes, or the shared ones.
+    owner = None if given.shared else context.bot_id
+    refused = _too_long(name, given.body, owner)
+    if refused is not None:
+        return refused
+    return _file_result(knowledge_file.put_file(connection, account_id, name, given.body, owner))
 
 
 def _append_knowledge(
@@ -346,14 +411,17 @@ def _append_knowledge(
         return _refused("invalid", BAD_FILE_NAME)
     if not _clean(given.text):
         return _refused("invalid", BAD_TEXT)
-    existing = knowledge_file.get_file(connection, account_id, name, lock=True)
+    existing = knowledge_file.get_file(connection, account_id, name, context.bot_id, lock=True)
+    # The note the bot sees by name, its own first; a missing note becomes the bot's own.
+    owner = existing[7] if existing is not None else context.bot_id
     body = given.text
     if existing is not None and existing[3] != "":
         joiner = "" if existing[3].endswith("\n") else "\n"
         body = existing[3] + joiner + given.text
-    if _too_long(name, body):
-        return _refused("limit", PROFILE_TOO_LONG)
-    return _file_result(knowledge_file.put_file(connection, account_id, name, body))
+    refused = _too_long(name, body, owner)
+    if refused is not None:
+        return refused
+    return _file_result(knowledge_file.put_file(connection, account_id, name, body, owner))
 
 
 def _edit_knowledge(
@@ -367,7 +435,7 @@ def _edit_knowledge(
         return _refused("invalid", BAD_FILE_NAME)
     if not (_clean(given.find) and _clean(given.replace)):
         return _refused("invalid", BAD_TEXT)
-    row = knowledge_file.get_file(connection, account_id, name, lock=True)
+    row = knowledge_file.get_file(connection, account_id, name, context.bot_id, lock=True)
     if row is None:
         return _refused("not_found", NO_FILE)
     count = row[3].count(given.find) if given.find != "" else 0
@@ -377,9 +445,10 @@ def _edit_knowledge(
             f"The text to find appears {count} times in the file. It must appear exactly once.",
         )
     body = row[3].replace(given.find, given.replace)
-    if _too_long(name, body):
-        return _refused("limit", PROFILE_TOO_LONG)
-    return _file_result(knowledge_file.put_file(connection, account_id, name, body))
+    refused = _too_long(name, body, row[7])
+    if refused is not None:
+        return refused
+    return _file_result(knowledge_file.put_file(connection, account_id, name, body, row[7]))
 
 
 def _delete_knowledge(
@@ -391,7 +460,9 @@ def _delete_knowledge(
     name = _name(given.name)
     if name is None:
         return _refused("invalid", BAD_FILE_NAME)
-    if not knowledge_file.delete_file(connection, account_id, name):
+    # The note the bot sees by name, its own first, and never another bot's.
+    row = knowledge_file.get_file(connection, account_id, name, context.bot_id, lock=True)
+    if row is None or not knowledge_file.delete_file(connection, account_id, name, row[7]):
         return _refused("not_found", NO_FILE)
     return {"ok": True, "name": name}
 
@@ -402,7 +473,55 @@ def _delete_profile(
     context: Context,
     given: _NoInput,
 ) -> Result:
-    return {"ok": True, "deleted": knowledge_file.delete_all(connection, account_id)}
+    if context.bot_id is None:
+        # COMPAT(bots): with no bot given, the old meaning holds for the shared notes, and the
+        # bots' own notes stay; the cleanup change that makes a bot required removes this.
+        return {"ok": True, "deleted": knowledge_file.delete_shared(connection, account_id)}
+    # A bot deletes only its own profile.md, never the shared one.
+    deleted = knowledge_file.delete_file(
+        connection, account_id, knowledge_file.PROFILE, context.bot_id
+    )
+    return {"ok": True, "deleted": 1 if deleted else 0}
+
+
+def _share_note(
+    connection: psycopg.Connection,
+    account_id: uuid.UUID,
+    context: Context,
+    given: _ReadKnowledge,
+) -> Result:
+    name = _name(given.name)
+    if name is None:
+        return _refused("invalid", BAD_FILE_NAME)
+    if context.bot_id is None:
+        return _refused("invalid", NO_BOT)
+    try:
+        moved = knowledge_file.share_file(connection, account_id, name, context.bot_id)
+    except knowledge_file.NoteConflict:
+        return _refused("conflict", SHARED_NAME_TAKEN)
+    if not moved:
+        return _refused("not_found", NO_FILE)
+    return {"ok": True, "name": name, "owner": "shared"}
+
+
+def _make_note_private(
+    connection: psycopg.Connection,
+    account_id: uuid.UUID,
+    context: Context,
+    given: _ReadKnowledge,
+) -> Result:
+    name = _name(given.name)
+    if name is None:
+        return _refused("invalid", BAD_FILE_NAME)
+    if context.bot_id is None:
+        return _refused("invalid", NO_BOT)
+    try:
+        moved = knowledge_file.unshare_file(connection, account_id, name, context.bot_id)
+    except knowledge_file.NoteConflict:
+        return _refused("conflict", OWN_NAME_TAKEN)
+    if not moved:
+        return _refused("not_found", NO_FILE)
+    return {"ok": True, "name": name, "owner": "own"}
 
 
 def _list_abilities(
@@ -411,10 +530,13 @@ def _list_abilities(
     context: Context,
     given: _NoInput,
 ) -> Result:
-    rows = ability.list_abilities(connection, account_id)
+    rows = ability.list_abilities(connection, account_id, context.bot_id)
     return {
         "ok": True,
-        "abilities": [{"id": str(row[0]), "name": row[2], "body": row[3]} for row in rows],
+        "abilities": [
+            {"id": str(row[0]), "name": row[2], "body": row[3], "owner": _owner(row[6])}
+            for row in rows
+        ],
     }
 
 
@@ -430,9 +552,13 @@ def _write_ability(
     if not _clean(given.body):
         return _refused("invalid", BAD_TEXT)
     if given.ability_id is None:
-        row = ability.create_ability(connection, account_id, name, given.body)
+        owner = None if given.shared else context.bot_id
+        row = ability.create_ability(connection, account_id, name, given.body, owner)
     else:
-        updated = ability.update_ability(connection, account_id, given.ability_id, name, given.body)
+        # An existing ability keeps its owner; share or make private moves it.
+        updated = ability.update_ability(
+            connection, account_id, given.ability_id, name, given.body, context.bot_id
+        )
         if updated is None:
             return _refused("not_found", NO_ABILITY)
         row = updated
@@ -445,9 +571,35 @@ def _delete_ability(
     context: Context,
     given: _DeleteAbility,
 ) -> Result:
-    if not ability.delete_ability(connection, account_id, given.ability_id):
+    if not ability.delete_ability(connection, account_id, given.ability_id, context.bot_id):
         return _refused("not_found", NO_ABILITY)
     return {"ok": True, "ability_id": str(given.ability_id)}
+
+
+def _share_ability(
+    connection: psycopg.Connection,
+    account_id: uuid.UUID,
+    context: Context,
+    given: _DeleteAbility,
+) -> Result:
+    if context.bot_id is None:
+        return _refused("invalid", NO_BOT)
+    if not ability.share_ability(connection, account_id, given.ability_id, context.bot_id):
+        return _refused("not_found", NO_ABILITY)
+    return {"ok": True, "ability_id": str(given.ability_id), "owner": "shared"}
+
+
+def _make_ability_private(
+    connection: psycopg.Connection,
+    account_id: uuid.UUID,
+    context: Context,
+    given: _DeleteAbility,
+) -> Result:
+    if context.bot_id is None:
+        return _refused("invalid", NO_BOT)
+    if not ability.unshare_ability(connection, account_id, given.ability_id, context.bot_id):
+        return _refused("not_found", NO_ABILITY)
+    return {"ok": True, "ability_id": str(given.ability_id), "owner": "own"}
 
 
 def _schedule_text(raw: str) -> str | None:
@@ -797,25 +949,29 @@ OPERATIONS: dict[str, Operation] = {
         ),
         Operation(
             "list_knowledge",
-            "List the person's knowledge files with their sizes and update times.",
+            "List the knowledge files you can see with their sizes and update times: your own "
+            "and the shared ones. Each says its owner, own or shared. A name can appear twice, "
+            "once as your own and once shared.",
             _NoInput,
             _list_knowledge,
             True,
         ),
         Operation(
             "search_knowledge",
-            "Search the person's knowledge files. A file matches when it contains any of the words "
-            "or its name does. Returns up to five files, best match first, each with a short "
-            "piece of the matching text. If nothing is found, try other words before saying "
-            "something is not stored.",
+            "Search the knowledge files you can see, your own and the shared ones. A file "
+            "matches when it contains any of the words or its name does. Returns up to five "
+            "files, best match first, each with its owner (own or shared) and a short piece of "
+            "the matching text. If nothing is found, try other words before saying something "
+            "is not stored.",
             _SearchKnowledge,
             _search_knowledge,
             True,
         ),
         Operation(
             "read_knowledge",
-            "Read the whole text of one knowledge file. At most five different files can be "
-            "opened in one turn.",
+            "Read the whole text of one knowledge file. When you have your own file and a "
+            "shared one of the same name, your own is read. At most five different files can "
+            "be opened in one turn.",
             _ReadKnowledge,
             _read_knowledge,
             True,
@@ -823,44 +979,66 @@ OPERATIONS: dict[str, Operation] = {
         Operation(
             "write_knowledge",
             "Create a knowledge file, or replace all of its text. Use it for a new file or to "
-            "reorganise one. profile.md can hold at most 20,000 characters.",
+            "reorganise one. The file is your own unless shared is true, which writes the "
+            "shared file other bots see too; share only when the person asks. Your own "
+            "profile.md can hold at most 8,000 characters, the shared profile.md at most 20,000.",
             _WriteKnowledge,
             _write_knowledge,
             True,
         ),
         Operation(
             "append_knowledge",
-            "Add text to the end of a knowledge file. Creates the file when it is missing.",
+            "Add text to the end of a knowledge file: your own when you have one of that name, "
+            "else the shared one. Creates your own file when neither exists.",
             _AppendKnowledge,
             _append_knowledge,
             True,
         ),
         Operation(
             "edit_knowledge",
-            "Replace one piece of text in a knowledge file with another. The text to find must "
-            "appear exactly once in the file.",
+            "Replace one piece of text in a knowledge file with another: your own when you have "
+            "one of that name, else the shared one. The text to find must appear exactly once "
+            "in the file.",
             _EditKnowledge,
             _edit_knowledge,
             True,
         ),
         Operation(
             "delete_knowledge",
-            "Delete one knowledge file. It cannot be restored.",
+            "Delete one knowledge file: your own when you have one of that name, else the "
+            "shared one. It cannot be restored.",
             _ReadKnowledge,
             _delete_knowledge,
             True,
         ),
         Operation(
             "delete_profile",
-            "Delete every knowledge file of the person, profile.md included. Abilities stay. It "
-            "cannot be restored.",
+            "Delete your own profile.md. The shared profile.md, other files, and abilities "
+            "stay. It cannot be restored.",
             _NoInput,
             _delete_profile,
             True,
         ),
         Operation(
+            "share_note",
+            "Make one of your own knowledge files shared, so other bots see it too. Only when "
+            "the person asks.",
+            _ReadKnowledge,
+            _share_note,
+            True,
+        ),
+        Operation(
+            "make_note_private",
+            "Make a shared knowledge file your own, so other bots no longer see it. Only when "
+            "the person asks.",
+            _ReadKnowledge,
+            _make_note_private,
+            True,
+        ),
+        Operation(
             "list_abilities",
-            "List the person's abilities with their ids, names, and text.",
+            "List the abilities you can see, your own and the shared ones, with their ids, "
+            "names, text, and owner (own or shared).",
             _NoInput,
             _list_abilities,
             True,
@@ -868,7 +1046,8 @@ OPERATIONS: dict[str, Operation] = {
         Operation(
             "write_ability",
             "Create an ability, or replace the one with the given id. An ability is a way of "
-            "working the person wants you to follow.",
+            "working the person wants you to follow. A new ability is your own unless shared "
+            "is true; an existing one keeps its owner.",
             _WriteAbility,
             _write_ability,
             True,
@@ -878,6 +1057,22 @@ OPERATIONS: dict[str, Operation] = {
             "Delete one ability by its id.",
             _DeleteAbility,
             _delete_ability,
+            True,
+        ),
+        Operation(
+            "share_ability",
+            "Make one of your own abilities shared, by its id, so other bots follow it too. "
+            "Only when the person asks.",
+            _DeleteAbility,
+            _share_ability,
+            True,
+        ),
+        Operation(
+            "make_ability_private",
+            "Make a shared ability your own, by its id, so other bots no longer follow it. Only "
+            "when the person asks.",
+            _DeleteAbility,
+            _make_ability_private,
             True,
         ),
         Operation(

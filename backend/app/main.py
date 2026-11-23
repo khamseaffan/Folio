@@ -28,6 +28,7 @@ from app.account import (
     load_firebase_uid,
     set_display_name,
 )
+from app.bot import get_bot
 from app.db import connect, database_ready
 from app.file import (
     ACCOUNT_LIMIT_BYTES,
@@ -534,6 +535,8 @@ def _operate(
             result = operations.call(
                 connection,
                 account_id,
+                # COMPAT(bots): the old thread routes name no bot; the interface change that
+                # chooses a bot removes this.
                 operations.Context(None),
                 name,
                 arguments,
@@ -549,15 +552,42 @@ def _operate(
     return _error(400, str(result.get("error")))
 
 
+class _NoSuchBot(Exception):
+    pass
+
+
+def _viewer(
+    connection: psycopg.Connection, account_id: uuid.UUID, raw: str | None
+) -> tuple[uuid.UUID | None, str | None]:
+    """The bot named by ?bot= and its name. A bot of another account is no bot at all."""
+    # COMPAT(bots): no ?bot= means the old frontend, which sees the shared notes only; the
+    # interface change that always names a bot removes this.
+    if raw is None:
+        return None, None
+    parsed = _parse_thread_id(raw)
+    found = get_bot(connection, account_id, parsed) if parsed is not None else None
+    if found is None:
+        raise _NoSuchBot
+    return found[0], found[2]
+
+
+def _owner_label(owner: uuid.UUID | None, bot_name: str | None) -> str | None:
+    # The viewer sees only its own rows and the shared ones, so an owner is the viewer's bot.
+    return "shared" if owner is None else bot_name
+
+
 @app.get("/knowledge")
-def get_knowledge(request: Request) -> Response:
+def get_knowledge(request: Request, bot: str | None = None) -> Response:
     opened = _open_account(request)
     if isinstance(opened, JSONResponse):
         return opened
     _, account_id = opened
     try:
         with connect() as connection:
-            rows = knowledge_file.list_files(connection, account_id)
+            viewer, bot_name = _viewer(connection, account_id, bot)
+            rows = knowledge_file.list_files(connection, account_id, viewer)
+    except _NoSuchBot:
+        return _error(404, _NOT_FOUND)
     except Exception:
         return _down()
     return JSONResponse(
@@ -567,6 +597,7 @@ def get_knowledge(request: Request) -> Response:
                 "name": row[2],
                 "byte_size": row[4],
                 "updated_at": row[6].isoformat(),
+                "owner": _owner_label(row[7], bot_name),
             }
             for row in rows
         ]
@@ -574,7 +605,7 @@ def get_knowledge(request: Request) -> Response:
 
 
 @app.get("/knowledge/{file_id}")
-def get_knowledge_file(request: Request, file_id: str) -> Response:
+def get_knowledge_file(request: Request, file_id: str, bot: str | None = None) -> Response:
     opened = _open_account(request)
     if isinstance(opened, JSONResponse):
         return opened
@@ -584,7 +615,10 @@ def get_knowledge_file(request: Request, file_id: str) -> Response:
         return _error(404, _NOT_FOUND)
     try:
         with connect() as connection:
-            row = knowledge_file.get_file_by_id(connection, account_id, parsed)
+            viewer, bot_name = _viewer(connection, account_id, bot)
+            row = knowledge_file.get_file_by_id(connection, account_id, parsed, viewer)
+    except _NoSuchBot:
+        return _error(404, _NOT_FOUND)
     except Exception:
         return _down()
     if row is None:
@@ -596,24 +630,34 @@ def get_knowledge_file(request: Request, file_id: str) -> Response:
             "body": row[3],
             "byte_size": row[4],
             "updated_at": row[6].isoformat(),
+            "owner": _owner_label(row[7], bot_name),
         }
     )
 
 
 @app.get("/abilities")
-def get_abilities(request: Request) -> Response:
+def get_abilities(request: Request, bot: str | None = None) -> Response:
     opened = _open_account(request)
     if isinstance(opened, JSONResponse):
         return opened
     _, account_id = opened
     try:
         with connect() as connection:
-            rows = ability.list_abilities(connection, account_id)
+            viewer, bot_name = _viewer(connection, account_id, bot)
+            rows = ability.list_abilities(connection, account_id, viewer)
+    except _NoSuchBot:
+        return _error(404, _NOT_FOUND)
     except Exception:
         return _down()
     return JSONResponse(
         content=[
-            {"id": str(row[0]), "name": row[2], "body": row[3], "updated_at": row[5].isoformat()}
+            {
+                "id": str(row[0]),
+                "name": row[2],
+                "body": row[3],
+                "updated_at": row[5].isoformat(),
+                "owner": _owner_label(row[6], bot_name),
+            }
             for row in rows
         ]
     )

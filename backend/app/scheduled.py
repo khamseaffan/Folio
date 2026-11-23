@@ -283,7 +283,7 @@ def _answer(
                 result = operations.call(
                     connection,
                     account_id,
-                    operations.Context(thread_id, turn),
+                    operations.thread_context(connection, account_id, thread_id, turn),
                     call.name,
                     call.arguments,
                     in_run=True,

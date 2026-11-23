@@ -70,11 +70,12 @@ def test_routes_list_and_read_only_the_callers_rows(monkeypatch: pytest.MonkeyPa
         listed = client.get("/knowledge")
         assert listed.status_code == 200
         assert [item["name"] for item in listed.json()] == ["a.md", "profile.md"]
-        assert set(listed.json()[0]) == {"id", "name", "byte_size", "updated_at"}
+        assert set(listed.json()[0]) == {"id", "name", "byte_size", "updated_at", "owner"}
+        assert {item["owner"] for item in listed.json()} == {"shared"}
         opened = client.get(f"/knowledge/{profile[0]}")
         assert opened.status_code == 200
         assert opened.json()["body"] == "Answer briefly."
-        assert set(opened.json()) == {"id", "name", "body", "byte_size", "updated_at"}
+        assert set(opened.json()) == {"id", "name", "body", "byte_size", "updated_at", "owner"}
         for missing in (str(other_file[0]), str(uuid.uuid4()), "not-an-id"):
             refused = client.get(f"/knowledge/{missing}")
             assert refused.status_code == 404
@@ -84,7 +85,7 @@ def test_routes_list_and_read_only_the_callers_rows(monkeypatch: pytest.MonkeyPa
         assert [(item["name"], item["body"]) for item in abilities.json()] == [
             ("Tone", "Be brief.")
         ]
-        assert set(abilities.json()[0]) == {"id", "name", "body", "updated_at"}
+        assert set(abilities.json()[0]) == {"id", "name", "body", "updated_at", "owner"}
         assert stranger.get("/abilities").json() == []
         assert [item["name"] for item in stranger.get("/knowledge").json()] == ["private.md"]
     finally:

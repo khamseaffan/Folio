@@ -2353,7 +2353,9 @@ def test_a_turn_without_a_profile_sends_no_profile_line(
     email = _email("NoProfile")
     _remove(email)
     model = _PromptModel(
-        script=(_tool("delete_profile", {}), Reply("Gone.", 1, 1, 2)),
+        # A bot's delete_profile removes only its own profile.md, so the shared one the prompt
+        # shows goes through delete_knowledge.
+        script=(_tool("delete_knowledge", {"name": "profile.md"}), Reply("Gone.", 1, 1, 2)),
         reply="Plain.",
     )
     after = _PromptModel(reply="Plain.")

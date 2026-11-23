@@ -83,11 +83,12 @@ def test_write_then_read_then_list(connection, account) -> None:
     )
     assert written == {"ok": True, "name": "travel.md", "byte_size": 14}
     read = _call(connection, account_id, "read_knowledge", {"name": "travel.md"})
-    assert read == {"ok": True, "name": "travel.md", "body": "Passport: blue"}
+    assert read == {"ok": True, "name": "travel.md", "body": "Passport: blue", "owner": "shared"}
     listed = _call(connection, account_id, "list_knowledge", {})
     assert listed["ok"] is True
     assert [(item["name"], item["byte_size"]) for item in listed["files"]] == [("travel.md", 14)]
-    assert set(listed["files"][0]) == {"name", "byte_size", "updated_at"}
+    assert set(listed["files"][0]) == {"name", "byte_size", "updated_at", "owner"}
+    assert listed["files"][0]["owner"] == "shared"
     replaced = _call(connection, account_id, "write_knowledge", {"name": "travel.md", "body": "x"})
     assert replaced["byte_size"] == 1
 
@@ -256,7 +257,9 @@ def test_abilities_create_update_delete_by_id(connection, account) -> None:
     )
     assert updated["ability"]["id"] == ability_id
     listed = _call(connection, account_id, "list_abilities", {})
-    assert listed["abilities"] == [{"id": ability_id, "name": "Tone", "body": "Very brief."}]
+    assert listed["abilities"] == [
+        {"id": ability_id, "name": "Tone", "body": "Very brief.", "owner": "shared"}
+    ]
     deleted = _call(connection, account_id, "delete_ability", {"ability_id": ability_id})
     assert deleted == {"ok": True, "ability_id": ability_id}
     assert _call(connection, account_id, "list_abilities", {})["abilities"] == []

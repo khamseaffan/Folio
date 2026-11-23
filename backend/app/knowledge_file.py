@@ -234,6 +234,15 @@ def delete_all(connection: psycopg.Connection, account_id: uuid.UUID) -> int:
     return cursor.rowcount
 
 
+def delete_shared(connection: psycopg.Connection, account_id: uuid.UUID) -> int:
+    """Delete every shared note of the account. The bots' own notes stay."""
+    apply(connection)
+    cursor = connection.execute(
+        "DELETE FROM knowledge_file WHERE account_id = %s AND bot_id IS NULL", (account_id,)
+    )
+    return cursor.rowcount
+
+
 def search_files(
     connection: psycopg.Connection,
     account_id: uuid.UUID,
@@ -243,6 +252,22 @@ def search_files(
     viewer: uuid.UUID | None = None,
     limit: int = 5,
 ) -> list[tuple[str, str]]:
+    return [
+        (name, snippet)
+        for name, snippet, _ in search_with_owner(connection, account_id, query, viewer, limit)
+    ]
+
+
+def search_with_owner(
+    connection: psycopg.Connection,
+    account_id: uuid.UUID,
+    query: str,
+    # COMPAT(bots): the default means no bot was given and searches the shared notes only; the
+    # cleanup change makes the viewer required.
+    viewer: uuid.UUID | None = None,
+    limit: int = 5,
+) -> list[tuple[str, str, uuid.UUID | None]]:
+    """Like search_files, with the owner of each match (None means shared)."""
     apply(connection)
     # Any word may match, and a file that matches more words ranks higher. The text is only
     # ever a parameter. The name counts too, with punctuation turned to spaces so that
@@ -253,7 +278,8 @@ def search_files(
             SELECT replace(plainto_tsquery('english', %s)::text, '&', '|')::tsquery AS query
         )
         SELECT name,
-               ts_headline('english', body, q.query, 'MaxWords=30, MinWords=10')
+               ts_headline('english', body, q.query, 'MaxWords=30, MinWords=10'),
+               bot_id
         FROM knowledge_file, q
         WHERE account_id = %s
           AND (bot_id IS NULL OR bot_id = %s)
@@ -272,4 +298,4 @@ def search_files(
         """,
         (query, account_id, viewer, limit),
     ).fetchall()
-    return [(row[0], row[1]) for row in rows]
+    return [(row[0], row[1], row[2]) for row in rows]

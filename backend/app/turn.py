@@ -757,10 +757,13 @@ def _write_reply(
             result = {"ok": False, "code": "invalid", "error": operations.BAD_INPUT}
         else:
             with connect() as connection:
+                context = operations.thread_context(
+                    connection, prepared.account_id, prepared.thread_id, turn
+                )
                 result = operations.call(
                     connection,
                     prepared.account_id,
-                    operations.Context(prepared.thread_id, turn),
+                    context,
                     call.name,
                     call.arguments,
                 )
