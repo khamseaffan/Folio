@@ -960,8 +960,8 @@ def thread_activity(request: Request, thread_id: str) -> Response:
             "kind": busy[1] if busy is not None else None,
             "since": busy[2].isoformat() if busy is not None else None,
             "items": [
-                {"at": at.isoformat(), "kind": kind, "text": text, "url": url}
-                for at, kind, text, url in lines
+                {"at": at.isoformat(), "kind": kind, "text": text, "url": url, "model": model}
+                for at, kind, text, url, model in lines
             ],
         }
     )

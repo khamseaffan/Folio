@@ -305,6 +305,7 @@ export type ActivityLine = {
   kind: "search" | "read" | "skipped";
   text: string;
   url: string | null;
+  model: string | null;
 };
 
 export type ThreadActivity = {
@@ -321,7 +322,8 @@ function activityLineFrom(body: unknown): ActivityLine | null {
   if (at === null || text === null) return null;
   if (kind !== "search" && kind !== "read" && kind !== "skipped") return null;
   if (url !== null && typeof url !== "string") return null;
-  return { at, kind, text, url };
+  const model = typeof body.model === "string" ? body.model : null;
+  return { at, kind, text, url, model };
 }
 
 function activityFrom(body: unknown): ThreadActivity | null {

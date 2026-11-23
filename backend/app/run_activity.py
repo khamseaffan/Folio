@@ -12,8 +12,8 @@ _MIGRATION = Path(__file__).resolve().parent.parent / "migrations" / "run_activi
 # One line holds a search, a page title, or an address. Longer text is cut, not refused.
 MAX_TEXT_CHARS = 300
 
-# at, kind, text, url
-ActivityRow = tuple[datetime, str, str, str | None]
+# at, kind, text, url, model
+ActivityRow = tuple[datetime, str, str, str | None, str | None]
 
 
 def apply(connection: psycopg.Connection, force: bool = False) -> None:
@@ -32,14 +32,15 @@ def record_activity(
     kind: str,
     text: str,
     url: str | None = None,
+    model: str | None = None,
 ) -> None:
     apply(connection)
     connection.execute(
         """
-        INSERT INTO run_activity (account_id, run_id, kind, text, url)
-        VALUES (%s, %s, %s, %s, %s)
+        INSERT INTO run_activity (account_id, run_id, kind, text, url, model)
+        VALUES (%s, %s, %s, %s, %s, %s)
         """,
-        (account_id, run_id, kind, text[:MAX_TEXT_CHARS], url),
+        (account_id, run_id, kind, text[:MAX_TEXT_CHARS], url, model),
     )
 
 
@@ -49,7 +50,7 @@ def list_activity(
     apply(connection)
     rows = connection.execute(
         """
-        SELECT at, kind, text, url
+        SELECT at, kind, text, url, model
         FROM run_activity
         WHERE account_id = %s
           AND run_id = %s

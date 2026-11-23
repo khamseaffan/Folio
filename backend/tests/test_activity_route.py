@@ -70,7 +70,7 @@ def test_a_thread_with_a_run_going_lists_what_it_has_done(account, monkeypatch) 
         ("read", "Title A", "https://a.example/x"),
     ]
     assert all(isinstance(item["at"], str) for item in body["items"])
-    assert set(body["items"][0]) == {"at", "kind", "text", "url"}
+    assert set(body["items"][0]) == {"at", "kind", "text", "url", "model"}
 
 
 def test_a_thread_with_nothing_running_lists_nothing(account, monkeypatch) -> None:
@@ -119,3 +119,18 @@ def test_another_accounts_thread_or_a_bad_id_is_not_found(account, monkeypatch) 
         assert client.get(f"/threads/{uuid.uuid4()}/activity").status_code == 404
     finally:
         _remove(other_id, other_email)
+
+
+def test_items_carry_the_model(account, monkeypatch) -> None:
+    account_id, email = account
+    client = _signed_in(monkeypatch, email)
+    with connect() as connection:
+        thread = create_thread(connection, account_id, "Models")
+        run = create_run(connection, account_id, thread[0], None, "research", "question")
+        assert run is not None
+        record_activity(connection, account_id, run[0], "search", "words")
+        record_activity(connection, account_id, run[0], "read", "Title", None, "Haiku")
+
+    items = client.get(f"/threads/{thread[0]}/activity").json()["items"]
+
+    assert [item["model"] for item in items] == [None, "Haiku"]
