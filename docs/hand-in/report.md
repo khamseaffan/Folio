@@ -134,7 +134,7 @@ flowchart LR
 I want to be exact here.
 
 - The model is reached through LangChain. The OpenAI, Anthropic and Google packages are installed (`backend/pyproject.toml`).
-- The provider and model id are set in one place: `backend/app/model.py` and `backend/app/brain.py`. Today that is OpenAI and `gpt-6.1-sol`. Voice uses a second model, `gpt-4o-mini-transcribe`, set in `transcribe.py`.
+- The provider and model id are set in one place: `backend/app/model.py` and `backend/app/brain.py`. Today that is OpenAI and `gpt-6.1-sol`. Voice uses AssemblyAI, `assemblyai-stt-3-7`, set in `transcribe.py`.
 - Changing the provider is a one-line configuration change plus a deploy. **There is no model picker in the app.** Users cannot choose a model.
 - The agent loop, the tools and the memory do not depend on the provider.
 
@@ -320,7 +320,7 @@ The design I would add in Terraform:
 | Isolation | Every query is scoped to the account. Files live in a folder per account. |
 | Spend limits | Token cap per email (10 million by default), a stop switch for me, 50 MB per file, 5 GB per account. |
 | Integration tokens | The Google Drive token is encrypted with Cloud KMS. The account id is bound into the ciphertext, so a token copied to another account will not decrypt. Disconnecting removes the token. |
-| App secrets | In Secret Manager. The Gemini and Drive secrets go only to the API. |
+| App secrets | In Secret Manager. The AssemblyAI and Drive secrets go only to the API. |
 | Database | Private address only, TLS required, generated password held in Secret Manager. |
 | Files | One private bucket, public access blocked. Upload and download use signed addresses that expire in 30 minutes. |
 | Reading web pages | The research browser goes through a proxy that refuses private addresses and the cloud metadata service. The proxy looks up each name once, checks every answer, and connects to an address it checked. The model can only open addresses it was shown in a search result or on a page it opened. Page text goes only to a call with no tools. Scheduled tasks fetch pages through the same proxy. |

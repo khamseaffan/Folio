@@ -22,9 +22,9 @@ resource "google_kms_crypto_key_iam_member" "api_integrations" {
   member        = "serviceAccount:${google_service_account.api.email}"
 }
 
-# The value is added by hand: gcloud secrets versions add gemini-api-key
-resource "google_secret_manager_secret" "gemini_api_key" {
-  secret_id = "gemini-api-key"
+# The value is added by hand: gcloud secrets versions add assemblyai-api-key
+resource "google_secret_manager_secret" "assemblyai_api_key" {
+  secret_id = "assemblyai-api-key"
 
   replication {
     auto {}
@@ -33,8 +33,8 @@ resource "google_secret_manager_secret" "gemini_api_key" {
   depends_on = [google_project_service.enabled]
 }
 
-resource "google_secret_manager_secret_iam_member" "api_gemini" {
-  secret_id = google_secret_manager_secret.gemini_api_key.id
+resource "google_secret_manager_secret_iam_member" "api_assemblyai" {
+  secret_id = google_secret_manager_secret.assemblyai_api_key.id
   role      = "roles/secretmanager.secretAccessor"
   member    = "serviceAccount:${google_service_account.api.email}"
 }
