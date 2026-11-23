@@ -273,3 +273,13 @@ def test_a_malformed_bot_id_is_404(client):
         assert client.delete(f"/bots/{raw}").status_code == 404
     assert client.patch(f"/bots/{uuid.uuid4()}", json={"name": "x"}).status_code == 404
     assert client.delete(f"/bots/{uuid.uuid4()}").status_code == 404
+
+
+@pytest.mark.parametrize("char", ["\n", "\r", "\t", "\x0b", "\x0c", "\x85", "\u2028", "\u2029"])
+def test_the_bot_routes_refuse_a_name_with_a_line_break(client, char):
+    refused = client.post("/bots", json={"name": f"a{char}b", "job": ""})
+    assert refused.status_code == 400
+    made = client.post("/bots", json={"name": "Scout", "job": ""}).json()
+    patched = client.patch(f"/bots/{made['id']}", json={"name": f"a{char}b"})
+    assert patched.status_code == 400
+    assert [item["name"] for item in client.get("/bots").json()] == ["Folio", "Scout"]

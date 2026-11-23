@@ -201,3 +201,15 @@ def test_another_accounts_bot_is_not_found_by_any_operation(account_id, folio):
         with connect() as connection:
             connection.execute("DELETE FROM account WHERE id = %s", (other,))
             connection.execute("DELETE FROM email_limit WHERE email = %s", (other_email,))
+
+
+@pytest.mark.parametrize("char", ["\n", "\r", "\t", "\x0b", "\x0c", "\x85", "\u2028", "\u2029"])
+def test_the_bot_operations_refuse_a_name_with_a_line_break(account_id, folio, char):
+    created = _call(account_id, folio, "create_bot", {"name": f"a{char}b", "job": ""})
+    assert created["ok"] is False and created["code"] == "invalid"
+    with connect() as connection:
+        bot.create_bot(connection, account_id, "Scout")
+    renamed = _call(account_id, folio, "rename_bot", {"bot": "Scout", "name": f"a{char}b"})
+    assert renamed["ok"] is False and renamed["code"] == "invalid"
+    with connect() as connection:
+        assert [row[2] for row in bot.list_bots(connection, account_id)] == ["Folio", "Scout"]

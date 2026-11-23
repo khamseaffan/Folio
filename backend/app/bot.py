@@ -1,3 +1,4 @@
+import unicodedata
 import uuid
 from dataclasses import dataclass
 from datetime import datetime
@@ -59,9 +60,21 @@ def apply(connection: psycopg.Connection, force: bool = False) -> None:
     connection.execute(_MIGRATION.read_text())
 
 
+def _unprintable(char: str) -> bool:
+    """A control, line-separator or invisible format character; a joiner of emoji is kept."""
+    if char == "\u200d":
+        return False
+    return unicodedata.category(char) in ("Cc", "Cf", "Cs", "Co", "Cn", "Zl", "Zp")
+
+
+def _roster_name(name: str) -> str:
+    """A name on one line, whatever was stored before names were checked."""
+    return " ".join("".join(c for c in name if not _unprintable(c) or c.isspace()).split())
+
+
 def _clean_name(name: str) -> str:
     stripped = name.strip()
-    if not 1 <= len(stripped) <= NAME_LIMIT or "\x00" in stripped:
+    if not 1 <= len(stripped) <= NAME_LIMIT or any(_unprintable(c) for c in stripped):
         raise BotError("bad_name")
     return stripped
 
@@ -403,7 +416,7 @@ def bot_context(
     if own is not None and not own.strip():
         own = None
     others = tuple(
-        (row[2], (row[3].splitlines() or [""])[0][:ROSTER_JOB_CHARS].strip())
+        (_roster_name(row[2]), (row[3].splitlines() or [""])[0][:ROSTER_JOB_CHARS].strip())
         for row in rows
         if row[0] != bot_id
     )

@@ -110,6 +110,7 @@ def _time_line(time_zone: str | None) -> str:
 
 
 OWN_PROFILE_HEADING = "Your own notes about the person:"
+ROSTER_HEADING = "The other bots of the person:"
 
 
 def _bot_context(
@@ -154,7 +155,7 @@ def _system_prompt(
         parts.append(OWN_PROFILE_HEADING)
         parts.append(bot.own_profile)
     if bot is not None and bot.others:
-        parts.append("The other bots of the person:")
+        parts.append(ROSTER_HEADING)
         parts.extend(f"- {name}: {job}" if job else f"- {name}" for name, job in bot.others)
     if summary is not None:
         parts.append(summary)
