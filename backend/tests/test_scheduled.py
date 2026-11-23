@@ -1050,3 +1050,81 @@ def test_a_scheduled_runs_usage_carries_its_bot(connection, account):
 
     rows = connection.execute("SELECT bot_id FROM usage WHERE email = %s", (email,)).fetchall()
     assert rows and {row[0] for row in rows} == {ann[0]}
+
+
+def test_deleting_the_current_thread_keeps_every_schedule_and_the_next_fire_lands_in_the_new_one(
+    connection, account, enqueued
+):
+    account_id, _ = account
+    folio = default_bot(connection, account_id)
+    first = current_thread(connection, account_id, folio[0])
+    made = [
+        create_schedule(
+            connection, account_id, first[0], f"t{n}", "daily",
+            datetime.now(UTC) + timedelta(hours=1), bot_id=folio[0],
+        )
+        for n in range(2)
+    ]  # fmt: skip
+    ids = {row[0] for row in made if row is not None}
+    assert len(ids) == 2
+
+    delete_thread(connection, account_id, first[0])
+
+    assert {row[0] for row in list_schedules(connection, account_id)} == ids
+    connection.execute(
+        "UPDATE schedule SET next_run_at = now() - interval '1 minute' WHERE account_id = %s",
+        (account_id,),
+    )
+    counts = tick(_model())
+
+    assert counts["started"] == 2
+    fresh = current_thread(connection, account_id, folio[0])
+    assert fresh is not None and fresh[0] != first[0]
+    threads = connection.execute(
+        "SELECT thread_id FROM run WHERE account_id = %s", (account_id,)
+    ).fetchall()
+    assert threads == [(fresh[0],), (fresh[0],)]
+
+
+def test_a_schedule_with_no_bot_fires_into_its_own_thread(connection, account, enqueued):
+    account_id, _ = account
+    thread = create_thread(connection, account_id)
+    made = connection.execute(
+        """
+        INSERT INTO schedule (account_id, thread_id, task, when_text, next_run_at)
+        VALUES (%s, %s, 't', 'daily', now() - interval '1 minute')
+        RETURNING id, bot_id
+        """,
+        (account_id, thread[0]),
+    ).fetchone()
+    assert made[1] is None
+
+    counts = tick(_model())
+
+    assert counts["started"] == 1
+    runs = connection.execute(
+        "SELECT thread_id, bot_id, schedule_id FROM run WHERE account_id = %s", (account_id,)
+    ).fetchall()
+    assert runs == [(thread[0], None, made[0])]
+
+
+def test_a_schedule_with_no_bot_and_no_thread_is_skipped_and_logged(
+    connection, account, enqueued, caplog
+):
+    account_id, _ = account
+    thread = create_thread(connection, account_id)
+    connection.execute(
+        """
+        INSERT INTO schedule (account_id, thread_id, task, when_text, next_run_at)
+        VALUES (%s, %s, 't', 'daily', now() - interval '1 minute')
+        """,
+        (account_id, thread[0]),
+    )
+    delete_thread(connection, account_id, thread[0])
+    caplog.set_level(logging.ERROR, logger=LOGGER)
+
+    counts = tick(_model())
+
+    assert counts["started"] == 0
+    assert _runs(connection, account_id) == []
+    assert any("no bot and no thread" in record.getMessage() for record in caplog.records)

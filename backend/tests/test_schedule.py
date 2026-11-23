@@ -103,7 +103,8 @@ def test_another_account_cannot_reach_a_schedule(connection, account, other):
     assert still is not None and still[3] == "mine" and still[5] == made[5]
 
 
-def test_deleting_the_thread_deletes_its_schedules(connection, account):
+def test_deleting_the_thread_keeps_its_schedules(connection, account):
+    # A schedule belongs to its bot, so deleting a conversation does not delete it.
     account_id, _ = account
     thread = create_thread(connection, account_id)
     made = create_schedule(connection, account_id, thread[0], "t", "w", _in(1))
@@ -111,7 +112,42 @@ def test_deleting_the_thread_deletes_its_schedules(connection, account):
 
     assert delete_thread(connection, account_id, thread[0]) is True
 
+    kept = get_schedule(connection, account_id, made[0])
+    assert kept is not None and kept[2] is None
+    assert kept[:2] + kept[3:] == made[:2] + made[3:]
+
+
+def test_deleting_the_bot_deletes_its_schedules(connection, account):
+    from app.bot import create_bot
+
+    account_id, _ = account
+    ann = create_bot(connection, account_id, "Ann")
+    thread = create_thread(connection, account_id, None, ann[0])
+    made = create_schedule(connection, account_id, thread[0], "t", "w", _in(1), bot_id=ann[0])
+    assert made is not None
+
+    connection.execute("DELETE FROM bot WHERE id = %s", (ann[0],))
+
     assert get_schedule(connection, account_id, made[0]) is None
+
+
+def test_a_bot_cannot_change_or_delete_another_bots_schedule(connection, account):
+    from app.bot import create_bot, default_bot
+
+    account_id, _ = account
+    folio = default_bot(connection, account_id)
+    ann = create_bot(connection, account_id, "Ann")
+    thread = create_thread(connection, account_id, None, folio[0])
+    made = create_schedule(connection, account_id, thread[0], "t", "w", _in(1), bot_id=folio[0])
+    assert made is not None
+
+    assert update_schedule(connection, account_id, made[0], "x", "y", _in(2), ann[0]) is None
+    assert delete_schedule(connection, account_id, made[0], ann[0]) is False
+    assert get_schedule(connection, account_id, made[0]) == made
+
+    changed = update_schedule(connection, account_id, made[0], "x", "y", _in(2), folio[0])
+    assert changed is not None and changed[3] == "x"
+    assert delete_schedule(connection, account_id, made[0], folio[0]) is True
 
 
 def test_set_next_run_only_when_the_time_matches(connection, account):

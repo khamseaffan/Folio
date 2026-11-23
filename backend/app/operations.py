@@ -642,7 +642,10 @@ def _list_schedules(
     rows = schedule.list_schedules(connection, account_id, context.bot_id)
     return {
         "ok": True,
-        "schedules": [{**_schedule_item(row), "thread_id": str(row[2])} for row in rows],
+        "schedules": [
+            {**_schedule_item(row), "thread_id": str(row[2]) if row[2] is not None else None}
+            for row in rows
+        ],
     }
 
 
@@ -671,7 +674,7 @@ def _write_schedule(
             return _refused("not_found", NOT_FOUND)
     else:
         row = schedule.update_schedule(
-            connection, account_id, given.schedule_id, task, when_text, next_run_at
+            connection, account_id, given.schedule_id, task, when_text, next_run_at, context.bot_id
         )
         if row is None:
             return _refused("not_found", NO_SCHEDULE)
@@ -684,7 +687,7 @@ def _delete_schedule(
     context: Context,
     given: _DeleteSchedule,
 ) -> Result:
-    if not schedule.delete_schedule(connection, account_id, given.schedule_id):
+    if not schedule.delete_schedule(connection, account_id, given.schedule_id, context.bot_id):
         return _refused("not_found", NO_SCHEDULE)
     return {"ok": True, "schedule_id": str(given.schedule_id)}
 

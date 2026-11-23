@@ -813,6 +813,7 @@ def _with_file_ids(
     connection: psycopg.Connection,
     account_id: uuid.UUID,
     sources: tuple[NewSource, ...],
+    # COMPAT(bots): None reads the shared notes only; the cleanup change makes the bot required.
     bot_id: uuid.UUID | None = None,
 ) -> list[NewSource]:
     # A source is linked to a note the run's bot can read: the shared ones and its own.

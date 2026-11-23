@@ -307,10 +307,10 @@ def test_backfill_tags_existing_schedules_reports_and_runs_with_folio(account_id
         assert _tags(connection, *folio_rows) == (folio[0],) * 3
         assert _tags(connection, *ann_rows) == (ann[0],) * 3
         assert _tags(connection, *unowned_rows) == (folio[0],) * 3
-        # The schedule went with its thread. The run and the report stayed.
+        # The schedule survives its thread (it belongs to a bot). The run and report stayed.
         assert connection.execute(
             "SELECT count(*) FROM schedule WHERE id = %s", (gone_rows[0],)
-        ).fetchone() == (0,)
+        ).fetchone() == (1,)
         assert connection.execute(
             "SELECT bot_id FROM run WHERE id = %s", (gone_rows[1],)
         ).fetchone() == (folio[0],)

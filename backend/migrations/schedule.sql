@@ -35,6 +35,26 @@ $$;
 
 CREATE INDEX IF NOT EXISTS schedule_bot_id ON schedule (bot_id);
 
+-- COMPAT(bots): the cleanup removes schedule.thread_id; a schedule fires into its bot's current
+-- thread, so deleting a conversation must not delete the schedule. The thread key now clears
+-- the column instead of cascading. Safe to run again: the key is replaced only while it cascades.
+ALTER TABLE schedule ALTER COLUMN thread_id DROP NOT NULL;
+
+DO $$
+BEGIN
+    IF EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'schedule_thread_account_fkey'
+          AND pg_get_constraintdef(oid) LIKE '%ON DELETE CASCADE%'
+    ) THEN
+        ALTER TABLE schedule DROP CONSTRAINT schedule_thread_account_fkey;
+        ALTER TABLE schedule ADD CONSTRAINT schedule_thread_account_fkey
+            FOREIGN KEY (thread_id, account_id) REFERENCES thread (id, account_id)
+            ON DELETE SET NULL (thread_id);
+    END IF;
+END
+$$;
+
 -- COMPAT(bots): backfill. The cleanup change removes it once no row lacks its bot.
 -- A schedule with no bot gets the bot of its thread (the default bot when the thread has none),
 -- and is repointed to that bot's current thread, because a schedule fires into its bot's

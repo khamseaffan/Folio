@@ -150,6 +150,10 @@ def _fire(model: Model, schedule: ScheduleRow, counts: dict[str, int]) -> None:
     bot_id = schedule[8]
     if due_at is None:
         return
+    if bot_id is None and thread_id is None:
+        # COMPAT(bots): only a row made by old code can lack both; there is nowhere to run it.
+        _log.error("schedule %s has no bot and no thread, so it was skipped", schedule_id)
+        return
     with connect() as connection:
         state = _blocked(connection, account_id)
     if state is None:

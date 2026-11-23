@@ -86,7 +86,8 @@ def test_deleting_the_thread_clears_the_run_thread(connection, account):
     assert delete_thread(connection, account_id, thread_id) is True
 
     kept = get_run(connection, run[0])
-    assert kept is not None and kept[2] is None and kept[3] is None
+    # The schedule belongs to its bot and survives the thread, so the run keeps it.
+    assert kept is not None and kept[2] is None and kept[3] == schedule_id
 
 
 def test_deleting_the_schedule_clears_the_run_schedule(connection, account):

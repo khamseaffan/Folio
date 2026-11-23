@@ -319,7 +319,7 @@ def test_a_run_gets_only_the_list_tool(connection, account):
     assert list_schedules(connection, account_id) == []
 
 
-def test_deleting_the_thread_removes_its_schedules(connection, account):
+def test_deleting_the_thread_keeps_its_schedules(connection, account):
     account_id, _ = account
     thread = create_thread(connection, account_id)
     _write(connection, account_id, thread[0])
@@ -330,7 +330,72 @@ def test_deleting_the_thread_removes_its_schedules(connection, account):
     )
 
     assert deleted["ok"] is True
-    assert list_schedules(connection, account_id) == []
+    kept = list_schedules(connection, account_id)
+    assert len(kept) == 1 and kept[0][2] is None
+    listed = call(connection, account_id, Context(None), "list_schedules", {})
+    assert listed["ok"] is True and listed["schedules"][0]["thread_id"] is None
+
+
+def test_a_bot_cannot_update_or_delete_another_bots_schedule(connection, account):
+    from app.bot import create_bot, current_thread, default_bot
+
+    account_id, _ = account
+    folio = default_bot(connection, account_id)
+    ann = create_bot(connection, account_id, "Ann")
+    folio_thread = current_thread(connection, account_id, folio[0])
+    mine = _written(connection, account_id, folio_thread[0], folio[0])
+    before = get_schedule(connection, account_id, mine)
+    ann_context = Context(None, Turn(opened=set()), bot_id=ann[0])
+
+    updated = call(
+        connection, account_id, ann_context, "write_schedule",
+        {"schedule_id": str(mine), "task": "hijack", "when_text": "w", "next_run_at": _soon()},
+    )  # fmt: skip
+    deleted = call(
+        connection, account_id, ann_context, "delete_schedule", {"schedule_id": str(mine)}
+    )
+
+    assert updated == {"ok": False, "code": "not_found", "error": NO_SCHEDULE}
+    assert deleted == {"ok": False, "code": "not_found", "error": NO_SCHEDULE}
+    assert get_schedule(connection, account_id, mine) == before
+
+    own = Context(None, Turn(opened=set()), bot_id=folio[0])
+    ok = call(
+        connection, account_id, own, "write_schedule",
+        {"schedule_id": str(mine), "task": "better", "when_text": "w", "next_run_at": _soon()},
+    )  # fmt: skip
+    assert ok["ok"] is True and get_schedule(connection, account_id, mine)[3] == "better"
+    assert call(connection, account_id, own, "delete_schedule", {"schedule_id": str(mine)})["ok"]
+    assert get_schedule(connection, account_id, mine) is None
+
+
+def test_a_call_with_no_bot_can_still_update_and_delete(connection, account):
+    from app.bot import current_thread, default_bot
+
+    account_id, _ = account
+    folio = default_bot(connection, account_id)
+    thread = current_thread(connection, account_id, folio[0])
+    mine = _written(connection, account_id, thread[0], folio[0])
+    plain = Context(None, Turn(opened=set()))
+
+    ok = call(
+        connection, account_id, plain, "write_schedule",
+        {"schedule_id": str(mine), "task": "edited", "when_text": "w", "next_run_at": _soon()},
+    )  # fmt: skip
+    assert ok["ok"] is True and get_schedule(connection, account_id, mine)[3] == "edited"
+    assert call(connection, account_id, plain, "delete_schedule", {"schedule_id": str(mine)})["ok"]
+
+
+def _written(connection, account_id, thread_id, bot_id):
+    made = call(
+        connection,
+        account_id,
+        Context(thread_id, Turn(opened=set()), bot_id=bot_id),
+        "write_schedule",
+        {"task": "t", "when_text": "w", "next_run_at": _soon()},
+    )
+    assert made["ok"] is True
+    return uuid.UUID(made["schedule"]["id"])
 
 
 def test_a_bot_writes_and_lists_its_own_schedules(connection, account):

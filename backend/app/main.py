@@ -713,8 +713,8 @@ def get_schedules(request: Request) -> Response:
                 "task": row[3],
                 "when_text": row[4],
                 "next_run_at": row[5].isoformat() if row[5] is not None else None,
-                "thread_id": str(row[2]),
-                "thread_name": names.get(row[2], ""),
+                "thread_id": str(row[2]) if row[2] is not None else None,
+                "thread_name": names.get(row[2], "") if row[2] is not None else "",
             }
             for row in rows
         ]
