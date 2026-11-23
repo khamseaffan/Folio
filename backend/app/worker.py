@@ -8,7 +8,7 @@ from fastapi.responses import JSONResponse
 from app import scheduled
 from app.db import connect
 from app.file import discard_stale
-from app.model import Model, ModelSet, check_at_start, open_model
+from app.model import Model, ModelSet, check_at_start, open_model, open_models
 from app.run import get_run
 from app.storage import open_storage
 
@@ -47,7 +47,9 @@ def health() -> dict[str, str]:
 
 @app.post("/tick")
 def post_tick() -> dict[str, int]:
-    counts = scheduled.tick(open_model())
+    # Schedules use the standard tier, and the heartbeat check the light tier.
+    models = open_models()
+    counts = scheduled.tick(models.standard, models.light)
     try:
         # An upload whose bytes never arrived is dropped after a day, and stops counting.
         with connect() as connection:
