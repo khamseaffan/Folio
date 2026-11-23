@@ -479,11 +479,11 @@ def _delete_profile(
         # COMPAT(bots): with no bot given, the old meaning holds for the shared notes, and the
         # bots' own notes stay; the cleanup change that makes a bot required removes this.
         return {"ok": True, "deleted": knowledge_file.delete_shared(connection, account_id)}
-    # The person's "forget me": the bot's own profile.md and the shared one, which the prompt
-    # shows both of. Another bot's profile and every other note stay.
-    own = knowledge_file.delete_file(connection, account_id, knowledge_file.PROFILE, context.bot_id)
-    shared = knowledge_file.delete_file(connection, account_id, knowledge_file.PROFILE, None)
-    return {"ok": True, "deleted": int(own) + int(shared), "own": int(own), "shared": int(shared)}
+    # The person's "forget what you know about me": every note the bot can see and write, its
+    # own and the shared ones. Other bots' own notes and every ability stay.
+    own = knowledge_file.delete_owned(connection, account_id, context.bot_id)
+    shared = knowledge_file.delete_shared(connection, account_id)
+    return {"ok": True, "deleted": own + shared, "own": own, "shared": shared}
 
 
 def _share_note(
@@ -1015,10 +1015,10 @@ OPERATIONS: dict[str, Operation] = {
         ),
         Operation(
             "delete_profile",
-            "Delete what you know of the person's profile: your own profile.md and the shared "
-            "profile.md. The answer says how many went from each (own, shared). Other files "
-            "and abilities stay; delete those one by one with delete_knowledge. It cannot be "
-            "restored.",
+            "Forget what you know about the person: delete every knowledge file of yours and "
+            "every shared knowledge file, profile.md included. Other bots' own files and all "
+            "abilities stay. The answer says how many went from your own (own) and from the "
+            "shared ones (shared). It cannot be restored.",
             _NoInput,
             _delete_profile,
             True,

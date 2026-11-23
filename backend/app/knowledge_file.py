@@ -243,6 +243,15 @@ def delete_shared(connection: psycopg.Connection, account_id: uuid.UUID) -> int:
     return cursor.rowcount
 
 
+def delete_owned(connection: psycopg.Connection, account_id: uuid.UUID, bot_id: uuid.UUID) -> int:
+    """Delete every note the bot owns, its profile.md included. Other bots' notes stay."""
+    apply(connection)
+    cursor = connection.execute(
+        "DELETE FROM knowledge_file WHERE account_id = %s AND bot_id = %s", (account_id, bot_id)
+    )
+    return cursor.rowcount
+
+
 def search_files(
     connection: psycopg.Connection,
     account_id: uuid.UUID,

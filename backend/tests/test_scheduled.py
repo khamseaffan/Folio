@@ -403,12 +403,9 @@ def test_a_run_prompt_has_the_bots_own_profile(connection, account):
     assert "ann-profile-moss" not in prompt
 
 
-def test_a_thread_deleted_during_the_run_does_not_turn_writes_shared(connection, account):
-    account_id, _ = account
-    folio = default_bot(connection, account_id)[0]
+def _run_deleting_its_thread(connection, account_id, folio, script):
     thread = create_thread(connection, account_id, None, folio)
     run = _make_run(connection, account_id, thread[0])
-    put_file(connection, account_id, "shared.md", "shared-note-reed")
 
     class _Deleting(FakeModel):
         def stream(self, prompt, blocks, tools=()):
@@ -416,20 +413,47 @@ def test_a_thread_deleted_during_the_run_does_not_turn_writes_shared(connection,
                 other.execute("DELETE FROM thread WHERE id = %s", (thread[0],))
             return super().stream(prompt, blocks, tools)
 
-    model = _Deleting(
-        script=(
-            _tool("write_knowledge", {"name": "x.md", "body": "private"}, "c1"),
-            _tool("delete_profile", {}, "c2"),
-            Reply("Done.", 1, 1, 2),
-        )
-    )
+    execute(run[0], _Deleting(script=script))
 
-    execute(run[0], model)
+
+def test_a_thread_deleted_during_the_run_does_not_turn_writes_shared(connection, account):
+    account_id, _ = account
+    folio = default_bot(connection, account_id)[0]
+    put_file(connection, account_id, "shared.md", "shared-note-reed")
+
+    _run_deleting_its_thread(
+        connection,
+        account_id,
+        folio,
+        (
+            _tool("write_knowledge", {"name": "x.md", "body": "private"}, "c1"),
+            Reply("Done.", 1, 1, 2),
+        ),
+    )
 
     assert _notes(connection, account_id) == {
         ("shared.md", None, "shared-note-reed"),
         ("x.md", folio, "private"),
     }
+
+
+def test_a_thread_deleted_during_the_run_still_forgets_as_the_bot(connection, account):
+    account_id, _ = account
+    folio = default_bot(connection, account_id)[0]
+    ann = create_bot(connection, account_id, "Ann")[0]
+    put_file(connection, account_id, "shared.md", "shared-note-reed")
+    put_file(connection, account_id, "folio.md", "folio-note-sedge", folio)
+    put_file(connection, account_id, "ann.md", "ann-note-rush", ann)
+
+    _run_deleting_its_thread(
+        connection,
+        account_id,
+        folio,
+        (_tool("delete_profile", {}, "c1"), Reply("Done.", 1, 1, 2)),
+    )
+
+    # Folio's own note goes too, which a call with no bot would leave.
+    assert _notes(connection, account_id) == {("ann.md", ann, "ann-note-rush")}
 
 
 def test_a_scheduled_task_can_start_research_and_a_second_start_is_refused(

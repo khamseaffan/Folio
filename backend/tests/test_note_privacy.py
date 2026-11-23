@@ -188,7 +188,7 @@ def test_delete_as_another_bot_is_not_found(connection, account, bots, ann_note)
     assert _notes(connection, account) == ann_note
 
 
-def test_delete_profile_deletes_the_callers_own_and_the_shared_profile(
+def test_delete_profile_deletes_the_callers_own_and_all_shared_notes(
     connection, account, bots
 ) -> None:
     ann, ben = bots
@@ -198,22 +198,25 @@ def test_delete_profile_deletes_the_callers_own_and_the_shared_profile(
     put_file(connection, account, "diet.md", "Ann eats plums.", ann)
     put_file(connection, account, PROFILE, "Ben's profile.", ben)
     put_file(connection, account, "ben.md", "Ben's note.", ben)
+    create_ability(connection, account, "Shared", "kind")
+    create_ability(connection, account, "AnnOnly", "brief", ann)
+    create_ability(connection, account, "BenOnly", "loud", ben)
+    abilities = _abilities(connection, account)
     deleted = _call(connection, account, ben, "delete_profile", {})
-    assert deleted == {"ok": True, "deleted": 2, "own": 1, "shared": 1}
-    # Ann's own profile and every other note survive.
+    assert deleted == {"ok": True, "deleted": 4, "own": 2, "shared": 2}
+    # Only Ann's own notes, her profile.md included, survive, and every ability stays.
     assert set(_notes(connection, account)) == {
-        ("shared.md", None, "Shared note."),
         (PROFILE, ann, "Ann's profile."),
         ("diet.md", ann, "Ann eats plums."),
-        ("ben.md", ben, "Ben's note."),
     }
+    assert _abilities(connection, account) == abilities
     again = _call(connection, account, ben, "delete_profile", {})
     assert again == {"ok": True, "deleted": 0, "own": 0, "shared": 0}
-    assert len(_notes(connection, account)) == 4
+    assert len(_notes(connection, account)) == 2
 
 
 def test_a_vanished_thread_does_not_turn_writes_shared(connection, account, bots) -> None:
-    ann, _ = bots
+    ann, ben = bots
     put_file(connection, account, "shared.md", "Shared note.")
     thread_id = connection.execute(
         "SELECT current_thread_id FROM bot WHERE id = %s", (ann,)
@@ -224,11 +227,15 @@ def test_a_vanished_thread_does_not_turn_writes_shared(connection, account, bots
         connection, account, context, "write_knowledge", {"name": "x.md", "body": "private"}
     )
     assert written["ok"] is True
-    assert call(connection, account, context, "delete_profile", {})["ok"] is True
     assert set(_notes(connection, account)) == {
         ("shared.md", None, "Shared note."),
         ("x.md", ann, "private"),
     }
+    put_file(connection, account, "ben.md", "Ben's note.", ben)
+    # Still Ann: her own note goes with the shared one, which a call with no bot would not do.
+    forgot = call(connection, account, context, "delete_profile", {})
+    assert forgot == {"ok": True, "deleted": 2, "own": 1, "shared": 1}
+    assert _notes(connection, account) == [("ben.md", ben, "Ben's note.")]
 
 
 def test_research_memory_keeps_its_bot_after_the_thread_is_gone(connection, account, bots) -> None:

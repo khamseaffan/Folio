@@ -2425,7 +2425,11 @@ def test_the_bots_own_profile_is_in_the_chat_prompt(monkeypatch: pytest.MonkeyPa
         _remove(email)
 
 
-def test_delete_profile_in_chat_forgets_both_profiles(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_delete_profile_in_chat_forgets_own_and_shared_notes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.ability import create_ability
+
     email = _email("ForgetBoth")
     _remove(email)
     model = _PromptModel(script=(_tool("delete_profile", {}), Reply("Gone.", 1, 1, 2)))
@@ -2436,21 +2440,44 @@ def test_delete_profile_in_chat_forgets_both_profiles(monkeypatch: pytest.Monkey
         _put_profile(email, "Answer briefly.")
         _put(email, "profile.md", "own-profile-fern", folio)
         _put(email, "profile.md", "ann-profile-moss", ann)
+        _put(email, "ann.md", "ann-note-rush", ann)
         _put(email, "notes.md", "shared-note-reed")
         _put(email, "folio.md", "folio-note-sedge", folio)
+        with connect() as connection:
+            create_ability(connection, _account_id(email), "Tone", "Be brief.", folio)
+            create_ability(connection, _account_id(email), "Shared", "Be kind.")
         _use_model(monkeypatch, model)
         client.post(f"/threads/{thread_id}/messages", json={"text": "forget me"})
         _use_model(monkeypatch, last)
         client.post(f"/threads/{thread_id}/messages", json={"text": "again"})
         assert "The person's profile:" not in last.prompts[0]
         assert OWN_HEADING not in last.prompts[0]
+        # Only Ann's own notes stay, and every ability stays.
         assert _stored_notes(email) == {
             ("profile.md", ann, "ann-profile-moss"),
-            ("notes.md", None, "shared-note-reed"),
-            ("folio.md", folio, "folio-note-sedge"),
+            ("ann.md", ann, "ann-note-rush"),
         }
+        with connect() as connection:
+            kept = connection.execute(
+                "SELECT count(*) FROM ability WHERE account_id = %s", (_account_id(email),)
+            ).fetchone()
+        assert kept == (2,)
     finally:
         _remove(email)
+
+
+class _DeletingThread(_PromptModel):
+    """Deletes the turn's thread when the turn starts, before any tool call."""
+
+    def __init__(self, thread: list[str], **kwargs) -> None:
+        super().__init__(**kwargs)
+        self.thread = thread
+
+    def stream(self, prompt, blocks, tools=()):
+        if not self.prompts:
+            with connect() as other:
+                other.execute("DELETE FROM thread WHERE id = %s", (self.thread[0],))
+        return super().stream(prompt, blocks, tools)
 
 
 def test_a_thread_deleted_mid_turn_does_not_turn_writes_shared(
@@ -2458,23 +2485,17 @@ def test_a_thread_deleted_mid_turn_does_not_turn_writes_shared(
 ) -> None:
     email = _email("VanishedThread")
     _remove(email)
-
-    class _Deleting(_PromptModel):
-        def stream(self, prompt, blocks, tools=()):
-            if not self.prompts:
-                with connect() as other:
-                    other.execute("DELETE FROM thread WHERE id = %s", (thread_id,))
-            return super().stream(prompt, blocks, tools)
-
-    model = _Deleting(
+    thread: list[str] = []
+    model = _DeletingThread(
+        thread,
         script=(
             _tool("write_knowledge", {"name": "x.md", "body": "private"}, "c1"),
-            _tool("delete_profile", {}, "c2"),
             Reply("Done.", 1, 1, 2),
-        )
+        ),
     )
     try:
         client, thread_id = _open_thread(monkeypatch, email)
+        thread.append(thread_id)
         folio, _ = _bot_notes(email)
         _put(email, "shared.md", "shared-note-reed")
         _use_model(monkeypatch, model)
@@ -2483,6 +2504,30 @@ def test_a_thread_deleted_mid_turn_does_not_turn_writes_shared(
             ("shared.md", None, "shared-note-reed"),
             ("x.md", folio, "private"),
         }
+    finally:
+        _remove(email)
+
+
+def test_a_thread_deleted_mid_turn_still_forgets_as_the_bot(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    email = _email("VanishedForget")
+    _remove(email)
+    thread: list[str] = []
+    model = _DeletingThread(
+        thread, script=(_tool("delete_profile", {}, "c1"), Reply("Done.", 1, 1, 2))
+    )
+    try:
+        client, thread_id = _open_thread(monkeypatch, email)
+        thread.append(thread_id)
+        folio, ann = _bot_notes(email)
+        _put(email, "shared.md", "shared-note-reed")
+        _put(email, "folio.md", "folio-note-sedge", folio)
+        _put(email, "ann.md", "ann-note-rush", ann)
+        _use_model(monkeypatch, model)
+        client.post(f"/threads/{thread_id}/messages", json={"text": "forget me"})
+        # Folio's own note goes too, which a call with no bot would leave.
+        assert _stored_notes(email) == {("ann.md", ann, "ann-note-rush")}
     finally:
         _remove(email)
 
