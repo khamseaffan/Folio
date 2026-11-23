@@ -62,9 +62,12 @@ MEMORY = (
 )
 RESEARCH = (
     "When the person asks for a report that needs many sources, make sure you understand the "
-    "question. If it is unclear, ask one short question first. Then call start_research with "
-    "the question written out in full, tell the person it has started, and say the report "
-    "will appear in Reports when it is ready. Do not do the research yourself in the chat."
+    "question. If it is unclear, ask one short question first. Then draft a short plan of 3 to "
+    "6 sub-questions and a one-line outline of the report, show it, and ask whether to go "
+    "ahead or change it. Only after they say go, call start_research with the question "
+    "written out in full and the approved plan, tell the person it has started, and say the "
+    "report will appear in Reports when it is ready. Do not do the research yourself in the "
+    "chat."
 )
 _FOLD = "Summarize the earlier messages so the next reply can continue."
 DEFAULT_THREAD_NAME = "New thread"
