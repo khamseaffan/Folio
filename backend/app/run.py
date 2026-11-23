@@ -195,21 +195,6 @@ def list_in_flight(
     return list(rows)
 
 
-def in_flight_threads(connection: psycopg.Connection, account_id: uuid.UUID) -> set[uuid.UUID]:
-    apply(connection)
-    rows = connection.execute(
-        """
-        SELECT DISTINCT thread_id
-        FROM run
-        WHERE account_id = %s
-          AND thread_id IS NOT NULL
-          AND status IN ('queued', 'working')
-        """,
-        (account_id,),
-    ).fetchall()
-    return {row[0] for row in rows}
-
-
 def in_flight_since(
     connection: psycopg.Connection, account_id: uuid.UUID
 ) -> dict[uuid.UUID, tuple[datetime, str]]:

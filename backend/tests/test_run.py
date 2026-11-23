@@ -12,7 +12,6 @@ from app.run import (
     finish_run,
     get_run,
     in_flight_since,
-    in_flight_threads,
     start_attempt,
     stuck_runs,
 )
@@ -119,20 +118,6 @@ def test_start_attempt_counts_and_stops_once_delivered(connection, account):
     assert done is not None and done[5] == "ready" and done[7] == 12 and done[9] is not None
     assert start_attempt(connection, run[0]) is None
     assert start_attempt(connection, uuid.uuid4()) is None
-
-
-def test_in_flight_threads_lists_queued_and_working_only(connection, account):
-    account_id, _ = account
-    thread_id, schedule_id = _setup(connection, account_id)
-    run = create_run(connection, account_id, thread_id, schedule_id, "schedule", "a")
-    assert run is not None
-    assert in_flight_threads(connection, account_id) == {thread_id}
-
-    start_attempt(connection, run[0])
-    assert in_flight_threads(connection, account_id) == {thread_id}
-
-    finish_run(connection, run[0], "ready", 1, True)
-    assert in_flight_threads(connection, account_id) == set()
 
 
 def test_in_flight_since_gives_when_and_what_kind_for_each_busy_thread(connection, account):
