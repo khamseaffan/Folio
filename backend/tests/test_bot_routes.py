@@ -283,3 +283,54 @@ def test_the_bot_routes_refuse_a_name_with_a_line_break(client, char):
     patched = client.patch(f"/bots/{made['id']}", json={"name": f"a{char}b"})
     assert patched.status_code == 400
     assert [item["name"] for item in client.get("/bots").json()] == ["Folio", "Scout"]
+
+
+def test_renaming_a_bot_renames_its_current_thread_only(client, email):
+    from datetime import UTC, datetime, timedelta
+
+    from app.schedule import create_schedule
+    from app.thread import create_thread
+
+    made = client.post("/bots", json={"name": "Scout", "job": ""}).json()
+    folio = client.get("/bots").json()[0]
+    account_id = _account_id(email)
+    with connect() as connection:
+        older = create_thread(connection, account_id, "Old Scout talk", uuid.UUID(made["id"]))
+        scheduled = create_schedule(
+            connection,
+            account_id,
+            uuid.UUID(made["current_thread_id"]),
+            "check prices",
+            "daily",
+            datetime.now(UTC) + timedelta(hours=1),
+        )
+    assert scheduled is not None
+
+    renamed = client.patch(f"/bots/{made['id']}", json={"name": "Ranger"})
+
+    assert renamed.status_code == 200
+    with connect() as connection:
+        names = dict(
+            connection.execute(
+                "SELECT id, name FROM thread WHERE account_id = %s", (account_id,)
+            ).fetchall()
+        )
+    assert names == {
+        uuid.UUID(made["current_thread_id"]): "Ranger",
+        older[0]: "Old Scout talk",
+        uuid.UUID(folio["current_thread_id"]): "Folio",
+    }
+    shown = {item["id"]: item["thread_name"] for item in client.get("/schedules").json()}
+    assert shown == {str(scheduled[0]): "Ranger"}
+    # A refused rename changes no thread name.
+    client.post("/bots", json={"name": "Taken", "job": ""})
+    refused = client.patch(f"/bots/{made['id']}", json={"name": "taken"})
+    assert refused.status_code == 409
+    with connect() as connection:
+        again = dict(
+            connection.execute(
+                "SELECT id, name FROM thread WHERE account_id = %s AND bot_id = %s",
+                (account_id, made["id"]),
+            ).fetchall()
+        )
+    assert again == {uuid.UUID(made["current_thread_id"]): "Ranger", older[0]: "Old Scout talk"}

@@ -1836,6 +1836,14 @@ def test_agent_cannot_delete_its_own_thread_but_deletes_an_older_one(
             ("person", "chat", "delete this"),
             ("assistant", "chat", "Deleted."),
         ]
+        # One usage row per model call, each tied to the reply, which stays with its thread.
+        assistant = _assistant_id(thread_id)
+        usage = sorted(_usage_rows(email), key=lambda row: row[5])
+        assert [row[3:] for row in usage] == [
+            (1, 1, 2, assistant),
+            (5, 1, 6, assistant),
+            (5, 1, 6, assistant),
+        ]
         assert _thread_ids(email) == {uuid.UUID(thread_id)}
     finally:
         _remove(email)

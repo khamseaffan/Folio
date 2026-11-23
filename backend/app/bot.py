@@ -242,7 +242,7 @@ def rename_bot(
     ).fetchone()
     if taken is not None:
         raise BotError("name_taken")
-    return connection.execute(
+    renamed = connection.execute(
         f"""
         UPDATE bot
         SET name = %s
@@ -252,6 +252,11 @@ def rename_bot(
         """,  # noqa: S608
         (clean, bot_id, account_id),
     ).fetchone()
+    # A bot is one conversation, named after the bot, so its current thread takes the new name
+    # in the same transaction. Older conversations keep theirs.
+    if renamed is not None and renamed[6] is not None:
+        thread.rename_thread(connection, account_id, renamed[6], clean)
+    return renamed
 
 
 def set_job(

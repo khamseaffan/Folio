@@ -606,6 +606,8 @@ def get_knowledge(request: Request, bot: str | None = None) -> Response:
                 "byte_size": row[4],
                 "updated_at": row[6].isoformat(),
                 "owner": _owner_label(row[7], bot_name),
+                # A bot can be named "shared", so the pool is told by this, not by the label.
+                "shared": row[7] is None,
             }
             for row in rows
         ]
@@ -639,6 +641,7 @@ def get_knowledge_file(request: Request, file_id: str, bot: str | None = None) -
             "byte_size": row[4],
             "updated_at": row[6].isoformat(),
             "owner": _owner_label(row[7], bot_name),
+            "shared": row[7] is None,
         }
     )
 
@@ -665,6 +668,7 @@ def get_abilities(request: Request, bot: str | None = None) -> Response:
                 "body": row[3],
                 "updated_at": row[5].isoformat(),
                 "owner": _owner_label(row[6], bot_name),
+                "shared": row[6] is None,
             }
             for row in rows
         ]
