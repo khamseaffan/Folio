@@ -1,17 +1,19 @@
-import io
 import os
+import time
 import uuid
 from dataclasses import dataclass
 from typing import Protocol
 
+import httpx
 import psycopg
 
 from app.model import ModelError
 from app.turn import _CAPPED, _STOPPED, _limit
 from app.usage import record_usage, tokens_for_email
 
-PROVIDER = "openai"
-MODEL_ID = "gpt-4o-mini-transcribe"
+PROVIDER = "assemblyai"
+MODEL_ID = "assemblyai-stt-3-7"
+MAX_WAIT_SECONDS = 90
 
 MAX_AUDIO_BYTES = 10 * 1024 * 1024
 AUDIO_TYPES = ("audio/webm", "audio/mp4", "audio/ogg", "audio/wav", "audio/mpeg")
@@ -21,14 +23,8 @@ TOO_LONG = "That recording is too large. Record a shorter one."
 BAD_AUDIO_TYPE = "That recording format is not supported."
 FAILED = "The recording could not be turned into text. Try again."
 
-_KEY_ENV = "OPENAI_API_KEY"
-_EXTENSIONS = {
-    "audio/webm": "webm",
-    "audio/mp4": "mp4",
-    "audio/ogg": "ogg",
-    "audio/wav": "wav",
-    "audio/mpeg": "mp3",
-}
+_KEY_ENV = "ASSEMBLYAI_API_KEY"
+_BASE_URL = "https://api.assemblyai.com"
 
 
 @dataclass(frozen=True)
@@ -69,39 +65,48 @@ class FakeTranscriber:
         return Transcript(self._text, *self._usage)
 
 
-class OpenAITranscriber:
-    def __init__(self, client: object) -> None:
+class AssemblyAITranscriber:
+    def __init__(self, client: httpx.Client, poll_seconds: float = 1.0) -> None:
         self._client = client
+        self._poll_seconds = poll_seconds
         self.provider = PROVIDER
         self.model_id = MODEL_ID
 
     def transcribe(self, audio: bytes, content_type: str) -> Transcript:
-        name = f"recording.{_EXTENSIONS.get(content_type, 'webm')}"
-        file = io.BytesIO(audio)
-        file.name = name
         try:
-            answer = self._client.audio.transcriptions.create(  # type: ignore[attr-defined]
-                model=MODEL_ID, file=file, response_format="json"
-            )
+            return self._run(audio)
         except ModelError:
             raise
         except Exception as error:
-            raise ModelError(str(error)) from None
-        text = getattr(answer, "text", "")
-        meta = getattr(answer, "usage", None)
-        return Transcript(
-            text.strip() if isinstance(text, str) else "",
-            _count(meta, "input_tokens"),
-            _count(meta, "output_tokens"),
-            _count(meta, "total_tokens"),
+            # The message can carry the request URL or headers, so only the type is kept.
+            raise ModelError(f"AssemblyAI request failed: {type(error).__name__}") from None
+
+    def _run(self, audio: bytes) -> Transcript:
+        uploaded = self._client.post("/v2/upload", content=audio)
+        uploaded.raise_for_status()
+        started = self._client.post(
+            "/v2/transcript",
+            json={
+                "audio_url": uploaded.json()["upload_url"],
+                "speech_models": [MODEL_ID],
+                "language_detection": True,
+            },
         )
-
-
-def _count(meta: object, name: str) -> int | None:
-    value = meta.get(name) if isinstance(meta, dict) else getattr(meta, name, None)
-    if isinstance(value, bool) or not isinstance(value, int):
-        return None
-    return value
+        started.raise_for_status()
+        transcript_id = started.json()["id"]
+        deadline = time.monotonic() + MAX_WAIT_SECONDS
+        while time.monotonic() < deadline:
+            polled = self._client.get(f"/v2/transcript/{transcript_id}")
+            polled.raise_for_status()
+            body = polled.json()
+            if body.get("status") == "completed":
+                text = body.get("text")
+                # AssemblyAI bills by audio length and returns no token counts.
+                return Transcript(text.strip() if isinstance(text, str) else "", None, None, None)
+            if body.get("status") == "error":
+                raise ModelError("AssemblyAI could not transcribe the recording")
+            time.sleep(self._poll_seconds)
+        raise ModelError("AssemblyAI took too long")
 
 
 def _key() -> str | None:
@@ -110,11 +115,15 @@ def _key() -> str | None:
 
 
 def open_transcriber() -> Transcriber:
-    if _key() is None:
+    key = _key()
+    if key is None:
         return FakeTranscriber(text="This is a test transcript.")
-    from openai import OpenAI
-
-    return OpenAITranscriber(OpenAI(api_key=_key()))
+    client = httpx.Client(
+        base_url=_BASE_URL,
+        headers={"authorization": key},
+        timeout=httpx.Timeout(30.0),
+    )
+    return AssemblyAITranscriber(client)
 
 
 def base_type(content_type: str | None) -> str | None:

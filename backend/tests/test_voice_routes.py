@@ -1,7 +1,8 @@
+import json
 import uuid
 from collections.abc import Iterator
-from types import SimpleNamespace
 
+import httpx
 import pytest
 from app.account import ensure_account
 from app.db import connect
@@ -13,8 +14,8 @@ from app.transcribe import (
     FAILED,
     NO_AUDIO,
     TOO_LONG,
+    AssemblyAITranscriber,
     FakeTranscriber,
-    OpenAITranscriber,
     open_transcriber,
 )
 from app.usage import record_usage, tokens_for_email
@@ -91,7 +92,7 @@ def test_it_returns_the_text_and_writes_one_measured_usage_row(account, monkeypa
     assert fake.heard == [(AUDIO, "audio/webm")]
     rows = _rows(email)
     assert rows == [
-        ("transcription", "openai", fake.model_id, 40, 3, 43, False, account_id, None, None)
+        ("transcription", "assemblyai", fake.model_id, 40, 3, 43, False, account_id, None, None)
     ]
     with connect() as connection:
         assert tokens_for_email(connection, email) == 43
@@ -270,71 +271,75 @@ def test_the_audio_is_not_kept(account, monkeypatch, caplog) -> None:
             assert dumped == (0,), table
 
 
-class _Client:
-    def __init__(self, answer=None, error: Exception | None = None) -> None:
-        self.sent: list = []
-        self._answer = answer
-        self._error = error
-        self.audio = SimpleNamespace(transcriptions=SimpleNamespace(create=self._create))
-
-    def _create(self, **kwargs):
-        self.sent.append(kwargs)
-        if self._error is not None:
-            raise self._error
-        return self._answer
+def _assembly(handler) -> AssemblyAITranscriber:
+    client = httpx.Client(
+        base_url="https://api.assemblyai.com", transport=httpx.MockTransport(handler)
+    )
+    return AssemblyAITranscriber(client, poll_seconds=0)
 
 
-def test_openai_sends_the_audio_and_reads_usage() -> None:
-    usage = SimpleNamespace(input_tokens=30, output_tokens=4, total_tokens=34)
-    client = _Client(SimpleNamespace(text=" hello world \n", usage=usage))
+def test_assemblyai_uploads_submits_and_polls() -> None:
+    seen: list[tuple[str, str, bytes]] = []
+    polls = iter(["queued", "processing", "completed"])
 
-    heard = OpenAITranscriber(client).transcribe(b"abc", "audio/mp4")
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append((request.method, request.url.path, request.content))
+        if request.url.path == "/v2/upload":
+            return httpx.Response(200, json={"upload_url": "https://cdn/x"})
+        if request.url.path == "/v2/transcript":
+            return httpx.Response(200, json={"id": "t1"})
+        status = next(polls)
+        return httpx.Response(200, json={"status": status, "text": " hello world \n"})
+
+    heard = _assembly(handler).transcribe(b"abc", "audio/mp4")
 
     assert (heard.text, heard.input_tokens, heard.output_tokens, heard.total_tokens) == (
         "hello world",
-        30,
-        4,
-        34,
-    )
-    sent = client.sent[0]
-    assert sent["model"] == "gpt-4o-mini-transcribe"
-    assert sent["file"].name == "recording.mp4"
-    assert sent["file"].read() == b"abc"
-
-
-def test_openai_without_usage_returns_none_counts() -> None:
-    client = _Client(SimpleNamespace(text="hi", usage=None))
-
-    heard = OpenAITranscriber(client).transcribe(b"a", "audio/webm")
-
-    assert (heard.text, heard.input_tokens, heard.output_tokens, heard.total_tokens) == (
-        "hi",
         None,
         None,
         None,
     )
+    assert seen[0] == ("POST", "/v2/upload", b"abc")
+    submitted = json.loads(seen[1][2])
+    assert submitted["audio_url"] == "https://cdn/x"
+    assert submitted["speech_models"] == ["assemblyai-stt-3-7"]
+    assert [path for _, path, _ in seen].count("/v2/transcript/t1") == 3
 
 
-def test_openai_errors_become_model_errors_without_the_key(monkeypatch) -> None:
-    monkeypatch.setenv("OPENAI_API_KEY", "secret-key-123")
-    client = _Client(error=RuntimeError("bad request with secret-key-123"))
+def test_assemblyai_error_status_becomes_a_model_error() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/v2/upload":
+            return httpx.Response(200, json={"upload_url": "u"})
+        if request.url.path == "/v2/transcript":
+            return httpx.Response(200, json={"id": "t1"})
+        return httpx.Response(200, json={"status": "error", "error": "bad audio"})
+
+    with pytest.raises(ModelError):
+        _assembly(handler).transcribe(b"a", "audio/webm")
+
+
+def test_assemblyai_http_errors_become_model_errors_without_the_key(monkeypatch) -> None:
+    monkeypatch.setenv("ASSEMBLYAI_API_KEY", "secret-key-123")
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(401, json={"error": "bad secret-key-123"})
 
     with pytest.raises(ModelError) as caught:
-        OpenAITranscriber(client).transcribe(b"a", "audio/webm")
+        _assembly(handler).transcribe(b"a", "audio/webm")
 
     assert "secret-key-123" not in str(caught.value)
 
 
 def test_without_a_key_a_fake_transcriber_is_used(monkeypatch) -> None:
-    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.delenv("ASSEMBLYAI_API_KEY", raising=False)
 
     assert isinstance(open_transcriber(), FakeTranscriber)
 
 
-def test_with_a_key_the_openai_transcriber_is_used(monkeypatch) -> None:
-    monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+def test_with_a_key_the_assemblyai_transcriber_is_used(monkeypatch) -> None:
+    monkeypatch.setenv("ASSEMBLYAI_API_KEY", "test-key")
 
     opened = open_transcriber()
 
-    assert isinstance(opened, OpenAITranscriber)
-    assert opened.provider == "openai"
+    assert isinstance(opened, AssemblyAITranscriber)
+    assert opened.provider == "assemblyai"

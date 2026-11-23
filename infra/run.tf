@@ -36,7 +36,7 @@ locals {
   # Only the API turns speech into text and connects Drive, and only its account may read these
   # secrets. A service that is given one without the permission cannot start.
   api_secret_env = {
-    GEMINI_API_KEY      = google_secret_manager_secret.gemini_api_key.secret_id
+    ASSEMBLYAI_API_KEY  = google_secret_manager_secret.assemblyai_api_key.secret_id
     DRIVE_CLIENT_SECRET = google_secret_manager_secret.drive_client_secret.secret_id
   }
 }
@@ -99,7 +99,7 @@ resource "google_cloud_run_v2_service" "api" {
     google_secret_manager_secret_iam_member.api_openai,
     google_secret_manager_secret_iam_member.api_drive_client_secret,
     google_kms_crypto_key_iam_member.api_integrations,
-    google_secret_manager_secret_iam_member.api_gemini,
+    google_secret_manager_secret_iam_member.api_assemblyai,
     google_secret_manager_secret_version.database_url,
   ]
 }

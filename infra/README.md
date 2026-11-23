@@ -35,6 +35,12 @@ The OpenAI key is added once by hand, so it never enters Terraform state:
 grep '^OPENAI_API_KEY=' ../.env | cut -d= -f2- | gcloud secrets versions add openai-api-key --data-file=-
 ```
 
+The AssemblyAI key (voice) is added the same way. Do it before the API deploys, because the API cannot start while the secret has no version:
+
+```bash
+grep '^ASSEMBLYAI_API_KEY=' ../.env | cut -d= -f2- | gcloud secrets versions add assemblyai-api-key --data-file=-
+```
+
 ## Research
 
 Research runs use a second service and a second queue. All of them are in `research.tf`.
