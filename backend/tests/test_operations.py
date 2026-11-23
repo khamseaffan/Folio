@@ -6,6 +6,7 @@ import psycopg
 import pytest
 from app import live
 from app.account import ensure_account
+from app.bot import default_bot
 from app.db import connect
 from app.message import insert_message
 from app.operations import (
@@ -151,9 +152,9 @@ def test_list_returns_only_this_accounts_threads(connection, account, other) -> 
     result = call(connection, account_id, Context(None), "list_threads", {})
     assert result["ok"] is True
     # Every account starts with Folio's own thread.
-    made = [item for item in result["threads"] if item["name"] != "Folio"]
-    assert [item["id"] for item in made] == [str(mine[0])]
-    assert set(made[0]) == {"id", "name", "created_at"}
+    own_folio = str(default_bot(connection, account_id)[6])
+    assert sorted(item["id"] for item in result["threads"]) == sorted([own_folio, str(mine[0])])
+    assert all(set(item) == {"id", "name", "created_at"} for item in result["threads"])
 
 
 def test_delete_removes_messages_and_keeps_usage(connection, account) -> None:

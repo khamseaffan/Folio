@@ -66,7 +66,7 @@ DECLARE
     made uuid;
 BEGIN
     FOR pending IN
-        SELECT id, account_id, name FROM bot WHERE current_thread_id IS NULL
+        SELECT id, account_id, name FROM bot WHERE current_thread_id IS NULL FOR UPDATE
     LOOP
         INSERT INTO thread (account_id, name, bot_id)
         VALUES (pending.account_id, pending.name, pending.id)

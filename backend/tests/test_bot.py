@@ -175,3 +175,41 @@ def test_heartbeat_and_rename_and_job(account_id):
         worked = bot.set_job(connection, account_id, folio[0], "Do the job")
         assert worked is not None
         assert worked[3] == "Do the job"
+
+
+def test_a_deleted_current_thread_is_made_again(account_id):
+    with connect() as connection:
+        folio = bot.default_bot(connection, account_id)
+        assert folio[6] is not None
+        assert thread.delete_thread(connection, account_id, folio[6])
+        assert bot.get_bot(connection, account_id, folio[0])[6] is None
+
+        fresh = bot.current_thread(connection, account_id, folio[0])
+
+        assert fresh is not None
+        assert fresh[0] != folio[6]
+        assert bot.get_bot(connection, account_id, folio[0])[6] == fresh[0]
+
+
+def test_two_repairs_make_only_one_thread(account_id):
+    with connect() as connection:
+        folio = bot.default_bot(connection, account_id)
+        thread.delete_thread(connection, account_id, folio[6])
+
+        first = bot.current_thread(connection, account_id, folio[0])
+        second = bot.ensure_default_bot(connection, account_id)
+
+        assert first is not None
+        assert second[6] == first[0]
+        assert _count(connection, "thread", account_id) == 1
+
+
+def test_renaming_onto_an_existing_name_is_refused(account_id):
+    with connect() as connection:
+        scout = bot.create_bot(connection, account_id, "Scout")
+        with pytest.raises(bot.BotError) as raised:
+            bot.rename_bot(connection, account_id, scout[0], "fOLIO")
+        assert raised.value.code == "name_taken"
+        same = bot.rename_bot(connection, account_id, scout[0], "SCOUT")
+        assert same is not None
+        assert same[2] == "SCOUT"

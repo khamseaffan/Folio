@@ -97,6 +97,44 @@ def create_bot(
     return row
 
 
+def _with_current_thread(connection: psycopg.Connection, row: BotRow) -> BotRow:
+    """Give a bot without a current thread a fresh one.
+
+    The pointer is null after its thread was deleted. The bot row is locked, so two callers
+    do not both create a thread.
+    """
+    if row[6] is not None:
+        return row
+    locked = connection.execute(
+        f"""
+        SELECT {_COLUMNS}
+        FROM bot
+        WHERE id = %s
+          AND account_id = %s
+        FOR UPDATE
+        """,  # noqa: S608
+        (row[0], row[1]),
+    ).fetchone()
+    if locked is None:
+        return row
+    if locked[6] is not None:
+        return locked
+    made = thread.create_thread(connection, row[1], locked[2], locked[0])
+    fixed = connection.execute(
+        f"""
+        UPDATE bot
+        SET current_thread_id = %s
+        WHERE id = %s
+          AND account_id = %s
+        RETURNING {_COLUMNS}
+        """,  # noqa: S608
+        (made[0], row[0], row[1]),
+    ).fetchone()
+    if fixed is None:
+        raise RuntimeError("bot was not stored")
+    return fixed
+
+
 def list_bots(connection: psycopg.Connection, account_id: uuid.UUID) -> list[BotRow]:
     apply(connection)
     rows = connection.execute(
@@ -149,6 +187,8 @@ def rename_bot(
 ) -> BotRow | None:
     apply(connection)
     clean = _clean_name(name)
+    # The same account lock as create_bot, so two renames or a create do not race on a name.
+    connection.execute("SELECT id FROM account WHERE id = %s FOR UPDATE", (account_id,))
     taken = connection.execute(
         """
         SELECT 1
@@ -250,7 +290,7 @@ def ensure_default_bot(connection: psycopg.Connection, account_id: uuid.UUID) ->
         (account_id,),
     ).fetchone()
     if existing is not None:
-        return existing
+        return _with_current_thread(connection, existing)
     return create_bot(connection, account_id, DEFAULT_NAME)
 
 
@@ -275,14 +315,11 @@ def current_thread(
     connection: psycopg.Connection, account_id: uuid.UUID, bot_id: uuid.UUID
 ) -> thread.ThreadRow | None:
     apply(connection)
-    row = connection.execute(
-        """
-        SELECT t.id, t.account_id, t.name, t.summary, t.created_at
-        FROM bot b
-        JOIN thread t ON t.id = b.current_thread_id AND t.account_id = b.account_id
-        WHERE b.id = %s
-          AND b.account_id = %s
-        """,
-        (bot_id, account_id),
-    ).fetchone()
-    return row
+    found = get_bot(connection, account_id, bot_id)
+    if found is None:
+        return None
+    # The pointer is null once the bot's current thread was deleted, so it is made again.
+    fixed = _with_current_thread(connection, found)
+    if fixed[6] is None:
+        return None
+    return thread.get_thread(connection, account_id, fixed[6])

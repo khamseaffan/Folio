@@ -7,6 +7,7 @@ from datetime import UTC, datetime, timedelta
 import psycopg
 import pytest
 from app.account import ensure_account
+from app.bot import default_bot
 from app.catalog import CATALOG, DEFAULT_TIERS
 from app.db import connect
 from app.loop import ROUNDS_REACHED
@@ -500,8 +501,10 @@ def test_create_and_list_only_the_callers_threads(monkeypatch: pytest.MonkeyPatc
         listed = caller.get("/threads")
         assert listed.status_code == 200
         # Every account starts with Folio's own thread.
-        rows = [item for item in listed.json() if item["name"] != "Folio"]
-        assert [item["id"] for item in rows] == [first_id, second_id]
+        # Every account starts with its own Folio thread, newest here. Any other id fails.
+        all_rows = listed.json()
+        assert [item["id"] for item in all_rows] == [first_id, second_id, _folio_id(caller_email)]
+        rows = all_rows[:2]
         for item in rows:
             assert item.pop("working") is False
             assert item.pop("working_since") is None
@@ -512,8 +515,10 @@ def test_create_and_list_only_the_callers_threads(monkeypatch: pytest.MonkeyPatc
         assert their_id not in {item["id"] for item in rows}
         assert SUMMARY not in listed.text
         assert "summary" not in listed.text
-        other_rows = [item for item in other.get("/threads").json() if item["name"] != "Folio"]
-        assert [item["id"] for item in other_rows] == [their_id]
+        other_rows = other.get("/threads").json()
+        assert sorted(item["id"] for item in other_rows) == sorted(
+            [their_id, _folio_id(other_email)]
+        )
     finally:
         _remove(caller_email)
         _remove(other_email)
@@ -1451,6 +1456,12 @@ def test_retry_without_a_failure_line_does_not_call_or_insert(
         _remove(email)
 
 
+def _folio_id(email: str) -> str:
+    """The id of the account's own Folio thread, the only one an account starts with."""
+    with connect() as connection:
+        return str(default_bot(connection, _account_id(email))[6])
+
+
 def _account_id(email: str) -> uuid.UUID:
     with connect() as connection:
         row = connection.execute(
@@ -1895,7 +1906,9 @@ def test_patch_renames_and_trims(monkeypatch: pytest.MonkeyPatch) -> None:
         _assert_item(renamed.json())
         assert renamed.json()["name"] == "Tax"
         assert renamed.json()["id"] == thread_id
-        assert [item["name"] for item in client.get("/threads").json()] == ["Folio", "Tax"]
+        listed = client.get("/threads").json()
+        assert sorted(item["id"] for item in listed) == sorted([thread_id, _folio_id(email)])
+        assert sorted(item["name"] for item in listed) == ["Folio", "Tax"]
     finally:
         _remove(email)
 
@@ -1951,8 +1964,8 @@ def test_delete_returns_204_and_the_thread_is_gone(monkeypatch: pytest.MonkeyPat
         assert deleted.status_code == 204
         assert deleted.content == b""
         assert client.get(f"/threads/{thread_id}").status_code == 404
-        listed = [item for item in client.get("/threads").json() if item["name"] != "Folio"]
-        assert [item["id"] for item in listed] == [kept]
+        listed = client.get("/threads").json()
+        assert sorted(item["id"] for item in listed) == sorted([kept, _folio_id(email)])
         assert client.delete(f"/threads/{thread_id}").status_code == 404
     finally:
         _remove(email)
@@ -2769,8 +2782,8 @@ def test_the_latest_message_time_never_shows_another_accounts_threads(
         other, their_thread = _open_thread(monkeypatch, theirs)
         _use_model(monkeypatch, FakeModel(reply=Reply("Hi.", 1, 1, 2)))
         other.post(f"/threads/{their_thread}/messages", json={"text": "hello"})
-        ids = {item["id"] for item in client.get("/threads").json() if item["name"] != "Folio"}
-        assert ids == {my_thread}
+        ids = {item["id"] for item in client.get("/threads").json()}
+        assert ids == {my_thread, _folio_id(mine)}
         assert _latest_of(client, my_thread) is None
     finally:
         _remove(mine)
@@ -2787,9 +2800,9 @@ def test_the_agent_list_threads_result_is_unchanged(monkeypatch: pytest.MonkeyPa
         with connect() as connection:
             result = call(connection, _account_id(email), Context(None), "list_threads", {})
         assert result["ok"] is True
-        made = [item for item in result["threads"] if item["name"] != "Folio"]
-        assert [set(item) for item in made] == [{"id", "name", "created_at"}]
-        assert made[0]["id"] == thread_id
+        made = result["threads"]
+        assert [set(item) for item in made] == [{"id", "name", "created_at"}] * 2
+        assert sorted(item["id"] for item in made) == sorted([thread_id, _folio_id(email)])
     finally:
         _remove(email)
 
