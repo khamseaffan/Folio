@@ -1166,3 +1166,59 @@ def test_no_source_is_still_a_failed_run() -> None:
 
     assert outcome == Outcome("failed", "no_source")
     assert tiers["strong"].seen == []
+
+
+def _finish_then_open_tiers():
+    # finish_reading comes first, so the open_page after it (a fetch and a light digest call)
+    # is the last work before the write call.
+    return _tiers(
+        strong=(_submit(note="Done."),),
+        standard=(
+            _search(),
+            _calls(("finish_reading", {"reason": "enough"}), ("open_page", {"url": URL_A})),
+        ),
+        light=(_say("Digest A"),),
+    )
+
+
+def _after_the_digest(recorder, verdict):
+    return _Control(
+        lambda: verdict if any(model.label == "light" for _, model in recorder.made) else None
+    )
+
+
+@pytest.mark.parametrize("verdict", ["stopped", "cancelled"])
+def test_a_cancel_after_finish_reading_makes_no_write_call(verdict) -> None:
+    recorder = _Recorder()
+    tiers = _finish_then_open_tiers()
+
+    outcome, opener, _ = _run(
+        _models(**tiers),
+        search=FakeSearch(_results(URL_A)),
+        pages=_two_pages(),
+        control=_after_the_digest(recorder, verdict),
+        recorder=recorder,
+    )
+
+    assert opener.opened == [URL_A]
+    assert tiers["strong"].seen == []
+    assert outcome.status == "cancelled" and outcome.reason == verdict
+    assert outcome.body == "" and outcome.sources == ()
+
+
+def test_a_cap_after_finish_reading_still_writes_the_report() -> None:
+    recorder = _Recorder()
+    tiers = _finish_then_open_tiers()
+
+    outcome, _, _ = _run(
+        _models(**tiers),
+        search=FakeSearch(_results(URL_A)),
+        pages=_two_pages(),
+        control=_after_the_digest(recorder, "capped"),
+        recorder=recorder,
+    )
+
+    assert len(tiers["strong"].seen) == 1
+    assert [tool.name for tool in tiers["strong"].seen[0][1]] == ["submit_report"]
+    assert outcome.status == "ready" and outcome.reason == "enough"
+    assert outcome.name == "Heat pumps" and outcome.stop_note == "Done."

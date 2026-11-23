@@ -395,6 +395,12 @@ class _Research:
         return {}
 
     def _write_node(self, state: _State) -> _State:
+        # Work after the last check (a page opened after finish_reading) can take a while, so a
+        # cancel or a stop is checked again before the strong call. A limit does not stop the
+        # write: the reason is already set.
+        gate = self._gate(mid_reply=True)
+        if gate is not None and gate[0] == "cancel":
+            return {"outcome": Outcome("cancelled", gate[1])}
         return {"outcome": self._finish(state["reason"])}
 
     def _tool(self, call: ToolCall) -> str:
