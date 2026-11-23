@@ -494,3 +494,16 @@ def test_brain_gives_a_tool_call_an_id_when_the_provider_sent_none() -> None:
     )
     reply = LangChainBrain(chat).complete("p", _blocks(), (_RENAME,))
     assert reply.tool_calls[0].id != ""
+
+
+def test_on_cloud_run_a_missing_key_fails_every_call(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.setenv("K_SERVICE", "folio-api")
+
+    model = open_model()
+
+    assert not isinstance(model, FakeModel)
+    with pytest.raises(ModelError):
+        model.complete("prompt", [])
+    with pytest.raises(ModelError):
+        list(model.stream("prompt", []))

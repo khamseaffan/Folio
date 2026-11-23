@@ -2,6 +2,8 @@ import os
 from datetime import timedelta
 from typing import Protocol
 
+from app.runtime import on_cloud_run
+
 # How long a signed address works. An upload of 50 MB on a slow line needs some time.
 SIGNED_MINUTES = 30
 
@@ -147,5 +149,8 @@ _LOCAL = FakeStorage()
 def open_storage() -> Storage:
     bucket = os.environ.get("FILES_BUCKET", "").strip()
     if bucket == "":
+        if on_cloud_run():
+            # Memory is per instance and is lost on restart, so files would vanish without a word.
+            raise RuntimeError("FILES_BUCKET is not set")
         return _LOCAL
     return GcsStorage(bucket)

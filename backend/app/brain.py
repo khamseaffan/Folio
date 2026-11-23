@@ -15,20 +15,45 @@ from app.model import (
     Model,
     ModelError,
     Reply,
+    TextStream,
     ToolCall,
     ToolSpec,
     _api_key,
 )
+from app.runtime import on_cloud_run
 
 PROVIDER = "openai"
 _LANGCHAIN_PROVIDER = "openai"
+NOT_CONFIGURED = "The model is not set up on this server (missing OPENAI_API_KEY)."
 
 
 _Message = SystemMessage | HumanMessage | AIMessage | ToolMessage
 
 
+class NotConfiguredModel:
+    """Stands in on Cloud Run when the key is missing. Every call fails, so the person sees it."""
+
+    provider = PROVIDER
+    model_id = MODEL_ID
+    context_tokens = CONTEXT_TOKENS
+
+    def complete(self, prompt: str, blocks: list[Block], tools: Sequence[ToolSpec] = ()) -> Reply:
+        raise ModelError(NOT_CONFIGURED)
+
+    def count_tokens(self, prompt: str, blocks: list[Block]) -> int:
+        raise ModelError(NOT_CONFIGURED)
+
+    def stream(
+        self, prompt: str, blocks: list[Block], tools: Sequence[ToolSpec] = ()
+    ) -> TextStream:
+        raise ModelError(NOT_CONFIGURED)
+
+
 def open_brain() -> Model:
     if _api_key() is None:
+        # A canned reply is fine on a laptop. On Cloud Run it would pass for a real answer.
+        if on_cloud_run():
+            return NotConfiguredModel()
         return FakeModel(reply="Noted.")
     chat = init_chat_model(
         f"{_LANGCHAIN_PROVIDER}:{MODEL_ID}",

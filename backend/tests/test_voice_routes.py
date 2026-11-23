@@ -16,6 +16,7 @@ from app.transcribe import (
     TOO_LONG,
     AssemblyAITranscriber,
     FakeTranscriber,
+    NotConfigured,
     open_transcriber,
 )
 from app.usage import record_usage, tokens_for_email
@@ -343,3 +344,24 @@ def test_with_a_key_the_assemblyai_transcriber_is_used(monkeypatch) -> None:
 
     assert isinstance(opened, AssemblyAITranscriber)
     assert opened.provider == "assemblyai"
+
+
+def test_on_cloud_run_a_missing_key_is_an_error_not_a_fake(monkeypatch) -> None:
+    monkeypatch.delenv("ASSEMBLYAI_API_KEY", raising=False)
+    monkeypatch.setenv("K_SERVICE", "folio-api")
+
+    with pytest.raises(NotConfigured):
+        open_transcriber()
+
+
+def test_the_route_says_voice_is_not_set_up(monkeypatch, account) -> None:
+    _, email = account
+    client = _signed_in(monkeypatch, email)
+    monkeypatch.delenv("ASSEMBLYAI_API_KEY", raising=False)
+    monkeypatch.setenv("K_SERVICE", "folio-api")
+
+    answer = _post(client)
+
+    assert answer.status_code == 503
+    assert answer.json() == {"error": "Voice input is not set up on this server."}
+    assert _rows(email) == []

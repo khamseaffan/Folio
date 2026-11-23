@@ -255,3 +255,13 @@ def test_deleting_the_account_removes_every_row_and_its_whole_folder_but_no_othe
         assert count == (0,)
     finally:
         _remove(other_id, other_email)
+
+
+def test_on_cloud_run_a_missing_bucket_is_an_error_not_memory(monkeypatch) -> None:
+    from app.storage import open_storage
+
+    monkeypatch.delenv("FILES_BUCKET", raising=False)
+    monkeypatch.setenv("K_SERVICE", "folio-api")
+
+    with pytest.raises(RuntimeError):
+        open_storage()

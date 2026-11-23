@@ -1093,12 +1093,16 @@ async def post_transcribe(request: Request) -> Response:
         return _down()
     if refused is not None:
         return _error(refused.status, refused.message)
-    transcriber = open_transcriber()
+    try:
+        transcriber = open_transcriber()
+    except transcribe.NotConfigured:
+        _log.error("voice is not configured: ASSEMBLYAI_API_KEY is missing")
+        return _error(503, transcribe.NOT_SET_UP)
     result = None
     try:
         result = await run_in_threadpool(transcriber.transcribe, audio, content_type)
-    except Exception:
-        _log.warning("transcription failed")
+    except Exception as error:
+        _log.warning("transcription failed: %s", type(error).__name__)
     try:
         with connect() as connection:
             transcribe.record(connection, account_id, email, transcriber, result)
