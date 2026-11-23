@@ -334,6 +334,15 @@ function domainOf(url: string | null): string {
 }
 
 function ActivityText({ line }: { line: ActivityLine }) {
+  return (
+    <>
+      <ActivityLineText line={line} />
+      {line.model ? <span className="act-site">· {line.model}</span> : null}
+    </>
+  );
+}
+
+function ActivityLineText({ line }: { line: ActivityLine }) {
   if (line.kind === "search") {
     return <span className="act-text">Searched for “{line.text}”</span>;
   }

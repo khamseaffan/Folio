@@ -103,3 +103,19 @@ def test_the_lines_go_with_the_run_and_with_the_account(connection, account):
         "SELECT count(*) FROM run_activity WHERE run_id = %s", (second,)
     ).fetchone()
     assert count == (0,)
+
+
+def test_a_line_keeps_its_model_label(connection, account):
+    account_id, _ = account
+    run_id = _run(connection, account_id)
+    record_activity(connection, account_id, run_id, "read", "Title", "https://a.example/x", "Haiku")
+    (line,) = list_activity(connection, account_id, run_id)
+    assert line[4] == "Haiku"
+
+
+def test_a_line_without_a_model_lists_none(connection, account):
+    account_id, _ = account
+    run_id = _run(connection, account_id)
+    record_activity(connection, account_id, run_id, "search", "words")
+    (line,) = list_activity(connection, account_id, run_id)
+    assert line[4] is None

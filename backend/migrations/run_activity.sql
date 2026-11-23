@@ -12,4 +12,7 @@ CREATE TABLE IF NOT EXISTS run_activity (
         REFERENCES run (id, account_id) ON DELETE CASCADE
 );
 
+-- Which model did the work for the line, shown to the person as a short label.
+ALTER TABLE run_activity ADD COLUMN IF NOT EXISTS model text;
+
 CREATE INDEX IF NOT EXISTS run_activity_by_run ON run_activity (run_id, id);

@@ -170,21 +170,21 @@ class Recorder(Protocol):
 class Activity(Protocol):
     """Told what the research is doing, so the person can follow it while it works."""
 
-    def searched(self, query: str) -> None: ...
+    def searched(self, query: str, model: str | None = None) -> None: ...
 
-    def read(self, title: str, url: str | None) -> None: ...
+    def read(self, title: str, url: str | None, model: str | None = None) -> None: ...
 
-    def skipped(self, url: str) -> None: ...
+    def skipped(self, url: str, model: str | None = None) -> None: ...
 
 
 class _NoActivity:
-    def searched(self, query: str) -> None:
+    def searched(self, query: str, model: str | None = None) -> None:
         pass
 
-    def read(self, title: str, url: str | None) -> None:
+    def read(self, title: str, url: str | None, model: str | None = None) -> None:
         pass
 
-    def skipped(self, url: str) -> None:
+    def skipped(self, url: str, model: str | None = None) -> None:
         pass
 
 
@@ -625,21 +625,23 @@ class _ActivityLog:
         self._account_id = account_id
         self._run_id = run_id
 
-    def _write(self, kind: str, text: str, url: str | None = None) -> None:
+    def _write(
+        self, kind: str, text: str, url: str | None = None, model: str | None = None
+    ) -> None:
         try:
             with connect() as connection:
-                record_activity(connection, self._account_id, self._run_id, kind, text, url)
+                record_activity(connection, self._account_id, self._run_id, kind, text, url, model)
         except Exception as error:
             _log.warning("run %s activity line not written: %s", self._run_id, type(error).__name__)
 
-    def searched(self, query: str) -> None:
-        self._write("search", query)
+    def searched(self, query: str, model: str | None = None) -> None:
+        self._write("search", query, None, model)
 
-    def read(self, title: str, url: str | None) -> None:
-        self._write("read", title, url)
+    def read(self, title: str, url: str | None, model: str | None = None) -> None:
+        self._write("read", title, url, model)
 
-    def skipped(self, url: str) -> None:
-        self._write("skipped", url)
+    def skipped(self, url: str, model: str | None = None) -> None:
+        self._write("skipped", url, None, model)
 
 
 def _status(connection: psycopg.Connection, run_id: uuid.UUID) -> str:
