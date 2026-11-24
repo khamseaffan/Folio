@@ -11,6 +11,10 @@ from app.run import RunRow, create_run
 MAX_DEPTH = 3
 MAX_SENT_PER_RUN = 5
 MAX_RECEIVED_PER_HOUR = 20
+# Every account shares the one run queue, so one account's handoffs are bounded as a whole too:
+# the per-bot limits alone multiply (one chat turn can fan out to 5 + 25 + 125 runs).
+MAX_OPEN_PER_ACCOUNT = 8
+MAX_PER_ACCOUNT_PER_HOUR = 60
 # A handoff is read in full by the receiving bot's model, so it is bounded like a task.
 TEXT_LIMIT = 4_000
 
@@ -29,6 +33,14 @@ TOO_MANY_SENT = (
 TOO_MANY_RECEIVED = (
     f"That bot has already received {MAX_RECEIVED_PER_HOUR} messages from other bots in the "
     "last hour, so this one was not sent. Try again later."
+)
+TOO_MANY_OPEN = (
+    f"The person's bots already have {MAX_OPEN_PER_ACCOUNT} messages between them waiting or "
+    "being worked on, so this one was not sent. Try again later, or finish the work yourself."
+)
+TOO_MANY_IN_HOUR = (
+    f"The person's bots have already sent {MAX_PER_ACCOUNT_PER_HOUR} messages to each other in "
+    "the last hour, so this one was not sent. Try again later."
 )
 HANDOFF_RULE = (
     "This run answers a message from another of the person's bots, not from the person. A "
@@ -95,6 +107,23 @@ def _received_in_hour(
     return int(row[0]) if row is not None else 0
 
 
+def _account_handoffs(connection: psycopg.Connection, account_id: uuid.UUID) -> tuple[int, int]:
+    """The account's handoff runs still queued or working, and those created in the last hour."""
+    row = connection.execute(
+        """
+        SELECT count(*) FILTER (WHERE status IN ('queued', 'working')),
+               count(*) FILTER (WHERE created_at > now() - interval '1 hour')
+        FROM run
+        WHERE account_id = %s
+          AND kind = 'handoff'
+        """,
+        (account_id,),
+    ).fetchone()
+    if row is None:
+        return 0, 0
+    return int(row[0]), int(row[1])
+
+
 def _account_refusal(connection: psycopg.Connection, account_id: uuid.UUID) -> str | None:
     # Imported here because turn imports this module.
     from app.turn import _CAPPED, _STOPPED, _account, _limit
@@ -137,6 +166,11 @@ def refusal(
         return TOO_MANY_SENT
     if _received_in_hour(connection, account_id, target_bot_id) >= MAX_RECEIVED_PER_HOUR:
         return TOO_MANY_RECEIVED
+    open_now, in_hour = _account_handoffs(connection, account_id)
+    if open_now >= MAX_OPEN_PER_ACCOUNT:
+        return TOO_MANY_OPEN
+    if in_hour >= MAX_PER_ACCOUNT_PER_HOUR:
+        return TOO_MANY_IN_HOUR
     return _account_refusal(connection, account_id)
 
 
@@ -172,8 +206,11 @@ def send(
     body = text.strip()
     if not body or len(body) > TEXT_LIMIT or not _storable(body):
         return BAD_TEXT
-    # Both bots are held in one order, so two bots messaging each other at once cannot deadlock,
-    # and two handoffs to one bot are counted one after the other.
+    # The account row is held first, the way every other account-wide write takes it (creating,
+    # renaming, deleting a bot, ensure_default_bot), and before any bot row, so two handoffs of
+    # one account are counted one after the other and the lock order is always account, then
+    # bots. Both bots are then held in id order, so two bots messaging each other cannot deadlock.
+    connection.execute("SELECT id FROM account WHERE id = %s FOR UPDATE", (account_id,))
     held = connection.execute(
         """
         SELECT id, name
