@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 
 import psycopg
 
-from app import handoff, operations
+from app import handoff, heartbeat, operations
 from app.bot import BotContext, current_thread
 from app.browser import PageOpener
 from app.db import connect
@@ -205,6 +205,8 @@ def _fire(model: Model, schedule: ScheduleRow, counts: dict[str, int]) -> None:
 def _failed_line(kind: str) -> str:
     if kind == "research":
         return RESEARCH_FAILED_LINE
+    if kind == "heartbeat":
+        return heartbeat.HEARTBEAT_FAILED_LINE
     return HANDOFF_FAILED_LINE if kind == "handoff" else FAILED_LINE
 
 
@@ -254,8 +256,10 @@ def _recover_queued(counts: dict[str, int]) -> None:
             counts["requeued"] += 1
 
 
-def tick(model: Model) -> dict[str, int]:
+def tick(model: Model, light: Model | None = None) -> dict[str, int]:
+    # The heartbeat check uses the light tier; a caller with one model uses it for both.
     counts = {"due": 0, "started": 0, "skipped": 0, "held": 0, "stuck": 0, "requeued": 0}
+    counts.update(dict.fromkeys(heartbeat.COUNT_KEYS, 0))
     with connect() as connection:
         due = due_schedules(connection)
     counts["due"] = len(due)
@@ -272,6 +276,11 @@ def tick(model: Model) -> dict[str, int]:
         _recover_queued(counts)
     except Exception as error:
         _log.error("queued runs could not be recovered: %s", type(error).__name__)
+    # Last, and within their own time budget, so slow wake checks never starve the recovery.
+    try:
+        heartbeat.run_heartbeats(light if light is not None else model, counts)
+    except Exception as error:
+        _log.error("heartbeats could not be claimed: %s", type(error).__name__)
     return counts
 
 
@@ -296,6 +305,11 @@ def _answer(
         # The text came from another bot, and is labeled so it is never taken for the person.
         prompt += "\n" + handoff.HANDOFF_RULE
         blocks = [Block(role="person", text=handoff.incoming_text(peer, run[6]))]
+    elif run[4] == "heartbeat":
+        # The task was written by the bot's own wake check from its conversation, so it is
+        # labeled as the bot's decision and never taken for the person's instruction.
+        prompt += "\n" + heartbeat.HEARTBEAT_RULE
+        blocks = [Block(role="person", text=heartbeat.task_text(run[6]))]
     turn = operations.Turn(opened=set())
     # The bot is found once when the run starts, so a thread deleted during the run cannot
     # turn the bot's writes shared. The run is kept, so its handoffs are counted and chained.

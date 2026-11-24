@@ -42,6 +42,7 @@ def account() -> Iterator[tuple[uuid.UUID, str]]:
 @pytest.fixture
 def client(monkeypatch: pytest.MonkeyPatch) -> TestClient:
     monkeypatch.setattr("app.worker.open_model", lambda: FakeModel(reply="none"))
+    monkeypatch.setattr("app.worker.open_models", lambda: ModelSet.single(FakeModel(reply="none")))
     return TestClient(worker.app)
 
 
@@ -54,7 +55,7 @@ def test_health(client) -> None:
 
 def test_tick_returns_the_counts(client, monkeypatch: pytest.MonkeyPatch) -> None:
     counts = {"due": 2, "started": 1, "skipped": 1, "held": 0, "stuck": 0}
-    monkeypatch.setattr("app.scheduled.tick", lambda model: counts)
+    monkeypatch.setattr("app.scheduled.tick", lambda model, light=None: counts)
 
     response = client.post("/tick")
 
@@ -70,7 +71,7 @@ def test_tick_also_discards_uploads_unfinished_for_a_day(
     account_id, _ = account
     storage = FakeStorage()
     monkeypatch.setattr("app.worker.open_storage", lambda: storage)
-    monkeypatch.setattr("app.scheduled.tick", lambda model: {"due": 0})
+    monkeypatch.setattr("app.scheduled.tick", lambda model, light=None: {"due": 0})
     with connect() as connection:
         old = connection.execute(
             """

@@ -75,3 +75,8 @@ BEGIN
     END LOOP;
 END
 $$;
+
+-- The tick finds the bots whose heartbeat is due.
+CREATE INDEX IF NOT EXISTS bot_heartbeat_next_at
+    ON bot (heartbeat_next_at)
+    WHERE heartbeat_every_minutes IS NOT NULL;

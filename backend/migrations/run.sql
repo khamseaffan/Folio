@@ -132,3 +132,8 @@ $$;
 CREATE INDEX IF NOT EXISTS run_handoff_by_bot
     ON run (bot_id, created_at)
     WHERE kind = 'handoff';
+
+-- A bot's acting heartbeat wakes in the last day are counted for its limit.
+CREATE INDEX IF NOT EXISTS run_heartbeat_by_bot
+    ON run (bot_id, created_at)
+    WHERE kind = 'heartbeat';
