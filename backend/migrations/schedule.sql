@@ -79,3 +79,10 @@ FROM (
     WHERE sc.bot_id IS NULL
 ) owner
 WHERE s.id = owner.id;
+
+-- COMPAT(bots): the cleanup removes this with the rest of the backfill. Old code deleted a thread
+-- that had a schedule by cascade; the key now clears thread_id instead, so such a schedule is
+-- left with neither a bot nor a thread and can never fire. It runs after the adoption above, so
+-- a schedule that still has a thread was given its bot first and is never removed. Safe to run
+-- again: a second run finds no such row.
+DELETE FROM schedule WHERE bot_id IS NULL AND thread_id IS NULL;

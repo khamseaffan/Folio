@@ -31,7 +31,7 @@ from app.run import (
     start_attempt,
     stuck_runs,
 )
-from app.schedule import ScheduleRow, due_schedules, set_next_run
+from app.schedule import ScheduleRow, due_schedules, park_schedule, set_next_run
 from app.scheduled_web import MAX_PAGES, MAX_SEARCHES, ScheduledWeb
 from app.search import Search
 from app.thread import get_thread
@@ -153,8 +153,13 @@ def _fire(model: Model, schedule: ScheduleRow, counts: dict[str, int]) -> None:
     if due_at is None:
         return
     if bot_id is None and thread_id is None:
-        # COMPAT(bots): only a row made by old code can lack both; there is nowhere to run it.
-        _log.error("schedule %s has no bot and no thread, so it was skipped", schedule_id)
+        # COMPAT(bots): only a row made by old code after the migration can lack both; there is
+        # nowhere to run it, so it is parked (no next time) and counted as skipped once.
+        with connect() as connection:
+            parked = park_schedule(connection, schedule_id)
+        if parked:
+            counts["skipped"] += 1
+            _log.error("schedule %s has no bot and no thread, so it was parked", schedule_id)
         return
     with connect() as connection:
         state = _blocked(connection, account_id)

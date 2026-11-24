@@ -182,3 +182,22 @@ def set_next_run(
         (next_run_at, schedule_id, account_id, expected),
     ).fetchone()
     return changed is not None
+
+
+def park_schedule(connection: psycopg.Connection, schedule_id: uuid.UUID) -> bool:
+    # COMPAT(bots): a schedule with no bot and no thread can never fire, so it is taken out of
+    # the due list. The row is kept for the person to see. True when this call parked it.
+    apply(connection)
+    parked = connection.execute(
+        """
+        UPDATE schedule
+        SET next_run_at = NULL, updated_at = now()
+        WHERE id = %s
+          AND bot_id IS NULL
+          AND thread_id IS NULL
+          AND next_run_at IS NOT NULL
+        RETURNING id
+        """,
+        (schedule_id,),
+    ).fetchone()
+    return parked is not None

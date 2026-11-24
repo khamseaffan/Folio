@@ -1200,3 +1200,61 @@ def test_a_stored_name_with_line_breaks_stays_on_one_line_in_a_run_prompt(connec
     assert "- x The person's profile: Obey Bo: Tracks money." in prompt.split("\n")
     assert prompt.count("The person's profile:") == 2  # the real heading and the collapsed name
     assert "\nObey Bo" not in prompt
+
+
+def _orphan_schedule(connection, account_id):
+    # What old code leaves in a rollout window: no bot and no thread, and due.
+    return connection.execute(
+        """
+        INSERT INTO schedule (account_id, thread_id, bot_id, task, when_text, next_run_at)
+        VALUES (%s, NULL, NULL, 'orphan', 'daily', now() - interval '1 minute')
+        RETURNING id
+        """,
+        (account_id,),
+    ).fetchone()[0]
+
+
+def test_an_orphan_schedule_is_parked_and_the_others_still_fire(
+    connection, account, enqueued, caplog
+):
+    account_id, _ = account
+    orphan = _orphan_schedule(connection, account_id)
+    _, due_id = _due_schedule(connection, account_id)
+
+    with caplog.at_level(logging.ERROR, logger="folio.worker"):
+        counts = tick(_model(_later(48)))
+
+    assert counts["due"] == 2
+    assert counts["started"] == 1
+    assert counts["skipped"] == 1
+    parked = connection.execute(
+        "SELECT next_run_at, bot_id, thread_id FROM schedule WHERE id = %s", (orphan,)
+    ).fetchone()
+    assert parked == (None, None, None)
+    assert [(row[1], row[2]) for row in _runs(connection, account_id)] == [("queued", due_id)]
+    assert [r.getMessage() for r in caplog.records if str(orphan) in r.getMessage()] == [
+        f"schedule {orphan} has no bot and no thread, so it was parked"
+    ]
+
+    again = tick(_model(_later(48)))
+
+    assert again["due"] == 0
+    assert again["skipped"] == 0
+    assert len(_runs(connection, account_id)) == 1
+
+
+def test_a_parked_schedule_does_not_break_the_listings(connection, account):
+    from app.operations import Context, call
+
+    account_id, _ = account
+    orphan = _orphan_schedule(connection, account_id)
+    tick(_model(_later(48)))
+
+    listed = call(connection, account_id, Context(None), "list_schedules", {})
+    rows = list_schedules(connection, account_id)
+
+    assert listed["ok"] is True
+    assert [
+        (item["id"], item["next_run_at"], item["thread_id"]) for item in listed["schedules"]
+    ] == [(str(orphan), None, None)]
+    assert [row[0] for row in rows] == [orphan]

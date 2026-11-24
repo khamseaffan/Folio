@@ -280,6 +280,11 @@ def test_backfill_tags_existing_schedules_reports_and_runs_with_folio(account_id
         # Rows from before bots whose thread was deleted since belong to the default bot.
         gone_thread = thread.create_thread(connection, account_id, "gone", folio[0])
         gone_rows = _legacy_rows(connection, account_id, gone_thread[0])
+        # This schedule belongs to a bot, so it survives its thread. (One with no bot and no
+        # thread is an orphan, which the backfill removes: see the orphan test below.)
+        connection.execute(
+            "UPDATE schedule SET bot_id = %s WHERE id = %s", (folio[0], gone_rows[0])
+        )
         connection.execute("DELETE FROM thread WHERE id = %s", (gone_thread[0],))
         connection.execute(
             "UPDATE run SET created_at = %s - interval '1 hour' WHERE id = %s",
@@ -654,3 +659,41 @@ def test_a_legacy_thread_of_an_account_with_no_bot_gets_a_new_folio(account_id):
     with connect() as connection:
         # The repair was committed.
         assert [row[0] for row in bot.list_bots(connection, account_id)] == [folio[0]]
+
+
+def _raw_schedule(connection, account_id, thread_id, bot_id, task):
+    return connection.execute(
+        """
+        INSERT INTO schedule (account_id, thread_id, bot_id, task, when_text, next_run_at)
+        VALUES (%s, %s, %s, %s, 'daily', now() + interval '1 day')
+        RETURNING id
+        """,
+        (account_id, thread_id, bot_id, task),
+    ).fetchone()[0]
+
+
+def test_backfill_removes_an_orphan_schedule_and_keeps_the_others(account_id):
+    with connect() as connection:
+        folio = bot.default_bot(connection, account_id)
+        old = thread.create_thread(connection, account_id, "old", folio[0])
+        # Old code deleted a thread that had a schedule: both columns are now NULL.
+        orphan = _raw_schedule(connection, account_id, None, None, "orphan")
+        with_bot = _raw_schedule(connection, account_id, folio[6], folio[0], "with bot")
+        with_thread = _raw_schedule(connection, account_id, old[0], None, "with thread")
+
+        _migrate_bot_tables(connection)
+
+        rows = connection.execute(
+            "SELECT id, bot_id, thread_id FROM schedule WHERE account_id = %s", (account_id,)
+        ).fetchall()
+        assert sorted(rows) == sorted(
+            [(with_bot, folio[0], folio[6]), (with_thread, folio[0], folio[6])]
+        )
+        assert orphan not in {row[0] for row in rows}
+
+        _migrate_bot_tables(connection)
+
+        again = connection.execute(
+            "SELECT id, bot_id, thread_id FROM schedule WHERE account_id = %s", (account_id,)
+        ).fetchall()
+        assert sorted(again) == sorted(rows)

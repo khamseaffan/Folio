@@ -399,3 +399,30 @@ def test_renaming_a_bot_renames_its_current_thread_only(client, email):
             ).fetchall()
         )
     assert again == {uuid.UUID(made["current_thread_id"]): "Ranger", older[0]: "Old Scout talk"}
+
+
+def test_schedules_route_lists_a_parked_schedule_with_no_bot_and_no_thread(client, email):
+    account_id = _account_id(email)
+    with connect() as connection:
+        parked = connection.execute(
+            """
+            INSERT INTO schedule (account_id, thread_id, bot_id, task, when_text, next_run_at)
+            VALUES (%s, NULL, NULL, 'orphan', 'daily', NULL)
+            RETURNING id
+            """,
+            (account_id,),
+        ).fetchone()[0]
+
+    response = client.get("/schedules")
+
+    assert response.status_code == 200
+    assert response.json() == [
+        {
+            "id": str(parked),
+            "task": "orphan",
+            "when_text": "daily",
+            "next_run_at": None,
+            "thread_id": "",
+            "thread_name": "",
+        }
+    ]
