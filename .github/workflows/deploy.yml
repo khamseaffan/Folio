@@ -72,8 +72,7 @@ jobs:
         run: |
           gcloud run jobs update folio-migrate --image "$IMAGE" --region "$REGION" --project "$PROJECT"
           gcloud run jobs execute folio-migrate --region "$REGION" --project "$PROJECT" --wait
-      - name: Deploy the API
-        run: gcloud run deploy folio-api --image "$IMAGE" --region "$REGION" --project "$PROJECT"
+      # The worker goes before the API, so an old worker never runs work queued by a new API.
       - name: Deploy the worker
         run: |
           if gcloud run services describe folio-worker --region "$REGION" --project "$PROJECT" >/dev/null 2>&1; then
@@ -81,6 +80,8 @@ jobs:
           else
             echo "folio-worker does not exist yet, so it is skipped. Apply Terraform in infra/, then run this workflow again."
           fi
+      - name: Deploy the API
+        run: gcloud run deploy folio-api --image "$IMAGE" --region "$REGION" --project "$PROJECT"
       - name: Build and push the research image
         uses: docker/build-push-action@v6
         with:
