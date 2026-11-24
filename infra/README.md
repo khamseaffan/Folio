@@ -77,4 +77,16 @@ The Tavily key is added once by hand, in the same way as the OpenAI key, so it n
 grep '^TAVILY_API_KEY=' ../.env | cut -d= -f2- | gcloud secrets versions add tavily-api-key --data-file=-
 ```
 
+## Deploying bots
+
+The bots change adds tables and columns and swaps some constraints. Nothing in `infra/` changes. `deploy.yml` already runs the `folio-migrate` job first and then deploys the API, the worker, and the research service, so a merge deploys in the right order. The migration is safe to run again.
+
+A rolling deploy has short windows. They end when the new revisions serve.
+
+1. **Notes.** The old unique constraint on note names is replaced by one per owner. Between the migration and the new API serving, the old revision cannot write a note: the write errors, and succeeds when it is tried again.
+2. **Worker before API.** An old worker runs a `handoff` run without the "not from the person" label and a `heartbeat` run without the heartbeat rule. The workflow deploys the API before the worker, so a handoff or heartbeat run queued in that gap can be read by the old worker. Deploy the worker first when you can.
+3. **Website.** The old website calls `POST /threads`, which no longer exists. For the few minutes between the API deploy and the website deploy, starting a new thread fails. Reading and replying in an existing thread works.
+4. **The tick.** The heartbeat check has no timeout of its own on the light model client, and the tick stops starting new wakes after 40 seconds. The `folio-tick` job in `worker.tf` has `attempt_deadline = "60s"`. That leaves about 20 seconds for one slow model call after the budget. If wakes are slow, raise the deadline above the 40 second budget plus one slow call, for example to `120s`. That is a Terraform change a person applies.
+5. **Locks.** The migration takes brief table locks while it swaps constraints on `message`, `run`, and `usage`. That is fine at the current size.
+
 The state holds the generated database password. Keep the bucket private.

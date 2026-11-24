@@ -1,8 +1,6 @@
 # Later
 
-A later version lets one account have several named bots. One email still holds one account.
-
-A later version lets the assistant name a new thread.
+A later version adds bot avatars, the Activity and Library panel, and A2UI (project 3). Later versions may let a bot create bots, choose a model for each bot, and share bots between people. One email still holds one account.
 
 A later version searches threads and edits an earlier message.
 

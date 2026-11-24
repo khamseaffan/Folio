@@ -69,4 +69,13 @@ flowchart LR
 - A gate is identity, authorization, the account, allowed ids, the schema, a repeated delivery, the source of a fact, and the caps and confirmations already written.
 - The tools are file read, file write, Drive-copy read, public web read, browser read, a send on a website, and knowledge search.
 - Research is its own LangGraph graph of three nodes: plan, research, and write. The strong tier plans (for a scheduled run, and for a chat run whose model left out the optional plan) and writes the report, the standard tier searches and decides, and the light tier writes page digests. Each model call writes a usage record with its own provider and model.
-- Memory is the knowledge files, the abilities, and the thread. Knowledge search matches words and opens at most five files. `profile.md` is included in every call.
+- Memory is the knowledge files, the abilities, and the thread. Knowledge search matches words and opens at most five files. A bot's own `profile.md` and the shared one are included in every call.
+
+## Bots
+
+- The `bot` table holds the account's bots. A thread, schedule, run, report, usage row, note, and ability carries `bot_id`, and a row with no bot in the notes and abilities is shared. A foreign key on `(bot_id, account_id)` keeps a bot's rows in its account.
+- A bot is one continuous conversation. `bot.current_thread_id` points at it. Other threads of the bot are older conversations.
+- A handoff is two message rows, one in each conversation, and a `handoff` run for the receiving bot put on the existing run queue. The worker runs it as it runs a schedule.
+- The heartbeat is on the existing every-minute tick. The tick fires due schedules, frees stuck runs, requeues unqueued runs, and then wakes due bots one at a time within 40 seconds. A wake is a light-tier call. An act is a `heartbeat` run on the queue.
+- Privacy between bots is enforced by the queries. A read of notes or abilities takes the bot id and returns only that bot's own rows and the shared ones.
+- The rollout is expand then contract. The migration only adds and backfills. Shims for old services are marked `COMPAT(bots)` and are removed in a later change. The order of a deploy is in `infra/README.md`.
