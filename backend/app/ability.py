@@ -82,19 +82,33 @@ def update_ability(
     # COMPAT(bots): the default means no bot was given, so only a shared ability can change;
     # the cleanup change makes the viewer required.
     viewer: uuid.UUID | None = None,
+    *,
+    # True when only the viewer's own ability may change, never a shared one.
+    own_only: bool = False,
 ) -> AbilityRow | None:
     apply(connection)
+    shared = "FALSE" if own_only else "bot_id IS NULL"
     return connection.execute(
         f"""
         UPDATE ability
         SET name = %s, body = %s, updated_at = now()
         WHERE id = %s
           AND account_id = %s
-          AND (bot_id IS NULL OR bot_id = %s)
+          AND ({shared} OR bot_id = %s)
         RETURNING {_COLUMNS}
         """,  # noqa: S608
         (name, body, ability_id, account_id, viewer),
     ).fetchone()
+
+
+def is_shared(connection: psycopg.Connection, account_id: uuid.UUID, ability_id: uuid.UUID) -> bool:
+    """True when the ability exists and is shared."""
+    apply(connection)
+    row = connection.execute(
+        "SELECT 1 FROM ability WHERE id = %s AND account_id = %s AND bot_id IS NULL",
+        (ability_id, account_id),
+    ).fetchone()
+    return row is not None
 
 
 def delete_ability(

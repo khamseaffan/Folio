@@ -460,11 +460,15 @@ def test_the_acting_run_is_told_the_task_is_its_own_decision_and_keeps_the_away_
     assert len(blocks) == 1 and blocks[0].role == "person"
     assert blocks[0].text == heartbeat.task_text(TASK)
     assert TASK in blocks[0].text and "not from the person" in blocks[0].text
-    # The away rules: the run gets the same tools as a schedule run, never the chat-only ones.
-    in_run = tuple(tool.name for tool in operations.agent_tools(in_run=True))
+    # The away rules: the run gets a schedule run's tools without the ones that delete or share
+    # (no person started it), and never the chat-only ones.
+    in_run = tuple(tool.name for tool in operations.agent_tools(in_run=True, run_kind="heartbeat"))
     assert standard.tool_names[0][: len(in_run)] == in_run
     chat_only = {name for name, op in operations.OPERATIONS.items() if op.chat_only}
     assert chat_only.isdisjoint(standard.tool_names[0])
+    denied = {name for name, op in operations.OPERATIONS.items() if op.autonomous_denied}
+    assert len(denied) == 8
+    assert denied.isdisjoint(standard.tool_names[0])
 
 
 def test_a_heartbeat_run_that_dies_writes_its_own_line(connection, account, enqueued):

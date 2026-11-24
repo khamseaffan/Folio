@@ -313,7 +313,9 @@ def _answer(
     turn = operations.Turn(opened=set())
     # The bot is found once when the run starts, so a thread deleted during the run cannot
     # turn the bot's writes shared. The run is kept, so its handoffs are counted and chained.
-    context = operations.Context(thread_id, turn, bot_id=bot_id, run=run)
+    # The run kind decides what the run may do: a handoff or heartbeat run, which no person
+    # started, cannot delete or share and writes only the bot's own notes.
+    context = operations.Context(thread_id, turn, bot_id=bot_id, run=run, run_kind=run[4])
     parts: list[str] = []
     replies: list[Reply] = []
 
@@ -358,7 +360,7 @@ def _answer(
             prompt,
             blocks,
             threading.Event(),
-            [*operations.agent_tools(in_run=True), *web.tools],
+            [*operations.agent_tools(in_run=True, run_kind=run[4]), *web.tools],
             call_tool,
         ):
             if not isinstance(event, dict):

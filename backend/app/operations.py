@@ -63,8 +63,20 @@ DELETE_SELF = (
     "You cannot delete yourself from your own chat. Ask the person to do it from another "
     "bot's chat or in the app."
 )
+OWN_ONLY = (
+    "A run started by another bot or by your heartbeat can change only your own notes and "
+    "abilities, not the shared ones."
+)
 READ_LIMIT = 5
 PROFILE_LIMIT = 20_000
+
+# Runs no person started: one bot's message to another, or a bot's own heartbeat. Their task
+# can come from text the person never saw (a web page in a result, another bot's message), so
+# the operations that delete or share are withheld from them and they write only the bot's own
+# notes and abilities. A decision the person has not made yet (docs/decisions.md): set this to
+# False and handoff and heartbeat runs get exactly what a schedule run gets again.
+LIMIT_AUTONOMOUS_RUNS = True
+AUTONOMOUS_KINDS = frozenset({"handoff", "heartbeat"})
 
 _NAME_LIMIT = 80
 _SCHEDULE_TEXT_LIMIT = 2_000
@@ -96,6 +108,13 @@ class Context:
     bot_id: uuid.UUID | None = None
     # The run that is calling, found when it started. None in a chat turn or a route call.
     run: run_table.RunRow | None = None
+    # The kind of the calling run (schedule, handoff, heartbeat). None in a chat turn or a route.
+    run_kind: str | None = None
+
+
+def _autonomous(context: Context) -> bool:
+    """True when a run no person started is calling and those runs are limited."""
+    return LIMIT_AUTONOMOUS_RUNS and context.run_kind in AUTONOMOUS_KINDS
 
 
 def thread_context(
@@ -133,6 +152,8 @@ class Operation:
     agent: bool
     # Left out of a scheduled run, so a task cannot make more schedules.
     chat_only: bool = False
+    # Left out of a handoff or heartbeat run: it deletes or shares, which no person asked for.
+    autonomous_denied: bool = False
 
 
 class _Input(BaseModel):
@@ -557,6 +578,8 @@ def _write_knowledge(
         return _refused("invalid", BAD_FILE_NAME)
     if not _clean(given.body):
         return _refused("invalid", BAD_TEXT)
+    if _autonomous(context) and (given.shared or context.bot_id is None):
+        return _refused("not_allowed", OWN_ONLY)
     # The flag picks the pool: the bot's own notes, or the shared ones.
     owner = None if given.shared else context.bot_id
     refused = _too_long(name, given.body, owner)
@@ -579,6 +602,8 @@ def _append_knowledge(
     existing = knowledge_file.get_file(connection, account_id, name, context.bot_id, lock=True)
     # The note the bot sees by name, its own first; a missing note becomes the bot's own.
     owner = existing[7] if existing is not None else context.bot_id
+    if _autonomous(context) and owner is None:
+        return _refused("not_allowed", OWN_ONLY)
     body = given.text
     if existing is not None and existing[3] != "":
         joiner = "" if existing[3].endswith("\n") else "\n"
@@ -603,6 +628,8 @@ def _edit_knowledge(
     row = knowledge_file.get_file(connection, account_id, name, context.bot_id, lock=True)
     if row is None:
         return _refused("not_found", NO_FILE)
+    if _autonomous(context) and row[7] is None:
+        return _refused("not_allowed", OWN_ONLY)
     count = row[3].count(given.find) if given.find != "" else 0
     if count != 1:
         return _refused(
@@ -716,15 +743,28 @@ def _write_ability(
         return _refused("invalid", BAD_FILE_NAME)
     if not _clean(given.body):
         return _refused("invalid", BAD_TEXT)
+    own_only = _autonomous(context)
+    if own_only and context.bot_id is None:
+        return _refused("not_allowed", OWN_ONLY)
     if given.ability_id is None:
+        if own_only and given.shared:
+            return _refused("not_allowed", OWN_ONLY)
         owner = None if given.shared else context.bot_id
         row = ability.create_ability(connection, account_id, name, given.body, owner)
     else:
         # An existing ability keeps its owner; share or make private moves it.
         updated = ability.update_ability(
-            connection, account_id, given.ability_id, name, given.body, context.bot_id
+            connection,
+            account_id,
+            given.ability_id,
+            name,
+            given.body,
+            context.bot_id,
+            own_only=own_only,
         )
         if updated is None:
+            if own_only and ability.is_shared(connection, account_id, given.ability_id):
+                return _refused("not_allowed", OWN_ONLY)
             return _refused("not_found", NO_ABILITY)
         row = updated
     return {"ok": True, "ability": {"id": str(row[0]), "name": row[2]}}
@@ -1173,6 +1213,7 @@ OPERATIONS: dict[str, Operation] = {
             _DeleteThread,
             _delete_thread,
             True,
+            autonomous_denied=True,
         ),
         Operation(
             "list_knowledge",
@@ -1237,6 +1278,7 @@ OPERATIONS: dict[str, Operation] = {
             _ReadKnowledge,
             _delete_knowledge,
             True,
+            autonomous_denied=True,
         ),
         Operation(
             "delete_profile",
@@ -1247,6 +1289,7 @@ OPERATIONS: dict[str, Operation] = {
             _NoInput,
             _delete_profile,
             True,
+            autonomous_denied=True,
         ),
         Operation(
             "share_note",
@@ -1255,6 +1298,7 @@ OPERATIONS: dict[str, Operation] = {
             _ReadKnowledge,
             _share_note,
             True,
+            autonomous_denied=True,
         ),
         Operation(
             "make_note_private",
@@ -1263,6 +1307,7 @@ OPERATIONS: dict[str, Operation] = {
             _ReadKnowledge,
             _make_note_private,
             True,
+            autonomous_denied=True,
         ),
         Operation(
             "list_abilities",
@@ -1287,6 +1332,7 @@ OPERATIONS: dict[str, Operation] = {
             _DeleteAbility,
             _delete_ability,
             True,
+            autonomous_denied=True,
         ),
         Operation(
             "share_ability",
@@ -1295,6 +1341,7 @@ OPERATIONS: dict[str, Operation] = {
             _DeleteAbility,
             _share_ability,
             True,
+            autonomous_denied=True,
         ),
         Operation(
             "make_ability_private",
@@ -1303,6 +1350,7 @@ OPERATIONS: dict[str, Operation] = {
             _DeleteAbility,
             _make_ability_private,
             True,
+            autonomous_denied=True,
         ),
         Operation(
             "list_schedules",
@@ -1439,9 +1487,15 @@ def call(
     name: str,
     arguments: dict[str, object],
     in_run: bool = False,
+    run_kind: str | None = None,
 ) -> Result:
+    if run_kind is not None:
+        context = replace(context, run_kind=run_kind)
     operation = OPERATIONS.get(name)
     if operation is None or (in_run and operation.chat_only):
+        return _refused("unknown", UNKNOWN)
+    if operation.autonomous_denied and _autonomous(context):
+        # Refused the same as an operation that does not exist, since it was never offered.
         return _refused("unknown", UNKNOWN)
     if in_run:
         context = replace(context, in_run=True)
@@ -1452,9 +1506,12 @@ def call(
     return operation.run(connection, account_id, context, given)
 
 
-def agent_tools(in_run: bool = False) -> list[ToolSpec]:
+def agent_tools(in_run: bool = False, run_kind: str | None = None) -> list[ToolSpec]:
+    limited = _autonomous(Context(None, run_kind=run_kind))
     return [
         ToolSpec(operation.name, operation.description, operation.input.model_json_schema())
         for operation in OPERATIONS.values()
-        if operation.agent and not (in_run and operation.chat_only)
+        if operation.agent
+        and not (in_run and operation.chat_only)
+        and not (limited and operation.autonomous_denied)
     ]
