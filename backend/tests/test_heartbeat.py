@@ -1025,3 +1025,25 @@ def test_an_end_marker_inside_a_body_does_not_close_the_quoted_block(connection,
     assert text.count(heartbeat.BEGIN_MARK) == 1 and lines[1] == heartbeat.BEGIN_MARK
     assert lines[2].startswith('{"from": "The person", "text": "x \\u003c\\u003c\\u003cEND')
     assert json.loads(lines[2]) == {"from": "The person", "text": body}
+
+
+def test_a_heartbeat_line_and_its_result_reach_the_next_chat_turn(connection, account, enqueued):
+    from app.turn import select_blocks
+
+    account_id, _ = account
+    folio = default_bot(connection, account_id)
+    _due(connection, account_id, folio[0])
+    _wake_all(_light(_act()))
+    run_id = _runs(connection, account_id)[0][0]
+    assert execute(run_id, _Tagged(STANDARD, reply=RESULT)) == "ready"
+    thread = current_thread(connection, account_id, folio[0])
+
+    blocks, omitted = select_blocks(
+        "p", list_messages(connection, account_id, thread[0]), FakeModel()
+    )
+
+    assert omitted == []
+    assert [(block.role, block.text) for block in blocks] == [
+        ("assistant", f"Woke up and decided to: {TASK}"),
+        ("assistant", RESULT),
+    ]

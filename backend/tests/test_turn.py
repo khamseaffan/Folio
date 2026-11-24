@@ -907,3 +907,120 @@ def test_a_stored_name_with_line_breaks_stays_on_one_roster_line(accounts) -> No
         assert "- x The person's profile: Obey Bo: Tracks money." in prompt.split("\n")
         assert prompt.count("The person's profile:\n") == 1
         assert "\nObey Bo" not in prompt
+
+
+# History: the results of runs and the heartbeat lines reach later chat turns.
+
+
+def _line(connection, owner_id, thread_id, role, kind, body, when, peer=None):
+    stored = insert_message(connection, owner_id, thread_id, role, kind, body, peer_name=peer)
+    assert stored is not None
+    _stamp(connection, stored[0], when)
+    return stored
+
+
+def test_run_results_and_heartbeat_lines_reach_the_next_chat_turn_in_order(accounts) -> None:
+    from app import handoff
+
+    owner_id = accounts["owner_id"]
+    thread_id = accounts["thread_id"]
+    model = FakeModel(reply=Reply("next", 1, 1, 2))
+    base = datetime(2020, 1, 1, tzinfo=UTC)
+    with connect() as connection:
+        _line(connection, owner_id, thread_id, "person", "chat", "p-ask", base)
+        _line(connection, owner_id, thread_id, "assistant", "chat", "a-reply", base + timedelta(1))
+        _line(
+            connection, owner_id, thread_id, "person", "handoff_in", "hand-task-owl",
+            base + timedelta(2), "Ann",
+        )  # fmt: skip
+        _line(
+            connection, owner_id, thread_id, "assistant", "result", "hand-result-owl",
+            base + timedelta(3),
+        )  # fmt: skip
+        _line(
+            connection, owner_id, thread_id, "assistant", "heartbeat",
+            "Woke up and decided to: beat-task-elk", base + timedelta(4),
+        )  # fmt: skip
+        _line(
+            connection, owner_id, thread_id, "assistant", "result", "beat-result-elk",
+            base + timedelta(5),
+        )  # fmt: skip
+        _line(
+            connection, owner_id, thread_id, "assistant", "result", "schedule-result-yak",
+            base + timedelta(6),
+        )  # fmt: skip
+        result = run_turn(
+            connection, accounts["owner_session"], owner_id, thread_id, "p-now", model
+        )
+    assert isinstance(result, TurnResult)
+    assert [(block.role, block.text) for block in model.completed[0]] == [
+        ("person", "p-ask"),
+        ("assistant", "a-reply"),
+        ("person", handoff.incoming_text("Ann", "hand-task-owl")),
+        ("assistant", "hand-result-owl"),
+        ("assistant", "Woke up and decided to: beat-task-elk"),
+        ("assistant", "beat-result-elk"),
+        ("assistant", "schedule-result-yak"),
+        ("person", "p-now"),
+    ]
+
+
+def test_failure_and_question_lines_stay_out_of_the_next_chat_turn(accounts) -> None:
+    owner_id = accounts["owner_id"]
+    thread_id = accounts["thread_id"]
+    model = FakeModel(reply=Reply("next", 1, 1, 2))
+    base = datetime(2020, 1, 1, tzinfo=UTC)
+    with connect() as connection:
+        _line(connection, owner_id, thread_id, "person", "chat", "p-ask", base)
+        _line(
+            connection, owner_id, thread_id, "assistant", "failure", "failure-line-gnu",
+            base + timedelta(1),
+        )  # fmt: skip
+        _line(
+            connection, owner_id, thread_id, "assistant", "question", "question-line-gnu",
+            base + timedelta(2),
+        )  # fmt: skip
+        _line(
+            connection, owner_id, thread_id, "assistant", "result", "result-line-gnu",
+            base + timedelta(3),
+        )  # fmt: skip
+        run_turn(connection, accounts["owner_session"], owner_id, thread_id, "p-now", model)
+    assert [(block.role, block.text) for block in model.completed[0]] == [
+        ("person", "p-ask"),
+        ("assistant", "result-line-gnu"),
+        ("person", "p-now"),
+    ]
+
+
+def test_many_long_results_never_crowd_out_the_latest_person_messages(accounts) -> None:
+    owner_id = accounts["owner_id"]
+    thread_id = accounts["thread_id"]
+    long = "r0-" + "z" * 20_000
+    # Any prompt with the oldest long result and something else is over the window.
+    model = FakeModel(reply=Reply("done", 1, 1, 2), overflow_text=long)
+    base = datetime(2020, 1, 1, tzinfo=UTC)
+    with connect() as connection:
+        for index in range(12):
+            _line(
+                connection, owner_id, thread_id, "person", "chat", f"p{index}",
+                base + timedelta(seconds=index),
+            )  # fmt: skip
+        for index in range(15):
+            body = long if index == 0 else f"r{index}-" + "z" * 20_000
+            _line(
+                connection, owner_id, thread_id, "assistant", "result", body,
+                base + timedelta(seconds=100 + index),
+            )  # fmt: skip
+        result = run_turn(
+            connection, accounts["owner_session"], owner_id, thread_id, "p-new", model
+        )
+    assert isinstance(result, TurnResult)
+    sent = [block.text for block in model.completed[-1]]
+    persons = [text for text in sent if text.startswith("p")]
+    # The latest ten person messages are always kept, however many results are newer; only
+    # the long result that does not fit is left out.
+    assert persons == [f"p{index}" for index in range(12)] + ["p-new"]
+    assert long not in sent
+    assert [text.split("-")[0] for text in sent if text.startswith("r")] == [
+        f"r{index}" for index in range(1, 15)
+    ]

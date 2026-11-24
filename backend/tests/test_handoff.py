@@ -570,3 +570,23 @@ def test_the_thread_route_answers_the_true_kinds_with_the_peer(connection, accou
     # The stored rows keep their real kinds.
     assert (sent[0][4], sent[0][5]) == ("assistant", "handoff_out")
     assert (got[0][4], got[0][5]) == ("person", "handoff_in")
+
+
+def test_a_handoff_and_its_result_reach_the_next_chat_turn_in_order(connection, account, enqueued):
+    account_id, _ = account
+    folio, ann = _team(connection, account_id)
+    _send(connection, account_id, _chat_context(connection, account_id, folio), "Ann")
+    run_id = _handoff_runs(connection, account_id)[0][0]
+    assert execute(run_id, FakeModel(reply=RESULT)) == "ready"
+    thread = current_thread(connection, account_id, ann[0])
+
+    blocks, omitted = select_blocks(
+        "p", list_messages(connection, account_id, thread[0]), FakeModel()
+    )
+
+    # The answer follows the request, so the request is never left looking open.
+    assert omitted == []
+    assert [(block.role, block.text) for block in blocks] == [
+        ("person", handoff.incoming_text("Folio", TEXT)),
+        ("assistant", RESULT),
+    ]
