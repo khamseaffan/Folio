@@ -33,7 +33,7 @@ from app.bot import (
     BotError,
     BotRow,
     create_bot,
-    default_bot,
+    default_bot_or_repair,
     delete_bot,
     ensure_default_bot,
     get_bot,
@@ -539,7 +539,7 @@ def _operate(
         with connect() as connection:
             # COMPAT(bots): a route call names no bot, so it acts as the account's default bot;
             # the cleanup change passes the bot.
-            folio = default_bot(connection, account_id)
+            folio = default_bot_or_repair(connection, account_id)
             result = operations.call(
                 connection,
                 account_id,
@@ -570,7 +570,7 @@ def _viewer(
         # COMPAT(bots): the website passes ?bot= from Task 9; an old website still open during
         # the rollout sends none and sees the default bot's notes and the shared ones. The
         # cleanup change makes ?bot= required.
-        folio = default_bot(connection, account_id)
+        folio = default_bot_or_repair(connection, account_id)
         return folio[0], folio[2]
     parsed = _parse_uuid(raw)
     found = get_bot(connection, account_id, parsed) if parsed is not None else None
@@ -711,13 +711,17 @@ def get_bots(request: Request) -> Response:
     _, account_id = opened
     try:
         with connect() as connection:
-            # Reading a bot's current thread can make a missing one, so this commits.
-            ensure_default_bot(connection, account_id)
+            # Every tab polls this, so the usual answer is a plain read with no row lock. Only an
+            # account with no bot, or a bot without a current thread, takes the repair path,
+            # which locks rows and writes, and this connection commits it.
             rows = list_bots(connection, account_id)
-            if any(row[6] is None for row in rows):
-                for row in rows:
-                    bot_current_thread(connection, account_id, row[0])
+            if not rows or any(row[6] is None for row in rows):
+                ensure_default_bot(connection, account_id)
                 rows = list_bots(connection, account_id)
+                if any(row[6] is None for row in rows):
+                    for row in rows:
+                        bot_current_thread(connection, account_id, row[0])
+                    rows = list_bots(connection, account_id)
             working = run.bots_in_flight(connection, account_id)
     except Exception:
         return _down()

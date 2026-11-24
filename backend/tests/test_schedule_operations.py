@@ -284,7 +284,10 @@ def test_tools_are_described_and_hide_the_account_id():
     description = specs["write_schedule"].description
     assert "time zone" in description
     assert "ISO 8601" in description
-    assert "thread of this conversation" in description
+    # A schedule belongs to the bot and fires into its one conversation.
+    assert "work this bot does by itself" in description
+    assert "belongs to this bot and fires into this bot's conversation" in description
+    assert "Folio" not in description
 
 
 def test_a_run_gets_only_the_list_tool(connection, account):

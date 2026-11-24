@@ -392,11 +392,17 @@ def run_heartbeats(
     counts: dict[str, int],
     budget_seconds: float = BUDGET_SECONDS,
     clock: Callable[[], float] = time.monotonic,
+    started: float | None = None,
 ) -> None:
-    """Wake due bots one at a time until none is due or the time budget is spent."""
+    """Wake due bots one at a time until none is due or the time budget is spent.
+
+    The budget runs from `started`, the start of the tick on the same clock, so the time the
+    schedules and the recovery took counts too. Without it, the budget runs from now.
+    """
     for key in COUNT_KEYS:
         counts.setdefault(key, 0)
-    started = clock()
+    if started is None:
+        started = clock()
     for _ in range(MAX_WAKES_PER_TICK):
         if clock() - started >= budget_seconds:
             break

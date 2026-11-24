@@ -635,3 +635,22 @@ def test_ordinary_spaces_accents_and_emoji_stay_allowed(account_id):
     with connect() as connection:
         for name in ("Mary Ann", "Zo\u00eb", "Fox \U0001f98a", "Family \U0001f468\u200d\U0001f469"):
             assert bot.create_bot(connection, account_id, name)[2] == name
+
+
+def test_a_legacy_thread_of_an_account_with_no_bot_gets_a_new_folio(account_id):
+    from app import operations
+
+    with connect() as connection:
+        # An account left with no bot by old code during the rollout, with a legacy thread.
+        connection.execute("DELETE FROM bot WHERE account_id = %s", (account_id,))
+        legacy = thread.create_thread(connection, account_id, "Old", None)
+
+        context = operations.thread_context(connection, account_id, legacy[0])
+
+        folio = bot.default_bot(connection, account_id)
+        assert context.bot_id == folio[0]
+        assert folio[2] == "Folio"
+        assert bot.current_thread(connection, account_id, folio[0]) is not None
+    with connect() as connection:
+        # The repair was committed.
+        assert [row[0] for row in bot.list_bots(connection, account_id)] == [folio[0]]

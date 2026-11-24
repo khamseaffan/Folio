@@ -341,6 +341,20 @@ def ensure_default_bot(connection: psycopg.Connection, account_id: uuid.UUID) ->
     return create_bot(connection, account_id, DEFAULT_NAME)
 
 
+def default_bot_or_repair(connection: psycopg.Connection, account_id: uuid.UUID) -> BotRow:
+    """The default bot, made first when the account has none.
+
+    COMPAT(bots): only an account left with no bot by old code during the rollout lacks one;
+    the rollout-only callers (a route with no bot, a legacy thread) use this, and the cleanup
+    change that removes them removes it. The usual answer is a plain read; the repair locks the
+    account row and writes, so the caller's connection must commit.
+    """
+    try:
+        return default_bot(connection, account_id)
+    except RuntimeError:
+        return ensure_default_bot(connection, account_id)
+
+
 def bot_for_thread(
     connection: psycopg.Connection, account_id: uuid.UUID, thread_id: uuid.UUID
 ) -> BotRow | None:

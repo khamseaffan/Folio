@@ -87,6 +87,71 @@ def test_bots_route_repairs_a_missing_current_thread_and_commits_it(client, emai
         assert str(bot.default_bot(connection, account)[6]) == listed[0]["current_thread_id"]
 
 
+def test_a_normal_poll_reads_the_bots_without_a_row_lock(client, email, monkeypatch):
+    client.post("/bots", json={"name": "Scout", "job": "Find things"})
+
+    def locked(*args, **kwargs):
+        raise AssertionError("the poll took the repair path, which locks rows")
+
+    # Both repair steps take a FOR UPDATE lock (the account row, then the bot row).
+    monkeypatch.setattr("app.main.ensure_default_bot", locked)
+    monkeypatch.setattr("app.bot._with_current_thread", locked)
+    monkeypatch.setattr("app.main.bot_current_thread", locked)
+
+    answered = client.get("/bots")
+
+    assert answered.status_code == 200
+    assert [item["name"] for item in answered.json()] == ["Folio", "Scout"]
+    assert all(item["current_thread_id"] is not None for item in answered.json())
+
+
+def test_bots_route_makes_folio_for_an_account_with_no_bot(client, email):
+    account = _account_id(email)
+    with connect() as connection:
+        connection.execute("DELETE FROM bot WHERE account_id = %s", (account,))
+
+    listed = client.get("/bots").json()
+
+    assert [item["name"] for item in listed] == ["Folio"]
+    assert listed[0]["current_thread_id"] is not None
+    with connect() as connection:
+        stored = connection.execute(
+            "SELECT name, current_thread_id FROM bot WHERE account_id = %s", (account,)
+        ).fetchall()
+    assert [(row[0], str(row[1])) for row in stored] == [("Folio", listed[0]["current_thread_id"])]
+
+
+def test_a_route_without_a_bot_repairs_an_account_with_no_bot(client, email):
+    account = _account_id(email)
+    with connect() as connection:
+        connection.execute("DELETE FROM bot WHERE account_id = %s", (account,))
+
+    knowledge = client.get("/knowledge")
+
+    assert knowledge.status_code == 200
+    assert knowledge.json() == []
+    with connect() as connection:
+        names = [row[2] for row in bot.list_bots(connection, account)]
+    assert names == ["Folio"]
+
+
+def test_deleting_a_legacy_thread_repairs_an_account_with_no_bot(client, email):
+    from app import thread
+
+    account = _account_id(email)
+    with connect() as connection:
+        connection.execute("DELETE FROM bot WHERE account_id = %s", (account,))
+        legacy = thread.create_thread(connection, account, "Old", None)
+
+    deleted = client.delete(f"/threads/{legacy[0]}")
+
+    assert deleted.status_code == 204
+    with connect() as connection:
+        assert thread.get_thread(connection, account, legacy[0]) is None
+        names = [row[2] for row in bot.list_bots(connection, account)]
+    assert names == ["Folio"]
+
+
 def test_bots_route_needs_a_session(monkeypatch):
     anonymous = TestClient(app)
     assert anonymous.get("/bots").status_code == 401

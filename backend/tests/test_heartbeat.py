@@ -921,6 +921,55 @@ def test_a_spent_budget_starts_no_wake(connection, account, enqueued):
     assert _runs(connection, account_id) == []
 
 
+def test_the_budget_is_measured_from_the_start_of_the_tick(connection, account, enqueued):
+    account_id, _ = account
+    folio = default_bot(connection, account_id)
+    _due(connection, account_id, folio[0])
+    was = _next_at(connection, folio[0])
+    light = _light(_act())
+    counts = _counts()
+
+    # The tick started at 0; the schedules and the recovery took 40 seconds before the wakes.
+    heartbeat.run_heartbeats(
+        light,
+        counts,
+        budget_seconds=heartbeat.BUDGET_SECONDS,
+        clock=_Clock(40.0),
+        started=0.0,
+    )
+
+    assert counts == _full(due=1, deferred=1)
+    assert light.seen == []
+    assert _next_at(connection, folio[0]) == was
+
+
+def test_a_tick_hands_its_own_start_to_the_heartbeats(connection, account, enqueued):
+    account_id, _ = account
+    folio = default_bot(connection, account_id)
+    _due(connection, account_id, folio[0])
+    was = _next_at(connection, folio[0])
+    light = _light(_act())
+
+    # The first reading is the tick's start; every later one is 40 seconds on.
+    counts = tick(_Tagged(STANDARD), light, clock=_Clock(0.0, 40.0))
+
+    assert {key: counts[key] for key in _full()} == _full(due=1, deferred=1)
+    assert light.seen == []
+    assert _next_at(connection, folio[0]) == was
+
+
+def test_a_tick_with_time_left_still_wakes(connection, account, enqueued):
+    account_id, _ = account
+    folio = default_bot(connection, account_id)
+    _due(connection, account_id, folio[0])
+    light = _light(_sleep())
+
+    counts = tick(_Tagged(STANDARD), light, clock=_Clock(0.0, 39.0))
+
+    assert {key: counts[key] for key in _full()} == _full(due=1, slept=1)
+    assert len(light.seen) == 1
+
+
 # Late re-checks
 
 

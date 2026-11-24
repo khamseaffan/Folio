@@ -2,6 +2,7 @@ import logging
 import threading
 import time
 import uuid
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 
 import psycopg
@@ -256,8 +257,14 @@ def _recover_queued(counts: dict[str, int]) -> None:
             counts["requeued"] += 1
 
 
-def tick(model: Model, light: Model | None = None) -> dict[str, int]:
+def tick(
+    model: Model,
+    light: Model | None = None,
+    clock: Callable[[], float] = time.monotonic,
+) -> dict[str, int]:
     # The heartbeat check uses the light tier; a caller with one model uses it for both.
+    # The heartbeats' time budget runs from here, so the whole tick stays inside its deadline.
+    started = clock()
     counts = {"due": 0, "started": 0, "skipped": 0, "held": 0, "stuck": 0, "requeued": 0}
     counts.update(dict.fromkeys(heartbeat.COUNT_KEYS, 0))
     with connect() as connection:
@@ -278,7 +285,9 @@ def tick(model: Model, light: Model | None = None) -> dict[str, int]:
         _log.error("queued runs could not be recovered: %s", type(error).__name__)
     # Last, and within their own time budget, so slow wake checks never starve the recovery.
     try:
-        heartbeat.run_heartbeats(light if light is not None else model, counts)
+        heartbeat.run_heartbeats(
+            light if light is not None else model, counts, clock=clock, started=started
+        )
     except Exception as error:
         _log.error("heartbeats could not be claimed: %s", type(error).__name__)
     return counts

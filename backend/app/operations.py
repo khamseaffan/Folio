@@ -140,7 +140,7 @@ def thread_context(
         return Context(thread_id, turn)
     # COMPAT(bots): a legacy thread without a bot acts as the default bot; the cleanup change
     # that makes thread.bot_id required removes this.
-    return Context(thread_id, turn, bot_id=bot.default_bot(connection, account_id)[0])
+    return Context(thread_id, turn, bot_id=bot.default_bot_or_repair(connection, account_id)[0])
 
 
 @dataclass(frozen=True)
@@ -1362,9 +1362,10 @@ OPERATIONS: dict[str, Operation] = {
         ),
         Operation(
             "write_schedule",
-            "Create a schedule, or replace the one with the given id. A schedule is work Folio "
-            "does by itself at a time the person names, and it writes the result in a thread. "
-            "A new schedule belongs to the thread of this conversation. Put the person's time "
+            "Create a schedule, or replace the one with the given id. A schedule is work this "
+            "bot does by itself at a time the person names. A new schedule belongs to this bot "
+            "and fires into this bot's conversation, where it writes the result. Put the "
+            "person's time "
             "zone into when_text, for example 'every weekday at 09:00, America/New_York'. "
             "Give next_run_at as the next time it should run, in ISO 8601 with an offset, "
             "in the future.",
