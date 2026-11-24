@@ -798,3 +798,77 @@ def test_two_senders_to_different_bots_at_once_keep_the_account_open_count_exact
     assert {row[0] for row in runs if row[3] == 0} == {
         row[0] for row in runs if row[0] != sent[0][0]
     }
+
+
+def test_a_current_thread_repair_and_a_send_at_once_do_not_deadlock(
+    connection, account, enqueued, monkeypatch
+):
+    """A repair (a bot that lost its current thread) and a send to that bot, interleaved.
+
+    The repair pauses after taking its locks and before it inserts the new thread; the send
+    starts in that pause. Every writer takes the account row first, then bot rows, so the send
+    waits for the repair to commit. With the bot row taken first, the repair's insert would wait
+    on the send's account lock while the send waits on the bot row, and Postgres would abort one
+    side with a deadlock error. Both connections run one transaction each, with a lock timeout,
+    so a regression fails fast instead of hanging.
+    """
+    import threading
+    import time
+
+    from app import bot as bot_module
+
+    account_id, _ = account
+    folio, ann = _team(connection, account_id)
+    connection.execute(
+        "UPDATE bot SET current_thread_id = NULL WHERE id = %s AND account_id = %s",
+        (ann[0], account_id),
+    )
+    ann_lost = (*ann[:6], None, ann[7])
+    paused = threading.Event()
+    real_create = bot_module.thread.create_thread
+    first = [True]
+
+    def slow_create(*args, **kwargs):
+        if first[0]:
+            first[0] = False
+            paused.set()
+            # Long enough for the send to take every lock it can before the insert.
+            time.sleep(1.5)
+        return real_create(*args, **kwargs)
+
+    monkeypatch.setattr(bot_module.thread, "create_thread", slow_create)
+    outcomes: dict[str, object] = {}
+
+    def repair():
+        try:
+            with connect() as opened:
+                opened.execute("SET lock_timeout = '10s'")
+                outcomes["repair"] = current_thread(opened, account_id, ann[0])
+        except Exception as error:  # noqa: BLE001
+            outcomes["repair"] = error
+
+    def send():
+        try:
+            assert paused.wait(10)
+            with connect() as opened:
+                opened.execute("SET lock_timeout = '10s'")
+                outcomes["send"] = handoff.send(opened, account_id, folio, ann_lost, TEXT, None)
+        except Exception as error:  # noqa: BLE001
+            outcomes["send"] = error
+
+    workers = [threading.Thread(target=repair), threading.Thread(target=send)]
+    for worker in workers:
+        worker.start()
+    for worker in workers:
+        worker.join(30)
+    assert not any(worker.is_alive() for worker in workers)
+
+    assert not isinstance(outcomes["repair"], Exception), outcomes["repair"]
+    assert not isinstance(outcomes["send"], Exception), outcomes["send"]
+    repaired = outcomes["repair"]
+    assert repaired is not None
+    # One new current thread, which the send's received line landed in.
+    assert current_thread(connection, account_id, ann[0])[0] == repaired[0]
+    assert [row[:3] for row in _messages(connection, account_id, ann[0])] == [
+        ("person", "handoff_in", TEXT)
+    ]

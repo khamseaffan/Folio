@@ -146,6 +146,11 @@ def _with_current_thread(connection: psycopg.Connection, row: BotRow) -> BotRow:
     """
     if row[6] is not None:
         return row
+    # The account row first, then the bot row: the one lock order of every writer (send,
+    # create, rename, delete, ensure_default_bot). Taking the bot row first would deadlock with a
+    # send that holds the account row and waits on this bot, because the thread insert below
+    # takes a key-share lock on the account row. A caller that already holds it keeps it.
+    connection.execute("SELECT id FROM account WHERE id = %s FOR UPDATE", (row[1],))
     locked = connection.execute(
         f"""
         SELECT {_COLUMNS}
