@@ -111,7 +111,8 @@ def test_the_list_holds_only_the_callers_reports_newest_first(monkeypatch, email
     assert listed.status_code == 200
     body = listed.json()
     assert [item["id"] for item in body] == [str(second[0]), str(first[0])]
-    assert set(body[0]) == {"id", "name", "question", "created_at"}
+    assert set(body[0]) == {"id", "name", "question", "created_at", "bot_name"}
+    assert body[0]["bot_name"] is None
     assert body[0]["name"] == "Second" and body[0]["question"] == "Which is better?"
     assert [item["id"] for item in other_client.get("/reports").json()] == [str(theirs[0])]
 
@@ -130,6 +131,7 @@ def test_one_report_with_its_sources(monkeypatch, email):
         "body": "The body.",
         "stop_note": "It stopped.",
         "created_at": report[11].isoformat(),
+        "bot_name": None,
         "sources": [
             {
                 "position": 1,
@@ -194,3 +196,37 @@ def test_no_route_writes_a_report(monkeypatch, email, method):
 
     kept = client.get(f"/reports/{report[0]}")
     assert kept.status_code == 200 and kept.json()["name"] == "Heat pumps"
+
+
+def test_reports_say_which_bot_wrote_them(monkeypatch, email):
+    from app.bot import create_bot, default_bot, delete_bot
+
+    client = _sign_in(monkeypatch, email)
+    account_id = _account_id(email)
+    untagged = _make_report(email, "Untagged")
+    with connect() as connection:
+        folio = default_bot(connection, account_id)
+        ann = create_bot(connection, account_id, "Ann", "")
+        gone = create_bot(connection, account_id, "Gone", "")
+        made = {}
+        for label, owner in (("Folio's", folio[0]), ("Ann's", ann[0]), ("Gone's", gone[0])):
+            run = create_run(connection, account_id, None, None, "research", "q")
+            assert run is not None
+            made[label] = create_report(
+                connection, account_id, run[0], None, label, "Q?", "B.", "", [], owner
+            )
+        delete_bot(connection, account_id, gone[0])
+
+    listed = {item["name"]: item for item in client.get("/reports").json()}
+
+    assert {name: item["bot_name"] for name, item in listed.items()} == {
+        "Untagged": None,
+        "Folio's": "Folio",
+        "Ann's": "Ann",
+        "Gone's": None,
+    }
+    assert set(listed["Ann's"]) == {"id", "name", "question", "created_at", "bot_name"}
+    for label, expected in (("Folio's", "Folio"), ("Ann's", "Ann"), ("Gone's", None)):
+        detail = client.get(f"/reports/{made[label][0]}").json()
+        assert detail["bot_name"] == expected
+    assert client.get(f"/reports/{untagged[0]}").json()["bot_name"] is None

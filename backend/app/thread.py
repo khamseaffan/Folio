@@ -120,13 +120,13 @@ def list_threads(connection: psycopg.Connection, account_id: uuid.UUID) -> list[
 
 def list_threads_with_latest(
     connection: psycopg.Connection, account_id: uuid.UUID
-) -> list[tuple[uuid.UUID, str, datetime, datetime | None]]:
+) -> list[tuple[uuid.UUID, str, datetime, datetime | None, uuid.UUID | None]]:
     # Imported here because message imports this module.
     from app.message import apply as apply_message
 
     apply(connection)
     apply_message(connection)
-    # id, name, created_at, and the time of the newest message, which is null with none.
+    # id, name, created_at, the time of the newest message (null with none), and the bot.
     rows = connection.execute(
         """
         SELECT t.id,
@@ -137,7 +137,8 @@ def list_threads_with_latest(
                    FROM message m
                    WHERE m.thread_id = t.id
                      AND m.account_id = t.account_id
-               )
+               ),
+               t.bot_id
         FROM thread t
         WHERE t.account_id = %s
         ORDER BY t.created_at ASC

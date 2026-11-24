@@ -2,6 +2,7 @@ import logging
 import threading
 import time
 import uuid
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 
 import psycopg
@@ -30,7 +31,7 @@ from app.run import (
     start_attempt,
     stuck_runs,
 )
-from app.schedule import ScheduleRow, due_schedules, set_next_run
+from app.schedule import ScheduleRow, due_schedules, park_schedule, set_next_run
 from app.scheduled_web import MAX_PAGES, MAX_SEARCHES, ScheduledWeb
 from app.search import Search
 from app.thread import get_thread
@@ -152,8 +153,13 @@ def _fire(model: Model, schedule: ScheduleRow, counts: dict[str, int]) -> None:
     if due_at is None:
         return
     if bot_id is None and thread_id is None:
-        # COMPAT(bots): only a row made by old code can lack both; there is nowhere to run it.
-        _log.error("schedule %s has no bot and no thread, so it was skipped", schedule_id)
+        # COMPAT(bots): only a row made by old code after the migration can lack both; there is
+        # nowhere to run it, so it is parked (no next time) and counted as skipped once.
+        with connect() as connection:
+            parked = park_schedule(connection, schedule_id)
+        if parked:
+            counts["skipped"] += 1
+            _log.error("schedule %s has no bot and no thread, so it was parked", schedule_id)
         return
     with connect() as connection:
         state = _blocked(connection, account_id)
@@ -256,8 +262,14 @@ def _recover_queued(counts: dict[str, int]) -> None:
             counts["requeued"] += 1
 
 
-def tick(model: Model, light: Model | None = None) -> dict[str, int]:
+def tick(
+    model: Model,
+    light: Model | None = None,
+    clock: Callable[[], float] = time.monotonic,
+) -> dict[str, int]:
     # The heartbeat check uses the light tier; a caller with one model uses it for both.
+    # The heartbeats' time budget runs from here, so the whole tick stays inside its deadline.
+    started = clock()
     counts = {"due": 0, "started": 0, "skipped": 0, "held": 0, "stuck": 0, "requeued": 0}
     counts.update(dict.fromkeys(heartbeat.COUNT_KEYS, 0))
     with connect() as connection:
@@ -278,7 +290,9 @@ def tick(model: Model, light: Model | None = None) -> dict[str, int]:
         _log.error("queued runs could not be recovered: %s", type(error).__name__)
     # Last, and within their own time budget, so slow wake checks never starve the recovery.
     try:
-        heartbeat.run_heartbeats(light if light is not None else model, counts)
+        heartbeat.run_heartbeats(
+            light if light is not None else model, counts, clock=clock, started=started
+        )
     except Exception as error:
         _log.error("heartbeats could not be claimed: %s", type(error).__name__)
     return counts
@@ -313,7 +327,9 @@ def _answer(
     turn = operations.Turn(opened=set())
     # The bot is found once when the run starts, so a thread deleted during the run cannot
     # turn the bot's writes shared. The run is kept, so its handoffs are counted and chained.
-    context = operations.Context(thread_id, turn, bot_id=bot_id, run=run)
+    # The run kind decides what the run may do: a handoff or heartbeat run, which no person
+    # started, cannot delete or share and writes only the bot's own notes.
+    context = operations.Context(thread_id, turn, bot_id=bot_id, run=run, run_kind=run[4])
     parts: list[str] = []
     replies: list[Reply] = []
 
@@ -358,7 +374,7 @@ def _answer(
             prompt,
             blocks,
             threading.Event(),
-            [*operations.agent_tools(in_run=True), *web.tools],
+            [*operations.agent_tools(in_run=True, run_kind=run[4]), *web.tools],
             call_tool,
         ):
             if not isinstance(event, dict):

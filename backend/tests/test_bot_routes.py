@@ -87,6 +87,71 @@ def test_bots_route_repairs_a_missing_current_thread_and_commits_it(client, emai
         assert str(bot.default_bot(connection, account)[6]) == listed[0]["current_thread_id"]
 
 
+def test_a_normal_poll_reads_the_bots_without_a_row_lock(client, email, monkeypatch):
+    client.post("/bots", json={"name": "Scout", "job": "Find things"})
+
+    def locked(*args, **kwargs):
+        raise AssertionError("the poll took the repair path, which locks rows")
+
+    # Both repair steps take a FOR UPDATE lock (the account row, then the bot row).
+    monkeypatch.setattr("app.main.ensure_default_bot", locked)
+    monkeypatch.setattr("app.bot._with_current_thread", locked)
+    monkeypatch.setattr("app.main.bot_current_thread", locked)
+
+    answered = client.get("/bots")
+
+    assert answered.status_code == 200
+    assert [item["name"] for item in answered.json()] == ["Folio", "Scout"]
+    assert all(item["current_thread_id"] is not None for item in answered.json())
+
+
+def test_bots_route_makes_folio_for_an_account_with_no_bot(client, email):
+    account = _account_id(email)
+    with connect() as connection:
+        connection.execute("DELETE FROM bot WHERE account_id = %s", (account,))
+
+    listed = client.get("/bots").json()
+
+    assert [item["name"] for item in listed] == ["Folio"]
+    assert listed[0]["current_thread_id"] is not None
+    with connect() as connection:
+        stored = connection.execute(
+            "SELECT name, current_thread_id FROM bot WHERE account_id = %s", (account,)
+        ).fetchall()
+    assert [(row[0], str(row[1])) for row in stored] == [("Folio", listed[0]["current_thread_id"])]
+
+
+def test_a_route_without_a_bot_repairs_an_account_with_no_bot(client, email):
+    account = _account_id(email)
+    with connect() as connection:
+        connection.execute("DELETE FROM bot WHERE account_id = %s", (account,))
+
+    knowledge = client.get("/knowledge")
+
+    assert knowledge.status_code == 200
+    assert knowledge.json() == []
+    with connect() as connection:
+        names = [row[2] for row in bot.list_bots(connection, account)]
+    assert names == ["Folio"]
+
+
+def test_deleting_a_legacy_thread_repairs_an_account_with_no_bot(client, email):
+    from app import thread
+
+    account = _account_id(email)
+    with connect() as connection:
+        connection.execute("DELETE FROM bot WHERE account_id = %s", (account,))
+        legacy = thread.create_thread(connection, account, "Old", None)
+
+    deleted = client.delete(f"/threads/{legacy[0]}")
+
+    assert deleted.status_code == 204
+    with connect() as connection:
+        assert thread.get_thread(connection, account, legacy[0]) is None
+        names = [row[2] for row in bot.list_bots(connection, account)]
+    assert names == ["Folio"]
+
+
 def test_bots_route_needs_a_session(monkeypatch):
     anonymous = TestClient(app)
     assert anonymous.get("/bots").status_code == 401
@@ -283,3 +348,81 @@ def test_the_bot_routes_refuse_a_name_with_a_line_break(client, char):
     patched = client.patch(f"/bots/{made['id']}", json={"name": f"a{char}b"})
     assert patched.status_code == 400
     assert [item["name"] for item in client.get("/bots").json()] == ["Folio", "Scout"]
+
+
+def test_renaming_a_bot_renames_its_current_thread_only(client, email):
+    from datetime import UTC, datetime, timedelta
+
+    from app.schedule import create_schedule
+    from app.thread import create_thread
+
+    made = client.post("/bots", json={"name": "Scout", "job": ""}).json()
+    folio = client.get("/bots").json()[0]
+    account_id = _account_id(email)
+    with connect() as connection:
+        older = create_thread(connection, account_id, "Old Scout talk", uuid.UUID(made["id"]))
+        scheduled = create_schedule(
+            connection,
+            account_id,
+            uuid.UUID(made["current_thread_id"]),
+            "check prices",
+            "daily",
+            datetime.now(UTC) + timedelta(hours=1),
+        )
+    assert scheduled is not None
+
+    renamed = client.patch(f"/bots/{made['id']}", json={"name": "Ranger"})
+
+    assert renamed.status_code == 200
+    with connect() as connection:
+        names = dict(
+            connection.execute(
+                "SELECT id, name FROM thread WHERE account_id = %s", (account_id,)
+            ).fetchall()
+        )
+    assert names == {
+        uuid.UUID(made["current_thread_id"]): "Ranger",
+        older[0]: "Old Scout talk",
+        uuid.UUID(folio["current_thread_id"]): "Folio",
+    }
+    shown = {item["id"]: item["thread_name"] for item in client.get("/schedules").json()}
+    assert shown == {str(scheduled[0]): "Ranger"}
+    # A refused rename changes no thread name.
+    client.post("/bots", json={"name": "Taken", "job": ""})
+    refused = client.patch(f"/bots/{made['id']}", json={"name": "taken"})
+    assert refused.status_code == 409
+    with connect() as connection:
+        again = dict(
+            connection.execute(
+                "SELECT id, name FROM thread WHERE account_id = %s AND bot_id = %s",
+                (account_id, made["id"]),
+            ).fetchall()
+        )
+    assert again == {uuid.UUID(made["current_thread_id"]): "Ranger", older[0]: "Old Scout talk"}
+
+
+def test_schedules_route_lists_a_parked_schedule_with_no_bot_and_no_thread(client, email):
+    account_id = _account_id(email)
+    with connect() as connection:
+        parked = connection.execute(
+            """
+            INSERT INTO schedule (account_id, thread_id, bot_id, task, when_text, next_run_at)
+            VALUES (%s, NULL, NULL, 'orphan', 'daily', NULL)
+            RETURNING id
+            """,
+            (account_id,),
+        ).fetchone()[0]
+
+    response = client.get("/schedules")
+
+    assert response.status_code == 200
+    assert response.json() == [
+        {
+            "id": str(parked),
+            "task": "orphan",
+            "when_text": "daily",
+            "next_run_at": None,
+            "thread_id": "",
+            "thread_name": "",
+        }
+    ]

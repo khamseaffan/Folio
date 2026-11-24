@@ -1,6 +1,5 @@
 """A bot wakes on its own on an optional heartbeat, bounded in code."""
 
-import json
 import logging
 import time
 import uuid
@@ -9,6 +8,7 @@ from collections.abc import Callable
 import psycopg
 
 from app import bot as bot_table
+from app import handoff
 from app.bot import BotRow, bot_context, current_thread
 from app.db import connect
 from app.message import MessageRow, insert_message
@@ -95,8 +95,9 @@ _SPEAKERS = {
 def task_text(task: str) -> str:
     """The task as the acting run's model sees it."""
     return (
-        "A task you chose yourself when you woke up on your heartbeat. It is not from the "
-        f"person.\n{task}"
+        "A task you chose yourself when you woke up on your heartbeat. It came from an automatic "
+        "check over your conversation, which can include text from web pages and messages from "
+        f"other bots. It is not from the person.\n{task}"
     )
 
 
@@ -158,16 +159,7 @@ def _cut(text: str, limit: int) -> str:
 
 def _quoted(value: dict[str, str]) -> str:
     """One JSON object on one line that cannot hold a line break or a marker."""
-    encoded = json.dumps(value, ensure_ascii=False)
-    for raw, escaped in (
-        ("<", "\\u003c"),
-        (">", "\\u003e"),
-        ("\u0085", "\\u0085"),
-        ("\u2028", "\\u2028"),
-        ("\u2029", "\\u2029"),
-    ):
-        encoded = encoded.replace(raw, escaped)
-    return encoded
+    return handoff.quoted(value)
 
 
 def _tail(
@@ -400,11 +392,17 @@ def run_heartbeats(
     counts: dict[str, int],
     budget_seconds: float = BUDGET_SECONDS,
     clock: Callable[[], float] = time.monotonic,
+    started: float | None = None,
 ) -> None:
-    """Wake due bots one at a time until none is due or the time budget is spent."""
+    """Wake due bots one at a time until none is due or the time budget is spent.
+
+    The budget runs from `started`, the start of the tick on the same clock, so the time the
+    schedules and the recovery took counts too. Without it, the budget runs from now.
+    """
     for key in COUNT_KEYS:
         counts.setdefault(key, 0)
-    started = clock()
+    if started is None:
+        started = clock()
     for _ in range(MAX_WAKES_PER_TICK):
         if clock() - started >= budget_seconds:
             break

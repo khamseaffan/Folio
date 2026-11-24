@@ -146,6 +146,11 @@ def _with_current_thread(connection: psycopg.Connection, row: BotRow) -> BotRow:
     """
     if row[6] is not None:
         return row
+    # The account row first, then the bot row: the one lock order of every writer (send,
+    # create, rename, delete, ensure_default_bot). Taking the bot row first would deadlock with a
+    # send that holds the account row and waits on this bot, because the thread insert below
+    # takes a key-share lock on the account row. A caller that already holds it keeps it.
+    connection.execute("SELECT id FROM account WHERE id = %s FOR UPDATE", (row[1],))
     locked = connection.execute(
         f"""
         SELECT {_COLUMNS}
@@ -242,7 +247,7 @@ def rename_bot(
     ).fetchone()
     if taken is not None:
         raise BotError("name_taken")
-    return connection.execute(
+    renamed = connection.execute(
         f"""
         UPDATE bot
         SET name = %s
@@ -252,6 +257,11 @@ def rename_bot(
         """,  # noqa: S608
         (clean, bot_id, account_id),
     ).fetchone()
+    # A bot is one conversation, named after the bot, so its current thread takes the new name
+    # in the same transaction. Older conversations keep theirs.
+    if renamed is not None and renamed[6] is not None:
+        thread.rename_thread(connection, account_id, renamed[6], clean)
+    return renamed
 
 
 def set_job(
@@ -336,6 +346,20 @@ def ensure_default_bot(connection: psycopg.Connection, account_id: uuid.UUID) ->
     return create_bot(connection, account_id, DEFAULT_NAME)
 
 
+def default_bot_or_repair(connection: psycopg.Connection, account_id: uuid.UUID) -> BotRow:
+    """The default bot, made first when the account has none.
+
+    COMPAT(bots): only an account left with no bot by old code during the rollout lacks one;
+    the rollout-only callers (a route with no bot, a legacy thread) use this, and the cleanup
+    change that removes them removes it. The usual answer is a plain read; the repair locks the
+    account row and writes, so the caller's connection must commit.
+    """
+    try:
+        return default_bot(connection, account_id)
+    except RuntimeError:
+        return ensure_default_bot(connection, account_id)
+
+
 def bot_for_thread(
     connection: psycopg.Connection, account_id: uuid.UUID, thread_id: uuid.UUID
 ) -> BotRow | None:
@@ -351,6 +375,24 @@ def bot_for_thread(
         """,
         (thread_id, account_id),
     ).fetchone()
+
+
+def is_current_thread(
+    connection: psycopg.Connection, account_id: uuid.UUID, thread_id: uuid.UUID
+) -> bool:
+    """True when the thread is some bot's current conversation. Every other thread, a thread
+    with no bot included, is an older conversation: readable and deletable, not writable."""
+    apply(connection)
+    found = connection.execute(
+        """
+        SELECT 1
+        FROM bot
+        WHERE account_id = %s
+          AND current_thread_id = %s
+        """,
+        (account_id, thread_id),
+    ).fetchone()
+    return found is not None
 
 
 def current_thread(

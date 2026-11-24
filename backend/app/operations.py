@@ -19,7 +19,7 @@ from app.storage import open_storage
 from app.text_pdf import make_pdf
 
 NOT_FOUND = "Thread not found."
-BAD_NAME = "A thread name is 1 to 80 characters."
+CURRENT_KEPT = "A bot's current conversation cannot be deleted. Delete the bot instead."
 BAD_INPUT = "That input is not valid."
 UNKNOWN = "Unknown operation."
 NO_FILE = "File not found."
@@ -63,8 +63,20 @@ DELETE_SELF = (
     "You cannot delete yourself from your own chat. Ask the person to do it from another "
     "bot's chat or in the app."
 )
+OWN_ONLY = (
+    "A run started by another bot or by your heartbeat can change only your own notes and "
+    "abilities, not the shared ones."
+)
 READ_LIMIT = 5
 PROFILE_LIMIT = 20_000
+
+# Runs no person started: one bot's message to another, or a bot's own heartbeat. Their task
+# can come from text the person never saw (a web page in a result, another bot's message), so
+# the operations that delete or share are withheld from them and they write only the bot's own
+# notes and abilities. A decision the person has not made yet (docs/decisions.md): set this to
+# False and handoff and heartbeat runs get exactly what a schedule run gets again.
+LIMIT_AUTONOMOUS_RUNS = True
+AUTONOMOUS_KINDS = frozenset({"handoff", "heartbeat"})
 
 _NAME_LIMIT = 80
 _SCHEDULE_TEXT_LIMIT = 2_000
@@ -96,6 +108,13 @@ class Context:
     bot_id: uuid.UUID | None = None
     # The run that is calling, found when it started. None in a chat turn or a route call.
     run: run_table.RunRow | None = None
+    # The kind of the calling run (schedule, handoff, heartbeat). None in a chat turn or a route.
+    run_kind: str | None = None
+
+
+def _autonomous(context: Context) -> bool:
+    """True when a run no person started is calling and those runs are limited."""
+    return LIMIT_AUTONOMOUS_RUNS and context.run_kind in AUTONOMOUS_KINDS
 
 
 def thread_context(
@@ -121,7 +140,7 @@ def thread_context(
         return Context(thread_id, turn)
     # COMPAT(bots): a legacy thread without a bot acts as the default bot; the cleanup change
     # that makes thread.bot_id required removes this.
-    return Context(thread_id, turn, bot_id=bot.default_bot(connection, account_id)[0])
+    return Context(thread_id, turn, bot_id=bot.default_bot_or_repair(connection, account_id)[0])
 
 
 @dataclass(frozen=True)
@@ -133,6 +152,8 @@ class Operation:
     agent: bool
     # Left out of a scheduled run, so a task cannot make more schedules.
     chat_only: bool = False
+    # Left out of a handoff or heartbeat run: it deletes or shares, which no person asked for.
+    autonomous_denied: bool = False
 
 
 class _Input(BaseModel):
@@ -141,15 +162,6 @@ class _Input(BaseModel):
 
 class _NoInput(_Input):
     pass
-
-
-class _CreateThread(_Input):
-    name: str | None = None
-
-
-class _RenameThread(_Input):
-    thread_id: uuid.UUID | None = None
-    name: str
 
 
 class _DeleteThread(_Input):
@@ -307,42 +319,6 @@ def _list_threads(
     return {"ok": True, "threads": [_item(row) for row in rows]}
 
 
-def _create_thread(
-    connection: psycopg.Connection,
-    account_id: uuid.UUID,
-    context: Context,
-    given: _CreateThread,
-) -> Result:
-    name: str | None = None
-    if given.name is not None:
-        name = _name(given.name)
-        if name is None:
-            return _refused("invalid", BAD_NAME)
-    # COMPAT(bots): the old thread route has no bot, so the thread joins the default bot; the
-    # interface change that chooses a bot removes this.
-    default = bot.default_bot(connection, account_id)
-    created = thread.create_thread(connection, account_id, name, default[0])
-    return {"ok": True, "thread": _item(created)}
-
-
-def _rename_thread(
-    connection: psycopg.Connection,
-    account_id: uuid.UUID,
-    context: Context,
-    given: _RenameThread,
-) -> Result:
-    name = _name(given.name)
-    if name is None:
-        return _refused("invalid", BAD_NAME)
-    thread_id = given.thread_id or context.thread_id
-    if thread_id is None:
-        return _refused("not_found", NOT_FOUND)
-    renamed = thread.rename_thread(connection, account_id, thread_id, name)
-    if renamed is None:
-        return _refused("not_found", NOT_FOUND)
-    return {"ok": True, "thread": _item(renamed)}
-
-
 def _delete_thread(
     connection: psycopg.Connection,
     account_id: uuid.UUID,
@@ -354,6 +330,9 @@ def _delete_thread(
         return _refused("not_found", NOT_FOUND)
     if thread.get_thread(connection, account_id, thread_id) is None:
         return _refused("not_found", NOT_FOUND)
+    # A bot is one conversation: its current thread goes only with the bot itself.
+    if bot.is_current_thread(connection, account_id, thread_id):
+        return _refused("current", CURRENT_KEPT)
     live.stop_reply(account_id, thread_id)
     if not thread.delete_thread(connection, account_id, thread_id):
         return _refused("not_found", NOT_FOUND)
@@ -599,6 +578,8 @@ def _write_knowledge(
         return _refused("invalid", BAD_FILE_NAME)
     if not _clean(given.body):
         return _refused("invalid", BAD_TEXT)
+    if _autonomous(context) and (given.shared or context.bot_id is None):
+        return _refused("not_allowed", OWN_ONLY)
     # The flag picks the pool: the bot's own notes, or the shared ones.
     owner = None if given.shared else context.bot_id
     refused = _too_long(name, given.body, owner)
@@ -621,6 +602,8 @@ def _append_knowledge(
     existing = knowledge_file.get_file(connection, account_id, name, context.bot_id, lock=True)
     # The note the bot sees by name, its own first; a missing note becomes the bot's own.
     owner = existing[7] if existing is not None else context.bot_id
+    if _autonomous(context) and owner is None:
+        return _refused("not_allowed", OWN_ONLY)
     body = given.text
     if existing is not None and existing[3] != "":
         joiner = "" if existing[3].endswith("\n") else "\n"
@@ -645,6 +628,8 @@ def _edit_knowledge(
     row = knowledge_file.get_file(connection, account_id, name, context.bot_id, lock=True)
     if row is None:
         return _refused("not_found", NO_FILE)
+    if _autonomous(context) and row[7] is None:
+        return _refused("not_allowed", OWN_ONLY)
     count = row[3].count(given.find) if given.find != "" else 0
     if count != 1:
         return _refused(
@@ -758,15 +743,28 @@ def _write_ability(
         return _refused("invalid", BAD_FILE_NAME)
     if not _clean(given.body):
         return _refused("invalid", BAD_TEXT)
+    own_only = _autonomous(context)
+    if own_only and context.bot_id is None:
+        return _refused("not_allowed", OWN_ONLY)
     if given.ability_id is None:
+        if own_only and given.shared:
+            return _refused("not_allowed", OWN_ONLY)
         owner = None if given.shared else context.bot_id
         row = ability.create_ability(connection, account_id, name, given.body, owner)
     else:
         # An existing ability keeps its owner; share or make private moves it.
         updated = ability.update_ability(
-            connection, account_id, given.ability_id, name, given.body, context.bot_id
+            connection,
+            account_id,
+            given.ability_id,
+            name,
+            given.body,
+            context.bot_id,
+            own_only=own_only,
         )
         if updated is None:
+            if own_only and ability.is_shared(connection, account_id, given.ability_id):
+                return _refused("not_allowed", OWN_ONLY)
             return _refused("not_found", NO_ABILITY)
         row = updated
     return {"ok": True, "ability": {"id": str(row[0]), "name": row[2]}}
@@ -1202,32 +1200,20 @@ OPERATIONS: dict[str, Operation] = {
         ),
         Operation(
             "list_threads",
-            "List the person's threads with their ids and names.",
+            "List the person's threads with their ids and names: each bot's current "
+            "conversation and the older conversations.",
             _NoInput,
             _list_threads,
             True,
         ),
         Operation(
-            "create_thread",
-            "Create a new thread, with a name of 1 to 80 characters if one is given.",
-            _CreateThread,
-            _create_thread,
-            True,
-        ),
-        Operation(
-            "rename_thread",
-            "Rename a thread. Without a thread id it renames the thread of this conversation.",
-            _RenameThread,
-            _rename_thread,
-            True,
-        ),
-        Operation(
             "delete_thread",
-            "Delete a thread with its messages. It cannot be restored. Without a thread id it "
-            "deletes the thread of this conversation.",
+            "Delete an older conversation with its messages. It cannot be restored. A bot's "
+            "current conversation cannot be deleted.",
             _DeleteThread,
             _delete_thread,
             True,
+            autonomous_denied=True,
         ),
         Operation(
             "list_knowledge",
@@ -1292,6 +1278,7 @@ OPERATIONS: dict[str, Operation] = {
             _ReadKnowledge,
             _delete_knowledge,
             True,
+            autonomous_denied=True,
         ),
         Operation(
             "delete_profile",
@@ -1302,6 +1289,7 @@ OPERATIONS: dict[str, Operation] = {
             _NoInput,
             _delete_profile,
             True,
+            autonomous_denied=True,
         ),
         Operation(
             "share_note",
@@ -1310,6 +1298,7 @@ OPERATIONS: dict[str, Operation] = {
             _ReadKnowledge,
             _share_note,
             True,
+            autonomous_denied=True,
         ),
         Operation(
             "make_note_private",
@@ -1318,6 +1307,7 @@ OPERATIONS: dict[str, Operation] = {
             _ReadKnowledge,
             _make_note_private,
             True,
+            autonomous_denied=True,
         ),
         Operation(
             "list_abilities",
@@ -1342,6 +1332,7 @@ OPERATIONS: dict[str, Operation] = {
             _DeleteAbility,
             _delete_ability,
             True,
+            autonomous_denied=True,
         ),
         Operation(
             "share_ability",
@@ -1350,6 +1341,7 @@ OPERATIONS: dict[str, Operation] = {
             _DeleteAbility,
             _share_ability,
             True,
+            autonomous_denied=True,
         ),
         Operation(
             "make_ability_private",
@@ -1358,6 +1350,7 @@ OPERATIONS: dict[str, Operation] = {
             _DeleteAbility,
             _make_ability_private,
             True,
+            autonomous_denied=True,
         ),
         Operation(
             "list_schedules",
@@ -1369,9 +1362,10 @@ OPERATIONS: dict[str, Operation] = {
         ),
         Operation(
             "write_schedule",
-            "Create a schedule, or replace the one with the given id. A schedule is work Folio "
-            "does by itself at a time the person names, and it writes the result in a thread. "
-            "A new schedule belongs to the thread of this conversation. Put the person's time "
+            "Create a schedule, or replace the one with the given id. A schedule is work this "
+            "bot does by itself at a time the person names. A new schedule belongs to this bot "
+            "and fires into this bot's conversation, where it writes the result. Put the "
+            "person's time "
             "zone into when_text, for example 'every weekday at 09:00, America/New_York'. "
             "Give next_run_at as the next time it should run, in ISO 8601 with an offset, "
             "in the future.",
@@ -1494,9 +1488,15 @@ def call(
     name: str,
     arguments: dict[str, object],
     in_run: bool = False,
+    run_kind: str | None = None,
 ) -> Result:
+    if run_kind is not None:
+        context = replace(context, run_kind=run_kind)
     operation = OPERATIONS.get(name)
     if operation is None or (in_run and operation.chat_only):
+        return _refused("unknown", UNKNOWN)
+    if operation.autonomous_denied and _autonomous(context):
+        # Refused the same as an operation that does not exist, since it was never offered.
         return _refused("unknown", UNKNOWN)
     if in_run:
         context = replace(context, in_run=True)
@@ -1507,9 +1507,12 @@ def call(
     return operation.run(connection, account_id, context, given)
 
 
-def agent_tools(in_run: bool = False) -> list[ToolSpec]:
+def agent_tools(in_run: bool = False, run_kind: str | None = None) -> list[ToolSpec]:
+    limited = _autonomous(Context(None, run_kind=run_kind))
     return [
         ToolSpec(operation.name, operation.description, operation.input.model_json_schema())
         for operation in OPERATIONS.values()
-        if operation.agent and not (in_run and operation.chat_only)
+        if operation.agent
+        and not (in_run and operation.chat_only)
+        and not (limited and operation.autonomous_denied)
     ]

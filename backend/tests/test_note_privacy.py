@@ -708,11 +708,11 @@ def test_knowledge_route_with_a_bot_lists_own_and_shared(signed_in) -> None:
     client = signed_in["client"]
     listed = client.get(f"/knowledge?bot={signed_in['ann']}")
     assert listed.status_code == 200
-    assert [(item["name"], item["owner"]) for item in listed.json()] == [
-        ("a.md", "shared"),
-        ("diet.md", "Ann"),
+    assert [(item["name"], item["owner"], item["shared"]) for item in listed.json()] == [
+        ("a.md", "shared", True),
+        ("diet.md", "Ann", False),
     ]
-    assert set(listed.json()[0]) == {"id", "name", "byte_size", "updated_at", "owner"}
+    assert set(listed.json()[0]) == {"id", "name", "byte_size", "updated_at", "owner", "shared"}
     abilities = client.get(f"/abilities?bot={signed_in['ann']}")
     assert abilities.status_code == 200
     # The fixture makes every ability in one transaction, so their order is by random id.
@@ -782,3 +782,38 @@ def test_a_non_default_bots_note_never_shows_without_a_bot(signed_in) -> None:
         refused = client.get(f"/knowledge/{note}")
         assert refused.status_code == 404
         assert refused.json() == {"error": "Not found"}
+
+
+def test_a_bot_named_shared_is_told_apart_from_the_shared_pool(signed_in) -> None:
+    client = signed_in["client"]
+    made = client.post("/bots", json={"name": "shared", "job": ""})
+    assert made.status_code == 200
+    bot_id = made.json()["id"]
+    account_id = _account_id_of(client)
+    with connect() as connection:
+        own = put_file(connection, account_id, "own.md", "Mine.", uuid.UUID(bot_id))
+        create_ability(connection, account_id, "OwnSkill", "mine", uuid.UUID(bot_id))
+    listed = client.get(f"/knowledge?bot={bot_id}").json()
+    assert [(item["name"], item["owner"], item["shared"]) for item in listed] == [
+        ("a.md", "shared", True),
+        ("own.md", "shared", False),
+    ]
+    opened = client.get(f"/knowledge/{own[0]}?bot={bot_id}").json()
+    assert (opened["owner"], opened["shared"]) == ("shared", False)
+    pool = client.get(f"/knowledge/{signed_in['shared']}?bot={bot_id}").json()
+    assert (pool["owner"], pool["shared"]) == ("shared", True)
+    abilities = client.get(f"/abilities?bot={bot_id}").json()
+    assert sorted((item["name"], item["owner"], item["shared"]) for item in abilities) == [
+        ("OwnSkill", "shared", False),
+        ("Shared", "shared", True),
+    ]
+
+
+def _account_id_of(client) -> uuid.UUID:
+    session = client.cookies.get("session")
+    with connect() as connection:
+        row = connection.execute(
+            "SELECT account_id FROM session WHERE id = %s", (session,)
+        ).fetchone()
+    assert row is not None
+    return row[0]

@@ -128,6 +128,16 @@ def list_reports(connection: psycopg.Connection, account_id: uuid.UUID) -> list[
     return list(rows)
 
 
+def bot_names(connection: psycopg.Connection, account_id: uuid.UUID) -> dict[uuid.UUID, str]:
+    """The names of the account's bots by id, to say which bot wrote each report. A report of a
+    deleted bot has its tag cleared, so it names no bot."""
+    apply_bot(connection)
+    rows = connection.execute(
+        "SELECT id, name FROM bot WHERE account_id = %s", (account_id,)
+    ).fetchall()
+    return {row[0]: row[1] for row in rows}
+
+
 def get_report(
     connection: psycopg.Connection, account_id: uuid.UUID, report_id: uuid.UUID
 ) -> ReportRow | None:

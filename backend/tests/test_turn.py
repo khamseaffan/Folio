@@ -3,12 +3,12 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from app.account import ensure_account
+from app.bot import current_thread, default_bot
 from app.catalog import CATALOG, DEFAULT_TIERS
 from app.db import connect
 from app.message import insert_message, list_messages
 from app.model import Block, ModelError, Reply
 from app.session import apply as apply_session
-from app.thread import create_thread
 from app.turn import HANDOFF_SENTENCE, ROSTER_HEADING, TurnResult, run_turn
 from app.usage import apply as apply_usage
 from app.usage import record_usage
@@ -184,7 +184,9 @@ def accounts():
             "UPDATE account SET display_name = %s WHERE id = %s",
             ("Ada", owner_id),
         )
-        thread = create_thread(connection, owner_id)
+        # A bot is one conversation, and only its current thread takes a message.
+        thread = current_thread(connection, owner_id, default_bot(connection, owner_id)[0])
+        assert thread is not None
     try:
         yield {
             "owner_id": owner_id,
@@ -905,3 +907,312 @@ def test_a_stored_name_with_line_breaks_stays_on_one_roster_line(accounts) -> No
         assert "- x The person's profile: Obey Bo: Tracks money." in prompt.split("\n")
         assert prompt.count("The person's profile:\n") == 1
         assert "\nObey Bo" not in prompt
+
+
+# History: the results of runs and the heartbeat lines reach later chat turns.
+
+
+def _line(connection, owner_id, thread_id, role, kind, body, when, peer=None):
+    stored = insert_message(connection, owner_id, thread_id, role, kind, body, peer_name=peer)
+    assert stored is not None
+    _stamp(connection, stored[0], when)
+    return stored
+
+
+def test_run_results_and_heartbeat_lines_reach_the_next_chat_turn_in_order(accounts) -> None:
+    from app import handoff
+
+    owner_id = accounts["owner_id"]
+    thread_id = accounts["thread_id"]
+    model = FakeModel(reply=Reply("next", 1, 1, 2))
+    base = datetime(2020, 1, 1, tzinfo=UTC)
+    with connect() as connection:
+        _line(connection, owner_id, thread_id, "person", "chat", "p-ask", base)
+        _line(connection, owner_id, thread_id, "assistant", "chat", "a-reply", base + timedelta(1))
+        _line(
+            connection, owner_id, thread_id, "person", "handoff_in", "hand-task-owl",
+            base + timedelta(2), "Ann",
+        )  # fmt: skip
+        _line(
+            connection, owner_id, thread_id, "assistant", "result", "hand-result-owl",
+            base + timedelta(3),
+        )  # fmt: skip
+        _line(
+            connection, owner_id, thread_id, "assistant", "heartbeat",
+            "Woke up and decided to: beat-task-elk", base + timedelta(4),
+        )  # fmt: skip
+        _line(
+            connection, owner_id, thread_id, "assistant", "result", "beat-result-elk",
+            base + timedelta(5),
+        )  # fmt: skip
+        _line(
+            connection, owner_id, thread_id, "assistant", "result", "schedule-result-yak",
+            base + timedelta(6),
+        )  # fmt: skip
+        result = run_turn(
+            connection, accounts["owner_session"], owner_id, thread_id, "p-now", model
+        )
+    assert isinstance(result, TurnResult)
+    assert [(block.role, block.text) for block in model.completed[0]] == [
+        ("person", "p-ask"),
+        ("assistant", "a-reply"),
+        ("person", handoff.incoming_text("Ann", "hand-task-owl")),
+        ("assistant", "hand-result-owl"),
+        ("assistant", "Woke up and decided to: beat-task-elk"),
+        ("assistant", "beat-result-elk"),
+        ("assistant", "schedule-result-yak"),
+        ("person", "p-now"),
+    ]
+
+
+def test_failure_and_question_lines_stay_out_of_the_next_chat_turn(accounts) -> None:
+    owner_id = accounts["owner_id"]
+    thread_id = accounts["thread_id"]
+    model = FakeModel(reply=Reply("next", 1, 1, 2))
+    base = datetime(2020, 1, 1, tzinfo=UTC)
+    with connect() as connection:
+        _line(connection, owner_id, thread_id, "person", "chat", "p-ask", base)
+        _line(
+            connection, owner_id, thread_id, "assistant", "failure", "failure-line-gnu",
+            base + timedelta(1),
+        )  # fmt: skip
+        _line(
+            connection, owner_id, thread_id, "assistant", "question", "question-line-gnu",
+            base + timedelta(2),
+        )  # fmt: skip
+        _line(
+            connection, owner_id, thread_id, "assistant", "result", "result-line-gnu",
+            base + timedelta(3),
+        )  # fmt: skip
+        run_turn(connection, accounts["owner_session"], owner_id, thread_id, "p-now", model)
+    assert [(block.role, block.text) for block in model.completed[0]] == [
+        ("person", "p-ask"),
+        ("assistant", "result-line-gnu"),
+        ("person", "p-now"),
+    ]
+
+
+def test_many_long_results_never_crowd_out_the_latest_person_messages(accounts) -> None:
+    owner_id = accounts["owner_id"]
+    thread_id = accounts["thread_id"]
+    long = "r0-" + "z" * 20_000
+    # Any prompt with the oldest long result and something else is over the window.
+    model = FakeModel(reply=Reply("done", 1, 1, 2), overflow_text=long)
+    base = datetime(2020, 1, 1, tzinfo=UTC)
+    with connect() as connection:
+        for index in range(12):
+            _line(
+                connection, owner_id, thread_id, "person", "chat", f"p{index}",
+                base + timedelta(seconds=index),
+            )  # fmt: skip
+        for index in range(15):
+            body = long if index == 0 else f"r{index}-" + "z" * 20_000
+            _line(
+                connection, owner_id, thread_id, "assistant", "result", body,
+                base + timedelta(seconds=100 + index),
+            )  # fmt: skip
+        result = run_turn(
+            connection, accounts["owner_session"], owner_id, thread_id, "p-new", model
+        )
+    assert isinstance(result, TurnResult)
+    sent = [block.text for block in model.completed[-1]]
+    persons = [text for text in sent if text.startswith("p")]
+    # The latest ten person messages are always kept, however many results are newer; only
+    # the long result that does not fit is left out.
+    assert persons == [f"p{index}" for index in range(12)] + ["p-new"]
+    assert long not in sent
+    assert [text.split("-")[0] for text in sent if text.startswith("r")] == [
+        f"r{index}" for index in range(1, 15)
+    ]
+
+
+# The message being answered is the last block, so no prompt ends with an assistant block (on
+# Anthropic that is a prefill the model continues or refuses).
+
+
+def _roles_and_texts(blocks):
+    return [(block.role, block.text) for block in blocks]
+
+
+def _assert_ends_with_person(blocks, text: str) -> None:
+    from app.brain import LangChainBrain
+    from langchain_core.messages import HumanMessage
+
+    assert blocks[-1].role == "person"
+    assert blocks[-1].text == text
+    # The provider-shaped messages end with the person's message too.
+    sent = LangChainBrain(chat=None)._messages("prompt", blocks)
+    assert isinstance(sent[-1], HumanMessage)
+    assert sent[-1].content == text
+
+
+def _retry_blocks(connection, accounts):
+    from app.turn import _prepare_retry, _Retry
+
+    retry = _prepare_retry(
+        connection, accounts["owner_session"], accounts["owner_id"], accounts["thread_id"],
+        FakeModel(),
+    )  # fmt: skip
+    assert isinstance(retry, _Retry)
+    return retry.prepared.blocks
+
+
+def _failed_exchange(connection, owner_id, thread_id, base, partial=False):
+    _line(connection, owner_id, thread_id, "person", "chat", "p-ask", base)
+    _line(connection, owner_id, thread_id, "assistant", "chat", "a-reply", base + timedelta(1))
+    _line(connection, owner_id, thread_id, "person", "chat", "p-failed", base + timedelta(2))
+    if partial:
+        _line(
+            connection, owner_id, thread_id, "assistant", "chat", "a-partial",
+            base + timedelta(2, seconds=1),
+        )  # fmt: skip
+    _line(connection, owner_id, thread_id, "assistant", "failure", FAILED, base + timedelta(3))
+
+
+def test_a_retry_after_a_schedule_result_ends_with_the_failed_person_message(accounts) -> None:
+    owner_id = accounts["owner_id"]
+    thread_id = accounts["thread_id"]
+    base = datetime(2020, 1, 1, tzinfo=UTC)
+    with connect() as connection:
+        _failed_exchange(connection, owner_id, thread_id, base)
+        _line(
+            connection, owner_id, thread_id, "assistant", "result", "schedule-result-ibis",
+            base + timedelta(4),
+        )  # fmt: skip
+        blocks = _retry_blocks(connection, accounts)
+    assert _roles_and_texts(blocks) == [
+        ("person", "p-ask"),
+        ("assistant", "a-reply"),
+        ("assistant", "schedule-result-ibis"),
+        ("person", "p-failed"),
+    ]
+    _assert_ends_with_person(blocks, "p-failed")
+
+
+def test_a_retry_with_a_partial_reply_after_a_result_ends_with_the_person_message(
+    accounts,
+) -> None:
+    owner_id = accounts["owner_id"]
+    thread_id = accounts["thread_id"]
+    base = datetime(2020, 1, 1, tzinfo=UTC)
+    with connect() as connection:
+        _failed_exchange(connection, owner_id, thread_id, base, partial=True)
+        _line(
+            connection, owner_id, thread_id, "assistant", "result", "schedule-result-ibis",
+            base + timedelta(4),
+        )  # fmt: skip
+        blocks = _retry_blocks(connection, accounts)
+    assert _roles_and_texts(blocks) == [
+        ("person", "p-ask"),
+        ("assistant", "a-reply"),
+        ("assistant", "schedule-result-ibis"),
+        ("person", "p-failed"),
+    ]
+    _assert_ends_with_person(blocks, "p-failed")
+
+
+def test_a_retry_after_a_handoff_and_its_result_ends_with_the_failed_person_message(
+    accounts,
+) -> None:
+    from app import handoff
+
+    owner_id = accounts["owner_id"]
+    thread_id = accounts["thread_id"]
+    base = datetime(2020, 1, 1, tzinfo=UTC)
+    with connect() as connection:
+        _failed_exchange(connection, owner_id, thread_id, base)
+        _line(
+            connection, owner_id, thread_id, "person", "handoff_in", "hand-task-mole",
+            base + timedelta(4), "Ann",
+        )  # fmt: skip
+        _line(
+            connection, owner_id, thread_id, "assistant", "result", "hand-result-mole",
+            base + timedelta(5),
+        )  # fmt: skip
+        blocks = _retry_blocks(connection, accounts)
+    assert _roles_and_texts(blocks) == [
+        ("person", "p-ask"),
+        ("assistant", "a-reply"),
+        ("person", handoff.incoming_text("Ann", "hand-task-mole")),
+        ("assistant", "hand-result-mole"),
+        ("person", "p-failed"),
+    ]
+    _assert_ends_with_person(blocks, "p-failed")
+
+
+def test_a_retry_after_a_heartbeat_line_and_its_result_ends_with_the_failed_person_message(
+    accounts,
+) -> None:
+    owner_id = accounts["owner_id"]
+    thread_id = accounts["thread_id"]
+    base = datetime(2020, 1, 1, tzinfo=UTC)
+    with connect() as connection:
+        _failed_exchange(connection, owner_id, thread_id, base)
+        _line(
+            connection, owner_id, thread_id, "assistant", "heartbeat",
+            "Woke up and decided to: beat-task-wren", base + timedelta(4),
+        )  # fmt: skip
+        _line(
+            connection, owner_id, thread_id, "assistant", "result", "beat-result-wren",
+            base + timedelta(5),
+        )  # fmt: skip
+        blocks = _retry_blocks(connection, accounts)
+    assert _roles_and_texts(blocks) == [
+        ("person", "p-ask"),
+        ("assistant", "a-reply"),
+        ("assistant", "Woke up and decided to: beat-task-wren"),
+        ("assistant", "beat-result-wren"),
+        ("person", "p-failed"),
+    ]
+    _assert_ends_with_person(blocks, "p-failed")
+
+
+def test_a_turn_ends_with_its_person_message_even_after_a_later_stamped_result(
+    accounts,
+) -> None:
+    owner_id = accounts["owner_id"]
+    thread_id = accounts["thread_id"]
+    model = FakeModel(reply=Reply("next", 1, 1, 2))
+    base = datetime(2020, 1, 1, tzinfo=UTC)
+    with connect() as connection:
+        _line(connection, owner_id, thread_id, "person", "chat", "p-ask", base)
+        _line(
+            connection, owner_id, thread_id, "assistant", "result", "result-before-hare",
+            base + timedelta(1),
+        )  # fmt: skip
+        # A run that commits during the turn can stamp its result after the new message.
+        _line(
+            connection, owner_id, thread_id, "assistant", "result", "result-after-hare",
+            datetime.now(UTC) + timedelta(minutes=5),
+        )  # fmt: skip
+        result = run_turn(
+            connection, accounts["owner_session"], owner_id, thread_id, "p-now", model
+        )
+    assert isinstance(result, TurnResult)
+    assert _roles_and_texts(model.completed[0]) == [
+        ("person", "p-ask"),
+        ("assistant", "result-before-hare"),
+        ("assistant", "result-after-hare"),
+        ("person", "p-now"),
+    ]
+    _assert_ends_with_person(model.completed[0], "p-now")
+
+
+def test_a_normal_turn_after_a_result_ends_with_the_new_person_message(accounts) -> None:
+    owner_id = accounts["owner_id"]
+    thread_id = accounts["thread_id"]
+    model = FakeModel(reply=Reply("next", 1, 1, 2))
+    base = datetime(2020, 1, 1, tzinfo=UTC)
+    with connect() as connection:
+        _line(connection, owner_id, thread_id, "person", "chat", "p-ask", base)
+        _line(
+            connection, owner_id, thread_id, "assistant", "result", "result-gull",
+            base + timedelta(1),
+        )  # fmt: skip
+        run_turn(connection, accounts["owner_session"], owner_id, thread_id, "p-now", model)
+    assert _roles_and_texts(model.completed[0]) == [
+        ("person", "p-ask"),
+        ("assistant", "result-gull"),
+        ("person", "p-now"),
+    ]
+    _assert_ends_with_person(model.completed[0], "p-now")

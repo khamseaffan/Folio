@@ -375,6 +375,8 @@ def test_the_21st_handoff_received_in_an_hour_is_refused(connection, account, en
     bo = create_bot(connection, account_id, "Bo")
     for _ in range(20):
         _handoff_run(connection, account_id, ann, bo, 1)
+    # Finished, so only the per-bot hourly count holds them, not the account's open bound.
+    connection.execute("UPDATE run SET status = 'ready' WHERE account_id = %s", (account_id,))
 
     refused = _send(connection, account_id, _chat_context(connection, account_id, folio), "Ann")
 
@@ -537,9 +539,7 @@ def test_handoff_lines_reach_the_model_as_labeled_person_blocks(connection, acco
     ]
 
 
-def test_the_thread_route_shows_new_kinds_as_lines_the_old_app_renders(
-    connection, account, enqueued
-):
+def test_the_thread_route_answers_the_true_kinds_with_the_peer(connection, account, enqueued):
     from app.main import _message_item
 
     account_id, _ = account
@@ -553,11 +553,322 @@ def test_the_thread_route_shows_new_kinds_as_lines_the_old_app_renders(
     out_item = _message_item(sent[0])
     in_item = _message_item(got[0])
 
-    assert (out_item["role"], out_item["kind"]) == ("assistant", "result")
-    assert (in_item["role"], in_item["kind"]) == ("assistant", "result")
-    assert out_item["body"] == handoff.route_line("handoff_out", "Ann", TEXT)
-    assert in_item["body"] == handoff.route_line("handoff_in", "Folio", TEXT)
-    assert "Ann" in out_item["body"] and TEXT in out_item["body"]
+    assert out_item == {
+        "id": str(sent[0][0]),
+        "role": "assistant",
+        "kind": "handoff_out",
+        "body": TEXT,
+        "created_at": sent[0][7].isoformat(),
+        "peer_name": "Ann",
+    }
+    assert in_item == {
+        "id": str(got[0][0]),
+        "role": "person",
+        "kind": "handoff_in",
+        "body": TEXT,
+        "created_at": got[0][7].isoformat(),
+        "peer_name": "Folio",
+    }
     # The stored rows keep their real kinds.
     assert (sent[0][4], sent[0][5]) == ("assistant", "handoff_out")
     assert (got[0][4], got[0][5]) == ("person", "handoff_in")
+
+
+def test_a_handoff_and_its_result_reach_the_next_chat_turn_in_order(connection, account, enqueued):
+    account_id, _ = account
+    folio, ann = _team(connection, account_id)
+    _send(connection, account_id, _chat_context(connection, account_id, folio), "Ann")
+    run_id = _handoff_runs(connection, account_id)[0][0]
+    assert execute(run_id, FakeModel(reply=RESULT)) == "ready"
+    thread = current_thread(connection, account_id, ann[0])
+
+    blocks, omitted = select_blocks(
+        "p", list_messages(connection, account_id, thread[0]), FakeModel()
+    )
+
+    # The answer follows the request, so the request is never left looking open.
+    assert omitted == []
+    assert [(block.role, block.text) for block in blocks] == [
+        ("person", handoff.incoming_text("Folio", TEXT)),
+        ("assistant", RESULT),
+    ]
+
+
+# Account-wide bounds, so one account's handoffs cannot fill the shared run queue.
+
+
+def _open_runs(connection, account_id, target, sender, count, status="queued"):
+    made = [_handoff_run(connection, account_id, target, sender, 1) for _ in range(count)]
+    connection.execute(
+        "UPDATE run SET status = %s WHERE id = ANY(%s)", (status, [run[0] for run in made])
+    )
+    return made
+
+
+@pytest.mark.parametrize("status", ["queued", "working"])
+def test_the_ninth_open_handoff_of_an_account_is_refused(connection, account, enqueued, status):
+    account_id, _ = account
+    folio, ann = _team(connection, account_id)
+    bo = create_bot(connection, account_id, "Bo")
+    cy = create_bot(connection, account_id, "Cy")
+    # Seven open handoff runs spread over two bots, under each bot's own limits.
+    _open_runs(connection, account_id, ann, bo, 4, status)
+    _open_runs(connection, account_id, bo, ann, 3, status)
+    before = {row[0] for row in _handoff_runs(connection, account_id)}
+
+    eighth = _send(connection, account_id, _chat_context(connection, account_id, folio), "Cy")
+    ninth = _send(connection, account_id, _chat_context(connection, account_id, folio), "Cy")
+
+    assert eighth["ok"] is True
+    assert ninth == {"ok": False, "code": "limit", "error": handoff.TOO_MANY_OPEN}
+    runs = _handoff_runs(connection, account_id)
+    added = [row for row in runs if row[0] not in before]
+    assert [(row[3], row[4]) for row in added] == [(cy[0], folio[0])]
+    # Only the eighth wrote its two lines; the refused ninth wrote nothing.
+    assert _all_messages(connection, account_id) == [("handoff_out", TEXT), ("handoff_in", TEXT)]
+    assert len(runs) == 8
+
+
+def test_a_finished_handoff_frees_a_slot(connection, account, enqueued):
+    account_id, _ = account
+    folio, ann = _team(connection, account_id)
+    bo = create_bot(connection, account_id, "Bo")
+    made = _open_runs(connection, account_id, ann, bo, 8)
+    refused = _send(connection, account_id, _chat_context(connection, account_id, folio), "Bo")
+    assert refused["error"] == handoff.TOO_MANY_OPEN
+
+    connection.execute("UPDATE run SET status = 'ready' WHERE id = %s", (made[0][0],))
+
+    sent = _send(connection, account_id, _chat_context(connection, account_id, folio), "Bo")
+    assert sent["ok"] is True
+    assert len(_handoff_runs(connection, account_id)) == 9
+
+
+def test_another_accounts_open_handoffs_do_not_hold_this_one(connection, account, other, enqueued):
+    account_id, _ = account
+    other_id, _ = other
+    folio, _ann = _team(connection, account_id)
+    o_folio, o_ann = _team(connection, other_id)
+    _open_runs(connection, other_id, o_ann, o_folio, 8)
+
+    sent = _send(connection, account_id, _chat_context(connection, account_id, folio), "Ann")
+
+    assert sent["ok"] is True
+    # The other account stays held by its own count.
+    held = _send(connection, other_id, _chat_context(connection, other_id, o_folio), "Ann")
+    assert held["error"] == handoff.TOO_MANY_OPEN
+
+
+def test_the_61st_handoff_of_an_account_in_an_hour_is_refused(connection, account, enqueued):
+    account_id, _ = account
+    folio, ann = _team(connection, account_id)
+    bo = create_bot(connection, account_id, "Bo")
+    cy = create_bot(connection, account_id, "Cy")
+    di = create_bot(connection, account_id, "Di")
+    # Sixty finished handoffs in the last hour, twenty to each of three bots.
+    for target in (ann, bo, cy):
+        _open_runs(connection, account_id, target, folio, 20, "ready")
+
+    refused = _send(connection, account_id, _chat_context(connection, account_id, folio), "Di")
+
+    assert refused == {"ok": False, "code": "limit", "error": handoff.TOO_MANY_IN_HOUR}
+    assert len(_handoff_runs(connection, account_id)) == 60
+    assert _all_messages(connection, account_id) == []
+    # Handoffs older than an hour no longer count.
+    connection.execute(
+        "UPDATE run SET created_at = now() - interval '61 minutes' WHERE account_id = %s",
+        (account_id,),
+    )
+    sent = _send(connection, account_id, _chat_context(connection, account_id, folio), "Di")
+    assert sent["ok"] is True
+    assert [row[3] for row in _handoff_runs(connection, account_id)][-1] == di[0]
+
+
+# Two senders at the same instant, each on its own connection with its own transaction.
+
+
+def _race(account_id, pairs, monkeypatch, counter_name):
+    """Send each (sender, target) pair from its own thread and connection at once.
+
+    The named counter waits for the other sender after it has counted, so without the lock
+    that orders the two sends both would count before either wrote. With the lock, the second
+    sender cannot count until the first committed, the wait times out, and the counts stay exact.
+    """
+    import threading
+
+    barrier = threading.Barrier(len(pairs), timeout=2)
+    counted = getattr(handoff, counter_name)
+
+    def slow(*args, **kwargs):
+        value = counted(*args, **kwargs)
+        try:
+            barrier.wait()
+        except threading.BrokenBarrierError:
+            pass
+        return value
+
+    monkeypatch.setattr(handoff, counter_name, slow)
+    outcomes: list[object] = [None] * len(pairs)
+
+    def one(index, sender, target):
+        try:
+            with connect() as opened:
+                # A regression that deadlocks or waits on a lock fails fast instead of hanging.
+                opened.execute("SET lock_timeout = '10s'")
+                outcomes[index] = handoff.send(opened, account_id, sender, target, TEXT, None)
+        except Exception as error:  # noqa: BLE001
+            outcomes[index] = error
+
+    threads = [
+        threading.Thread(target=one, args=(index, sender, target))
+        for index, (sender, target) in enumerate(pairs)
+    ]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(30)
+    assert not any(thread.is_alive() for thread in threads)
+    return outcomes
+
+
+def _whole(connection, account_id):
+    """Every handoff run of the account with whether its received line was written."""
+    return connection.execute(
+        """
+        SELECT r.id, r.bot_id, r.from_bot_id,
+               (SELECT count(*) FROM message m
+                WHERE m.run_id = r.id AND m.kind = 'handoff_in') AS received
+        FROM run r
+        WHERE r.account_id = %s
+          AND r.kind = 'handoff'
+        ORDER BY r.created_at
+        """,
+        (account_id,),
+    ).fetchall()
+
+
+def test_two_senders_to_one_bot_at_once_keep_its_hourly_count_exact(
+    connection, account, enqueued, monkeypatch
+):
+    account_id, _ = account
+    folio, ann = _team(connection, account_id)
+    bo = create_bot(connection, account_id, "Bo")
+    cy = create_bot(connection, account_id, "Cy")
+    for _ in range(19):
+        _handoff_run(connection, account_id, ann, cy, 1)
+    connection.execute("UPDATE run SET status = 'ready' WHERE account_id = %s", (account_id,))
+
+    outcomes = _race(account_id, [(folio, ann), (bo, ann)], monkeypatch, "_received_in_hour")
+
+    sent = [outcome for outcome in outcomes if not isinstance(outcome, (str, Exception))]
+    assert len(sent) == 1
+    assert [outcome for outcome in outcomes if isinstance(outcome, str)] == [
+        handoff.TOO_MANY_RECEIVED
+    ]
+    runs = _whole(connection, account_id)
+    assert len(runs) == 20
+    # No row is half-written: the one new run has its received line, and the sender its sent one.
+    new = [row for row in runs if row[0] == sent[0][0]]
+    assert [(row[1], row[3]) for row in new] == [(ann[0], 1)]
+    out = connection.execute(
+        "SELECT count(*) FROM message WHERE account_id = %s AND kind = 'handoff_out'",
+        (account_id,),
+    ).fetchone()
+    assert out == (1,)
+
+
+def test_two_senders_to_different_bots_at_once_keep_the_account_open_count_exact(
+    connection, account, enqueued, monkeypatch
+):
+    account_id, _ = account
+    folio, ann = _team(connection, account_id)
+    bo = create_bot(connection, account_id, "Bo")
+    cy = create_bot(connection, account_id, "Cy")
+    di = create_bot(connection, account_id, "Di")
+    _open_runs(connection, account_id, ann, folio, 7)
+
+    outcomes = _race(account_id, [(folio, bo), (cy, di)], monkeypatch, "_account_handoffs")
+
+    sent = [outcome for outcome in outcomes if not isinstance(outcome, (str, Exception))]
+    assert len(sent) == 1
+    assert [outcome for outcome in outcomes if isinstance(outcome, str)] == [handoff.TOO_MANY_OPEN]
+    runs = _whole(connection, account_id)
+    assert len(runs) == 8
+    assert all(row[3] == 1 for row in runs if row[0] == sent[0][0])
+    assert {row[0] for row in runs if row[3] == 0} == {
+        row[0] for row in runs if row[0] != sent[0][0]
+    }
+
+
+def test_a_current_thread_repair_and_a_send_at_once_do_not_deadlock(
+    connection, account, enqueued, monkeypatch
+):
+    """A repair (a bot that lost its current thread) and a send to that bot, interleaved.
+
+    The repair pauses after taking its locks and before it inserts the new thread; the send
+    starts in that pause. Every writer takes the account row first, then bot rows, so the send
+    waits for the repair to commit. With the bot row taken first, the repair's insert would wait
+    on the send's account lock while the send waits on the bot row, and Postgres would abort one
+    side with a deadlock error. Both connections run one transaction each, with a lock timeout,
+    so a regression fails fast instead of hanging.
+    """
+    import threading
+    import time
+
+    from app import bot as bot_module
+
+    account_id, _ = account
+    folio, ann = _team(connection, account_id)
+    connection.execute(
+        "UPDATE bot SET current_thread_id = NULL WHERE id = %s AND account_id = %s",
+        (ann[0], account_id),
+    )
+    ann_lost = (*ann[:6], None, ann[7])
+    paused = threading.Event()
+    real_create = bot_module.thread.create_thread
+    first = [True]
+
+    def slow_create(*args, **kwargs):
+        if first[0]:
+            first[0] = False
+            paused.set()
+            # Long enough for the send to take every lock it can before the insert.
+            time.sleep(1.5)
+        return real_create(*args, **kwargs)
+
+    monkeypatch.setattr(bot_module.thread, "create_thread", slow_create)
+    outcomes: dict[str, object] = {}
+
+    def repair():
+        try:
+            with connect() as opened:
+                opened.execute("SET lock_timeout = '10s'")
+                outcomes["repair"] = current_thread(opened, account_id, ann[0])
+        except Exception as error:  # noqa: BLE001
+            outcomes["repair"] = error
+
+    def send():
+        try:
+            assert paused.wait(10)
+            with connect() as opened:
+                opened.execute("SET lock_timeout = '10s'")
+                outcomes["send"] = handoff.send(opened, account_id, folio, ann_lost, TEXT, None)
+        except Exception as error:  # noqa: BLE001
+            outcomes["send"] = error
+
+    workers = [threading.Thread(target=repair), threading.Thread(target=send)]
+    for worker in workers:
+        worker.start()
+    for worker in workers:
+        worker.join(30)
+    assert not any(worker.is_alive() for worker in workers)
+
+    assert not isinstance(outcomes["repair"], Exception), outcomes["repair"]
+    assert not isinstance(outcomes["send"], Exception), outcomes["send"]
+    repaired = outcomes["repair"]
+    assert repaired is not None
+    # One new current thread, which the send's received line landed in.
+    assert current_thread(connection, account_id, ann[0])[0] == repaired[0]
+    assert [row[:3] for row in _messages(connection, account_id, ann[0])] == [
+        ("person", "handoff_in", TEXT)
+    ]

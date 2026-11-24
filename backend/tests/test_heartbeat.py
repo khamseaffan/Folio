@@ -460,11 +460,15 @@ def test_the_acting_run_is_told_the_task_is_its_own_decision_and_keeps_the_away_
     assert len(blocks) == 1 and blocks[0].role == "person"
     assert blocks[0].text == heartbeat.task_text(TASK)
     assert TASK in blocks[0].text and "not from the person" in blocks[0].text
-    # The away rules: the run gets the same tools as a schedule run, never the chat-only ones.
-    in_run = tuple(tool.name for tool in operations.agent_tools(in_run=True))
+    # The away rules: the run gets a schedule run's tools without the ones that delete or share
+    # (no person started it), and never the chat-only ones.
+    in_run = tuple(tool.name for tool in operations.agent_tools(in_run=True, run_kind="heartbeat"))
     assert standard.tool_names[0][: len(in_run)] == in_run
     chat_only = {name for name, op in operations.OPERATIONS.items() if op.chat_only}
     assert chat_only.isdisjoint(standard.tool_names[0])
+    denied = {name for name, op in operations.OPERATIONS.items() if op.autonomous_denied}
+    assert len(denied) == 8
+    assert denied.isdisjoint(standard.tool_names[0])
 
 
 def test_a_heartbeat_run_that_dies_writes_its_own_line(connection, account, enqueued):
@@ -917,6 +921,55 @@ def test_a_spent_budget_starts_no_wake(connection, account, enqueued):
     assert _runs(connection, account_id) == []
 
 
+def test_the_budget_is_measured_from_the_start_of_the_tick(connection, account, enqueued):
+    account_id, _ = account
+    folio = default_bot(connection, account_id)
+    _due(connection, account_id, folio[0])
+    was = _next_at(connection, folio[0])
+    light = _light(_act())
+    counts = _counts()
+
+    # The tick started at 0; the schedules and the recovery took 40 seconds before the wakes.
+    heartbeat.run_heartbeats(
+        light,
+        counts,
+        budget_seconds=heartbeat.BUDGET_SECONDS,
+        clock=_Clock(40.0),
+        started=0.0,
+    )
+
+    assert counts == _full(due=1, deferred=1)
+    assert light.seen == []
+    assert _next_at(connection, folio[0]) == was
+
+
+def test_a_tick_hands_its_own_start_to_the_heartbeats(connection, account, enqueued):
+    account_id, _ = account
+    folio = default_bot(connection, account_id)
+    _due(connection, account_id, folio[0])
+    was = _next_at(connection, folio[0])
+    light = _light(_act())
+
+    # The first reading is the tick's start; every later one is 40 seconds on.
+    counts = tick(_Tagged(STANDARD), light, clock=_Clock(0.0, 40.0))
+
+    assert {key: counts[key] for key in _full()} == _full(due=1, deferred=1)
+    assert light.seen == []
+    assert _next_at(connection, folio[0]) == was
+
+
+def test_a_tick_with_time_left_still_wakes(connection, account, enqueued):
+    account_id, _ = account
+    folio = default_bot(connection, account_id)
+    _due(connection, account_id, folio[0])
+    light = _light(_sleep())
+
+    counts = tick(_Tagged(STANDARD), light, clock=_Clock(0.0, 39.0))
+
+    assert {key: counts[key] for key in _full()} == _full(due=1, slept=1)
+    assert len(light.seen) == 1
+
+
 # Late re-checks
 
 
@@ -1025,3 +1078,25 @@ def test_an_end_marker_inside_a_body_does_not_close_the_quoted_block(connection,
     assert text.count(heartbeat.BEGIN_MARK) == 1 and lines[1] == heartbeat.BEGIN_MARK
     assert lines[2].startswith('{"from": "The person", "text": "x \\u003c\\u003c\\u003cEND')
     assert json.loads(lines[2]) == {"from": "The person", "text": body}
+
+
+def test_a_heartbeat_line_and_its_result_reach_the_next_chat_turn(connection, account, enqueued):
+    from app.turn import select_blocks
+
+    account_id, _ = account
+    folio = default_bot(connection, account_id)
+    _due(connection, account_id, folio[0])
+    _wake_all(_light(_act()))
+    run_id = _runs(connection, account_id)[0][0]
+    assert execute(run_id, _Tagged(STANDARD, reply=RESULT)) == "ready"
+    thread = current_thread(connection, account_id, folio[0])
+
+    blocks, omitted = select_blocks(
+        "p", list_messages(connection, account_id, thread[0]), FakeModel()
+    )
+
+    assert omitted == []
+    assert [(block.role, block.text) for block in blocks] == [
+        ("assistant", f"Woke up and decided to: {TASK}"),
+        ("assistant", RESULT),
+    ]
