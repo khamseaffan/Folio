@@ -22,10 +22,10 @@ The tick then makes one run and puts it on a queue. The queue calls the worker w
 
 A run can use the web with a small budget: at most 6 searches, 8 pages, and 5 minutes of reading. The worker has no browser, so a page is fetched with a plain request that goes through the same proxy as research, which refuses private and metadata addresses. A page that only shows its text after a script runs is read as the text it has. The model may open only an address it was shown in a search result or on a page it opened, and page text goes only to a separate call with no tools. Each search and each model call is recorded as usage of the run. A task that needs many sources starts research instead.
 
-A run has the same tools as chat, except the three that create, change, and delete a schedule. A run is limited to 8 tool rounds.
+A run has the same tools as chat, except the chat-only ones: creating, changing, and deleting a schedule, creating, changing, and deleting a bot, deleting a file, and the tools for reports and for cancelling or listing research runs. A handoff run and a heartbeat run also lack the tools that delete or share notes and abilities (`docs/product/bots.md`). A run is limited to 8 tool rounds.
 
 ## Other runs on the same tick
 
-The same tick also starts the heartbeat of the bots that have one. It does that last, after the schedules and the recovery of stuck and queued runs, and stops starting new wakes after 40 seconds, so a slow model call cannot starve the tick. A heartbeat check and an acting run are described in `docs/product/bots.md`. A handoff run is queued by the sending bot, not by the tick, and the tick queues it again if it was never put on the queue.
+The same tick also starts the heartbeat of the bots that have one. It does that last, after the schedules and the recovery of stuck and queued runs, and stops starting new wakes 40 seconds after the tick started, so a slow model call cannot starve the tick. A heartbeat check and an acting run are described in `docs/product/bots.md`. A handoff run is queued by the sending bot, not by the tick, and the tick queues it again if it was never put on the queue.
 
 The person's time zone comes from the browser with each message. It is written into the schedule's words, so the schedule does not move when the person travels.

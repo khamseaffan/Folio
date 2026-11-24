@@ -79,14 +79,30 @@ grep '^TAVILY_API_KEY=' ../.env | cut -d= -f2- | gcloud secrets versions add tav
 
 ## Deploying bots
 
-The bots change adds tables and columns and swaps some constraints. Nothing in `infra/` changes. `deploy.yml` already runs the `folio-migrate` job first and then deploys the API, the worker, and the research service, so a merge deploys in the right order. The migration is safe to run again.
+The bots change adds tables and columns and swaps some constraints. Nothing in `infra/` changes. The migration is safe to run again.
 
-A rolling deploy has short windows. They end when the new revisions serve.
+### The order is two merges, backend first
+
+The two halves of a merge to `main` deploy at different speeds. Vercel builds the website from `main` at once. `deploy.yml` first waits for CI, then builds the image, runs the `folio-migrate` job, and deploys the worker, the API, and the research service, in that order. So after one merge the new website is normally live for several minutes against the old API: `GET /bots` answers 404, and the website's strict parsers also break Profile and Reports.
+
+The safe procedure:
+
+1. Merge the backend PRs first. Wait until the Deploy workflow has finished and `https://folio.khamseaffan.com/api/ready` answers `{"status":"ok"}` from the new revision.
+2. Only then merge the frontend PR, and Vercel deploys the new website against the new API.
+
+Which commits are which:
+
+- **Backend:** every bots commit up to and including `0f120cb` (older conversations read-only), `d6775d3` (rename a bot's current thread, the `shared` flag on notes and abilities), the docs commit `6e0eea5`, and the final fix commits on top of it.
+- **Frontend:** `b1c52e0` (bots in the sidebar) and `1d4ccb6` (switching or deleting a bot during a reply). They hold the website and some product docs and no backend code, but `d6775d3`, a backend commit, sits between them. When the PRs are stacked, the frontend change is separated from the backend part so the frontend PR holds only these two commits on top of the backend. The controller of this work does that stack splitting.
+
+### Short windows while a deploy rolls out
+
+They end when the new revisions serve.
 
 1. **Notes.** The old unique constraint on note names is replaced by one per owner. Between the migration and the new API serving, the old revision cannot write a note: the write errors, and succeeds when it is tried again.
-2. **Worker before API.** An old worker runs a `handoff` run without the "not from the person" label and a `heartbeat` run without the heartbeat rule. The workflow deploys the API before the worker, so a handoff or heartbeat run queued in that gap can be read by the old worker. Deploy the worker first when you can.
-3. **Website.** The old website calls `POST /threads`, which no longer exists. For the few minutes between the API deploy and the website deploy, starting a new thread fails. Reading and replying in an existing thread works.
-4. **The tick.** The heartbeat check has no timeout of its own on the light model client, and the tick stops starting new wakes after 40 seconds. The `folio-tick` job in `worker.tf` has `attempt_deadline = "60s"`. That leaves about 20 seconds for one slow model call after the budget. If wakes are slow, raise the deadline above the 40 second budget plus one slow call, for example to `120s`. That is a Terraform change a person applies.
+2. **Worker before API.** The workflow deploys the worker before the API, so an old worker never runs a `handoff` run (it would run it without the "not from the person" label) or a `heartbeat` run (without the heartbeat rule) queued by the new API. Only work queued by the new API during the worker's own rollout can still meet an old worker instance, and the new API serves only after the worker is deployed.
+3. **Website.** With the backend merged first, the old website runs against the new API until the frontend merge. The old website calls `POST /threads`, which no longer exists, so starting a new thread fails in that window. Replying works only in the bot's current conversation: a reply in any other thread, a legacy thread included, answers 409, because an older conversation is read-only. Reading every thread works.
+4. **The tick.** The heartbeat check has no timeout of its own on the light model client. The tick stops starting new wakes 40 seconds after the tick itself started, so the schedules and the recovery count toward the 40 seconds. The `folio-tick` job in `worker.tf` has `attempt_deadline = "60s"`. That leaves about 20 seconds for one slow model call after the budget. If wakes are slow, raise the deadline above the 40 second budget plus one slow call, for example to `120s`. That is a Terraform change a person applies.
 5. **Locks.** The migration takes brief table locks while it swaps constraints on `message`, `run`, and `usage`. That is fine at the current size.
 
 The state holds the generated database password. Keep the bucket private.

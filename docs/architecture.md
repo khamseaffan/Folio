@@ -75,7 +75,10 @@ flowchart LR
 
 - The `bot` table holds the account's bots. A thread, schedule, run, report, usage row, note, and ability carries `bot_id`, and a row with no bot in the notes and abilities is shared. A foreign key on `(bot_id, account_id)` keeps a bot's rows in its account.
 - A bot is one continuous conversation. `bot.current_thread_id` points at it. Other threads of the bot are older conversations.
-- A handoff is two message rows, one in each conversation, and a `handoff` run for the receiving bot put on the existing run queue. The worker runs it as it runs a schedule.
-- The heartbeat is on the existing every-minute tick. The tick fires due schedules, frees stuck runs, requeues unqueued runs, and then wakes due bots one at a time within 40 seconds. A wake is a light-tier call. An act is a `heartbeat` run on the queue.
+- A handoff is two message rows, one in each conversation, and a `handoff` run for the receiving bot put on the existing run queue. The worker runs it as it runs a schedule. A send holds the account row and then both bot rows, so the per-bot and account-wide counts (at most 8 open, 60 an hour) are exact.
+- The heartbeat is on the existing every-minute tick. The tick fires due schedules, frees stuck runs, requeues unqueued runs, and then wakes due bots one at a time until 40 seconds after the tick started. A wake is a light-tier call. An act is a `heartbeat` run on the queue.
+- A run's kind decides its tools. A `handoff` or `heartbeat` run is not offered the operations that delete or share, and writes only its bot's own notes and abilities (`LIMIT_AUTONOMOUS_RUNS` in `operations.py`). A schedule run has every operation a run has.
+- A chat turn's history holds the chat lines, the handoff lines, and the `result` and `heartbeat` lines, within the same token budget.
+- `GET /bots` is a plain read. Only an account with no bot, or a bot without a current thread, takes the repair path that locks rows.
 - Privacy between bots is enforced by the queries. A read of notes or abilities takes the bot id and returns only that bot's own rows and the shared ones.
 - The rollout is expand then contract. The migration only adds and backfills. Shims for old services are marked `COMPAT(bots)` and are removed in a later change. The order of a deploy is in `infra/README.md`.

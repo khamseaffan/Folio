@@ -121,4 +121,4 @@ The rollout keeps temporary compatibility code so the live services and the old 
 
 ## Open numbers (my defaults, for the person to confirm or change)
 
-20 bots per account, name 40 characters, bot `profile.md` 8,000 characters, chain depth 3, 5 handoffs sent per run, 20 handoffs received per bot per hour, 6 acting heartbeat wakes per bot per day, heartbeat choices from every 30 minutes to every day.
+20 bots per account, name 40 characters, bot `profile.md` 8,000 characters, chain depth 3, 5 handoffs sent per run, 20 handoffs received per bot per hour, 8 handoff runs queued or working per account, 60 handoffs per account per hour, 6 acting heartbeat wakes per bot per day, heartbeat choices from every 30 minutes to every day.

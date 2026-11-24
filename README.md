@@ -11,7 +11,7 @@ The agent is written from scratch for this project: its own loop, tools, memory,
 
 ## What it does
 
-- **Bots.** A team of bots, each with a name, a job, and one continuous conversation. A bot has its own notes and abilities and the account shares some. A bot can message another bot, and can wake on a heartbeat to do work on its own.
+- **Bots.** A team of bots, each with a name, a job, and one continuous conversation. A bot has its own notes and abilities and the account shares some. A bot can message another bot, and can wake on a heartbeat to do work on its own. Work a bot starts on its own cannot delete or share notes, and the bot sees its own results in later turns.
 - **Chat.** One continuous conversation per bot, replies that stream as they are written, a stop button, and no limit on message length.
 - **Deep research.** Ask for a report. Folio searches the web, opens up to 20 pages in its own browser, and writes a report with a numbered source list. A banner in the thread shows what it is reading while it works.
 - **Memory.** Each bot keeps notes about you as Markdown and reads its profile and the shared profile on every message. You read them on the Profile page and change them by telling Folio.
@@ -127,7 +127,7 @@ Install the commit hook once with `uvx pre-commit install`. It runs the same che
 ## Deploy
 
 - **Pull request:** GitHub Actions runs `backend`, `frontend`, `terraform`, and `docker`. All four must pass before a merge into `main`.
-- **Merge to `main`:** Vercel builds the website. `deploy.yml` builds the images tagged with the commit, runs the migration job, deploys the Cloud Run services, and checks that the live site answers. Only the newest commit is deployed.
+- **Merge to `main`:** Vercel builds the website. `deploy.yml` builds the images tagged with the commit, runs the migration job, deploys the Cloud Run services (the worker before the API), and checks that the live site answers. Only the newest commit is deployed. Vercel is faster, so a change the website needs from the API ships as two merges, the backend first; the bots rollout order is in `infra/README.md` under "Deploying bots".
 - **Infrastructure:** `infra/` is applied by a person after reading the plan. CI only checks the formatting and the syntax.
 - **Same origin:** the website forwards `/api/*` to the API, so the session cookie is first-party.
 

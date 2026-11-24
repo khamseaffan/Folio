@@ -55,7 +55,9 @@ The colors are a cherry blossom morning in front of Mount Fuji.
 - The `bot` table holds a bot. A thread, schedule, run, report, usage row, note, and ability carries a `bot_id`. A note or ability with no bot is shared. A bot's deletion removes its threads, schedules, own notes, and own abilities, and clears the tag on reports, runs, and usage.
 - A bot is one continuous conversation through `bot.current_thread_id`. The person does not make threads. Every other thread of a bot is an older conversation: readable, deletable, and not continued.
 - A handoff is a message line in each bot's conversation and a queued `handoff` run for the receiver on the existing queue. The limits are in code and are listed in `docs/product/bots.md`.
-- The heartbeat runs on the existing once-a-minute tick, after the schedules and the recovery of stuck runs, within a 40 second budget. The check uses the light tier, and an acting run uses the standard tier.
+- The heartbeat runs on the existing once-a-minute tick, after the schedules and the recovery of stuck runs, within a 40 second budget counted from the start of the tick. The check uses the light tier, and an acting run uses the standard tier.
+- A bot's chat history includes the result of every run in its conversation (schedule, handoff, heartbeat, research) and the heartbeat lines, as the bot's own words, so it knows what it already did on its own. Failure and question lines stay out.
+- An account's handoffs are bounded as a whole as well as per bot, because every account shares one run queue: at most 8 handoff runs queued or working, and at most 60 created in an hour.
 - Privacy between bots is enforced by the queries that read notes and abilities, not by the model.
 - The rollout is expand then contract. The migration only adds, the old shapes still work, and the code carries compatibility shims until a later change removes them.
 
@@ -69,7 +71,16 @@ The order, and the short windows during a rolling deploy, are in `infra/README.m
 
 ### Open question
 
-A run, including an autonomous heartbeat run and a handoff run, still has operations that cannot be undone: `delete_knowledge`, `delete_profile`, `delete_ability`, `delete_thread`, `delete_file`, `delete_schedule`, `share_note`, `message_bot`, and `start_research`. The only rule that a message from another bot is not the person's approval is in the prompt. The confirmed send on a website is not built, so no run has code that stops a destructive operation for the person's approval. Whether to withhold the destructive operations from heartbeat and handoff runs is for the person to decide.
+A scheduled run still has operations that cannot be undone: `delete_knowledge`, `delete_profile`, `delete_ability`, `delete_thread`, `share_note`, `make_note_private`, `share_ability`, `make_ability_private`, `message_bot`, and `start_research`. `delete_file` and `delete_schedule` are chat-only, so no run has them. The only rule that a run's task is not the person's approval is in the prompt. The confirmed send on a website is not built, so no run has code that stops a destructive operation for the person's approval.
+
+Whether to withhold the destructive operations from runs is for the person to decide. Until they do, it is implemented narrowly, for the two kinds of run no person starts:
+
+- A `handoff` run and a `heartbeat` run are not offered, and are refused as unknown, `delete_profile`, `delete_knowledge`, `delete_ability`, `delete_thread`, `share_note`, `make_note_private`, `share_ability`, and `make_ability_private`.
+- In those runs `write_knowledge`, `append_knowledge`, `edit_knowledge`, and `write_ability` change only the bot's own notes and abilities. A shared write, or a change to a shared note or ability, is refused. Shared notes can still be read.
+- A scheduled run is unchanged: the person set its task in the chat.
+- The prompts say it too: the handoff rule says never to copy the bot's own notes into a message to another bot unless the person asked, a received message is shown between begin and end markers on one JSON line in the run and in later turns, and a heartbeat task says it came from an automatic check over text that can include web pages and other bots' messages.
+
+To revert it, set `LIMIT_AUTONOMOUS_RUNS = False` in `backend/app/operations.py`. Handoff and heartbeat runs then get exactly what a scheduled run gets. The prompt wording stays.
 
 ## Inputs
 

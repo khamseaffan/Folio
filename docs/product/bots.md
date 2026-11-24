@@ -38,11 +38,12 @@ The limits are in code:
 - A chain is at most 3 messages deep.
 - A run or a chat turn sends at most 5.
 - A bot receives at most 20 from other bots in an hour.
+- An account has at most 8 messages between its bots waiting or being worked on at once, and sends at most 60 in an hour, across all its bots. Every account shares one run queue, so one account cannot fill it.
 - A message is 1 to 4,000 characters.
 - A bot cannot send to itself, and a bot of another account is not found.
 - It is refused when the account is at its usage cap or has been stopped.
 
-A message from another bot is never the person's approval. A send on a website still waits for the person, once it is built.
+A message from another bot is never the person's approval. A send on a website still waits for the person, once it is built. The received text is shown to the receiving bot between begin and end markers, on one line, both in its run and in its later chat turns, so a message cannot pass for a line from the person.
 
 ## Heartbeat
 
@@ -54,13 +55,21 @@ Limits in code:
 
 - At most 6 acting wakes per bot in 24 hours.
 - A wake is skipped, and spends nothing, while the bot has a run, or the account is at its cap or stopped.
-- The tick wakes bots one at a time and stops starting new ones after 40 seconds. A bot not reached stays due for the next tick.
+- The tick wakes bots one at a time and stops starting new ones 40 seconds after the tick started. A bot not reached stays due for the next tick.
+
+The acting run is told its task came from an automatic check over its conversation, which can include text from web pages and other bots' messages.
 
 The heartbeat is checked on the once-a-minute tick that also fires schedules. Detail is in `docs/product/schedules.md`.
 
 ## Away rules
 
 A run started by a schedule, a handoff, or a heartbeat never stops to ask a question. A send on a website waits for the person's confirmation, as the rule in `docs/product/confirmations.md` says; that send is not built yet.
+
+A handoff run and a heartbeat run are started by no person, so they cannot delete or share: `delete_profile`, `delete_knowledge`, `delete_ability`, `delete_thread`, `share_note`, `make_note_private`, `share_ability`, and `make_ability_private` are not offered to them. They write only the bot's own notes and abilities, never shared ones, and can still read the shared ones. A scheduled run keeps what it had. This is a default the person has not decided yet; `docs/decisions.md` says how to turn it off.
+
+## What a bot remembers of its own work
+
+The result of every run in a bot's conversation, from a schedule, a handoff, a heartbeat, or research, and the "Woke up and decided to" line, are part of what the bot sees in its later chat turns, as its own words. So it does not redo work it already did, and it can tell the person what it did on its own. Failure lines are left out.
 
 ## Usage
 
