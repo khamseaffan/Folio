@@ -177,7 +177,7 @@ resource "google_cloud_scheduler_job" "tick" {
   region           = var.region
   schedule         = "* * * * *"
   time_zone        = "Etc/UTC"
-  attempt_deadline = "60s"
+  attempt_deadline = "120s"
 
   # The next minute is the retry.
   retry_config {

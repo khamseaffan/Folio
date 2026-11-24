@@ -11,10 +11,11 @@ The agent is written from scratch for this project: its own loop, tools, memory,
 
 ## What it does
 
-- **Chat.** Threads, replies that stream as they are written, a stop button, and no limit on message length.
+- **Bots.** A team of bots, each with a name, a job, and one continuous conversation. A bot has its own notes and abilities and the account shares some. A bot can message another bot, and can wake on a heartbeat to do work on its own. Work a bot starts on its own cannot delete or share notes, and the bot sees its own results in later turns.
+- **Chat.** One continuous conversation per bot, replies that stream as they are written, a stop button, and no limit on message length.
 - **Deep research.** Ask for a report. Folio searches the web, opens up to 20 pages in its own browser, and writes a report with a numbered source list. A banner in the thread shows what it is reading while it works.
-- **Memory.** It keeps notes about you as Markdown and reads your profile on every message. You read them on the Profile page and change them by telling Folio.
-- **Schedules.** Say when, in the chat. A worker runs the task while you are away and the result lands in the thread. A schedule can start research.
+- **Memory.** Each bot keeps notes about you as Markdown and reads its profile and the shared profile on every message. You read them on the Profile page and change them by telling Folio.
+- **Schedules.** Say when, in the chat. A worker runs the task while you are away and the result lands in the bot's conversation. A schedule can start research.
 - **Private accounts.** Sign in with Google or an email link. Only approved addresses can join. Each account has a token limit, and deleting an account removes its data at once.
 
 ## Status
@@ -29,6 +30,10 @@ The agent is written from scratch for this project: its own loop, tools, memory,
 | Web access for scheduled tasks | Built and tested. Not yet tried live. |
 | Research on a graph of plan, research, and write, with a model tier for each step | Built and tested with fake models. Not yet run against a live provider. |
 | Anthropic and Grok models | In the catalog. Not yet run against the real APIs. |
+| Bots, with their own notes and abilities, and the older conversations | Built and tested. Not yet run against a live provider. |
+| Handoff between bots | Built and tested with fake models. Not yet run against a live provider. |
+| The heartbeat | Built and tested with fake models. Not yet run against a live provider. |
+| The bot screens: list, settings, one conversation, older conversations | Built. Not yet checked in a browser by the person. |
 | Confirmed website sends, choosing the model from settings, alerts | Not built |
 
 The full requirement list is in [docs/product/mvp-mlp.md](docs/product/mvp-mlp.md).
@@ -122,7 +127,7 @@ Install the commit hook once with `uvx pre-commit install`. It runs the same che
 ## Deploy
 
 - **Pull request:** GitHub Actions runs `backend`, `frontend`, `terraform`, and `docker`. All four must pass before a merge into `main`.
-- **Merge to `main`:** Vercel builds the website. `deploy.yml` builds the images tagged with the commit, runs the migration job, deploys the Cloud Run services, and checks that the live site answers. Only the newest commit is deployed.
+- **Merge to `main`:** Vercel builds the website. `deploy.yml` builds the images tagged with the commit, runs the migration job, deploys the Cloud Run services (the worker before the API), and checks that the live site answers. Only the newest commit is deployed. Vercel is faster, so a change the website needs from the API ships as two merges, the backend first; the bots rollout order is in `infra/README.md` under "Deploying bots".
 - **Infrastructure:** `infra/` is applied by a person after reading the plan. CI only checks the formatting and the syntax.
 - **Same origin:** the website forwards `/api/*` to the API, so the session cookie is first-party.
 
@@ -136,7 +141,7 @@ Install the commit hook once with `uvx pre-commit install`. It runs the same che
 
 **Product rules**
 - Accounts and control: [Access](docs/product/access.md), [Control](docs/product/control.md), [Models](docs/product/models.md)
-- Using Folio: [Screens](docs/product/screens.md), [Conversations](docs/product/conversations.md), [Profile](docs/product/profile.md), [Abilities](docs/product/abilities.md)
+- Using Folio: [Bots](docs/product/bots.md), [Screens](docs/product/screens.md), [Conversations](docs/product/conversations.md), [Profile](docs/product/profile.md), [Abilities](docs/product/abilities.md)
 - Work it does: [Research](docs/product/research.md), [Schedules](docs/product/schedules.md), [Files](docs/product/files.md), [Drive](docs/product/drive.md), [Browser](docs/product/browser.md), [Voice](docs/product/voice.md), [Submit confirmations](docs/product/confirmations.md)
 - When things go wrong: [Failure](docs/product/failure.md)
 - Data: [Records](docs/product/records.md) and the [schema picture](docs/diagrams/schema.html)

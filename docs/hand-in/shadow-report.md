@@ -12,7 +12,7 @@ Folio is a private assistant for one person.
 
 **Conversation**
 
-- You talk in threads.
+- You talk to bots. Each bot is one continuous conversation.
 - A reply appears as it is written, and you can stop it.
 - A message has no length limit.
 - Older messages stay saved. The model sees a short summary of them. You do not.
@@ -110,7 +110,7 @@ The assignment asks for two features of my own.
 **1. Memory**
 
 - Notes in English, kept as Markdown.
-- Your profile, how you like to work, is read on every call.
+- Your profile, how you like to work, is read on every call. A bot has its own profile and shares one with the others.
 - Other notes are found by their words. One call opens at most five.
 - The assistant writes a short fact into the note where it belongs.
 - You read them in a panel beside the chat, and you change them by saying so.
@@ -119,7 +119,7 @@ The assignment asks for two features of my own.
 
 - You say when, in the chat. There is no form.
 - The assistant creates the schedule, changes it, and removes it.
-- It belongs to that thread. Deleting the thread deletes the schedule.
+- It belongs to a bot. Deleting the bot deletes the schedule.
 - The run can use your files, imported Drive copies, the web, and a way of working it has learned.
 - The result is a message in the thread, or a report.
 - If that same task is still running or still waiting for you, the next one is skipped.
@@ -141,8 +141,6 @@ Some tasks finish on a website, and that send should be a specific yes. The caps
 
 Later, and not required by the assignment. One email stays one private account.
 
-- Several named assistants on one account.
-- The assistant naming a new thread by itself.
 - Search across old threads, and editing a message you already sent.
 - The model writing new code and running it.
 - Repeating a form, with code deciding it is the same form, and with an expiry.
@@ -167,8 +165,8 @@ A change reaches the main branch through a pull request. GitHub Actions runs Ruf
 - The same job delivered twice does not create two reports.
 - A report is ready only when the question, the writing, how the run stopped, and the source list are saved together.
 - A schedule does not start a second copy of itself while the first is still going.
-- Deleting a thread deletes its schedules.
-- Deleting an account deletes that person's threads, files, and reports, and leaves the usage rows and the platform model keys.
+- Deleting a bot deletes its schedules.
+- Deleting an account deletes that person's bots, threads, files, and reports, and leaves the usage rows and the platform model keys.
 - A call with no usage figure is stored as missing, not as zero.
 
 **Before the URL is submitted**

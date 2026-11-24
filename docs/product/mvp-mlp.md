@@ -9,15 +9,15 @@
 5. The person can end a session. A session also ends after 24 hours of silence from the person and the assistant, and an account has at most two sessions.
 6. Deleting an account is immediate and cannot be restored. The usage rows, the token cap, and the stop for that email stay.
 7. Folio uses three model tiers, strong, standard, and light, that the admin maps to a model catalog in configuration. The person cannot choose a model. The defaults are OpenAI `gpt-6.1-sol`, `gpt-6.1-terra`, and `gpt-6-luna`. The call goes through a LangChain chat model. LangGraph is the loop. Tools, memory, and the graph stay the same.
-8. The person has many threads. A thread is created, renamed, and deleted by a control or by the agent when told.
+8. The person has bots, each one continuous conversation. A bot is created, renamed, and deleted by a control or by the agent when told. Older conversations can be read and deleted. Detail is in `docs/product/bots.md`.
 9. A message has no length limit, and a call includes the newest blocks that fit, including the latest 10 person blocks and the latest 10 assistant blocks.
 10. A reply streams, the person can stop it, and the partial reply is kept.
-11. Knowledge is English Markdown files, profile.md is included in every model call, and a search opens at most five other files.
+11. Knowledge is English Markdown files, a bot's own profile.md and the shared profile.md are included in every model call, and a search opens at most five other files.
 12. The agent writes, changes, and deletes knowledge when told, and the person reads it in the profile panel.
 13. The agent remembers abilities, lists them for reading, and changes them when told.
 14. Research opens at most 20 sources, makes at most 25 searches in an attempt, stops when new pages mostly repeat or after 30 minutes of work, and the file contains the question, the text, how the run stopped, and the source list. Reading stops at 25 minutes so that the report can be written.
 15. The person downloads a report, and the agent names, renames, or deletes it when told.
-16. The person says a schedule in the chat, the agent creates, updates, and deletes it, and deleting the thread deletes the schedule.
+16. The person says a schedule in the chat, the agent creates, updates, and deletes it, and the schedule belongs to a bot, so deleting the bot deletes it.
 17. A scheduled run uses files, imported Drive copies, the web, and a remembered ability when the task needs them.
 18. When a run of the same schedule is still working or waiting, the next occurrence is skipped, and a different schedule runs at the same time.
 19. The person uploads a PDF, plain text, Markdown, CSV, XLSX, JPEG, PNG, WebP, or HEIC file of at most 50 MB.
@@ -28,14 +28,14 @@
 24. Speech is transcribed into the composer by the provider and model selected for that call. The starting model is AssemblyAI assemblyai-stt-3-7. The audio is discarded.
 25. The person sees token totals and the file byte count. The email stops at 10 million recorded tokens unless that cap is raised. The cap and the stop stay with the email.
 26. The site opens on one public page. Sign-in opens chat, reports, files, a profile panel, and settings. The interface is English.
-27. A working or waiting run shows on the thread name, a question or a failed run appears in that thread, and two runs may write in that thread at the same time.
+27. A working or waiting run shows on the bot's row, a question or a failed run appears in that conversation, and two runs may write in that thread at the same time.
 28. When Postgres is unavailable, the app stops and says the system is down.
 29. A queued run is its own row and its id is the job id. A second delivery does not write a second result. A dead provider is retried three times, then the failed run stays on a dead letter queue for the developers.
 
 ## MLP
 
 1. A later version lets one account have several named bots.
-2. A later version lets the assistant name a new thread.
+2. A later version adds avatars, the Activity and Library panel, and A2UI (project 3).
 3. A later version searches threads and edits an earlier message.
 4. A later version lets the model write new code and run it in a sandbox.
 5. A later version runs a repeated form when code matches the site, the form, the allowed fields, and an expiry.

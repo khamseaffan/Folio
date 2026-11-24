@@ -28,11 +28,11 @@ Folio is an assistant for one person at a time. Each account is private. You sig
 | Feature | State |
 | --- | --- |
 | Accounts: sign in with Google or an email link, sign out, delete the account | Live |
-| Chat in threads, replies that stream, a stop button, no limit on message length | Live |
+| Chat with bots, one continuous conversation each, replies that stream, a stop button, no limit on message length | Live |
 | Memory: a profile and knowledge notes in Markdown, and "abilities" (ways of working the assistant remembers) | Live |
 | Deep research: a report with a numbered source list, and a banner showing what it is reading | Live (the banner is in Appendix A) |
 | Schedules: you say when, in the chat, and a worker runs the task | Live |
-| A scheduled task can start a research run (one at a time per thread) | Tested only |
+| A scheduled task can start a research run (one at a time per bot conversation) | Tested only |
 | Files: upload, download, and the model reads them | Tested only |
 | Voice input: microphone to text | Tested only |
 | Google Drive import: one file you pick, stored as a read-only copy | Tested only |
@@ -156,8 +156,8 @@ I want to be exact here.
 
 ### Feature 1: long-term memory (Live)
 
-- Notes are Markdown files. Your profile is read on every model call.
-- The profile has a cap of 20,000 characters (about 5,000 tokens). The assistant is told when it is full and shortens it.
+- Notes are Markdown files. Each bot has its own notes and there is a shared set. A bot's own profile and the shared profile are read on every model call.
+- The shared profile has a cap of 20,000 characters (about 5,000 tokens), and a bot's own profile has a cap of 8,000. The assistant is told when it is full and shortens it.
 - Other notes are found by their words. One call opens at most five.
 - You read notes in the Profile page and change them by telling the assistant.
 - **Abilities** are ways of working that you teach in the chat and can remove in the chat.
@@ -169,7 +169,7 @@ I want to be exact here.
 
 ### Feature 2: periodic autonomous execution (Live)
 
-You say when, in the chat. There is no form. The assistant creates, changes and removes the schedule. It belongs to the thread, so deleting the thread deletes the schedule.
+You say when, in the chat. There is no form. The assistant creates, changes and removes the schedule. It belongs to a bot, so deleting the bot deletes the schedule, and deleting a thread does not.
 
 How a run happens:
 

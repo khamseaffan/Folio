@@ -2,7 +2,7 @@
 
 The MVP records are drawn before any table is created. Each table is created when the work that writes it is built.
 
-Every product row carries the account id while the account exists. A child row names the same account as its parent. `thread`, `message`, `schedule`, `run`, `file`, `knowledge_file`, and `report` are unique on `id` and `account_id`, and the child link uses that pair.
+Every product row carries the account id while the account exists. A child row names the same account as its parent. `bot`, `thread`, `message`, `schedule`, `run`, `file`, `knowledge_file`, and `report` are unique on `id` and `account_id`, and the child link uses that pair.
 
 An integration is its own table, `integration`. One account has one row per provider. The secret is on that row. Disconnecting deletes the row. A new provider is a new row. A list or a fact that row cannot hold is a separate table, created when that provider is built.
 
@@ -18,6 +18,6 @@ Deleting an account removes its threads, reports, file rows, integrations, sched
 
 A stored file's path is `accounts/{account_id}/.../{row id}/...`. The knowledge text is the row. A report keeps its text in the row, and the file at its path is the download.
 
-Deleting a thread removes its messages, its summary, and its schedules. Knowledge files and other files stay.
+Deleting a thread removes its messages and its summary. Schedules, knowledge files, and other files stay. A schedule, a thread, a run, a report, a usage row, an ability, and a knowledge file carry the id of the bot that owns them. Deleting a bot removes its threads, schedules, own notes, and own abilities. Its reports, runs, and usage rows stay with the tag cleared. A note or ability with no bot is shared. Detail is in `docs/product/bots.md`.
 
 Postgres holds these records. The database major is PostgreSQL 18.

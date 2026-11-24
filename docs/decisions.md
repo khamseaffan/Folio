@@ -22,12 +22,13 @@ The colors are a cherry blossom morning in front of Mount Fuji.
 
 - A person on the allowlist creates an account by signing in. The allowlist, sign-in, and sessions are in `docs/product/access.md`.
 - Each person has a private account.
+- An account has bots. A bot is a name, a job, and one continuous conversation, with its own notes, abilities, schedules, and an optional heartbeat. Detail is in `docs/product/bots.md`.
 - The person changes product records by telling the agent in the chat. The direct controls are in `docs/product/control.md`.
 - Day one screens are chat, reports, files, a profile panel, and settings. Detail is in `docs/product/screens.md`.
 - A new account asks for a display name. The agent uses that name. Detail is in `docs/product/access.md`.
 - A short chat and a long chat look the same. The thread summary is ready before a call leaves an older message out. Detail is in `docs/product/conversations.md`.
 - A failed chat reply keeps the person's message. The thread says "That didn't go through." Try again sends that same message once more. Detail is in `docs/product/failure.md`.
-- Memory, files, Drive, research, and scheduled runs are not shared across accounts.
+- Memory, files, Drive, research, and scheduled runs are not shared across accounts. Bots of one account share a pool of notes and abilities that a bot moves its own into on purpose.
 
 ## Models
 
@@ -47,7 +48,39 @@ The colors are a cherry blossom morning in front of Mount Fuji.
 - Research runs on the worker and writes one report. It is a LangGraph graph of three nodes, plan, research, and write, and each node runs on the tier that suits it: strong plans and writes, standard searches and decides, light digests pages. The model ends reading with the `finish_reading` tool. The limits in code are unchanged. Detail is in `docs/product/research.md`.
 - A scheduled run uses the same worker. It runs the task the person described and writes a message or a report. Detail is in `docs/product/schedules.md`.
 - The worker drives the browser. Detail is in `docs/product/browser.md`.
-- A scheduled run does not send email or write to Drive. It may open the web when the task needs it. A send on a website runs only after the person confirms that exact send. Detail is in `docs/product/confirmations.md`.
+- A scheduled run, a handoff run, and a heartbeat run never stop to ask a question. A scheduled run does not send email or write to Drive. It may open the web when the task needs it. A send on a website runs only after the person confirms that exact send. Detail is in `docs/product/confirmations.md`.
+
+## Bots
+
+- The `bot` table holds a bot. A thread, schedule, run, report, usage row, note, and ability carries a `bot_id`. A note or ability with no bot is shared. A bot's deletion removes its threads, schedules, own notes, and own abilities, and clears the tag on reports, runs, and usage.
+- A bot is one continuous conversation through `bot.current_thread_id`. The person does not make threads. Every other thread of a bot is an older conversation: readable, deletable, and not continued.
+- A handoff is a message line in each bot's conversation and a queued `handoff` run for the receiver on the existing queue. The limits are in code and are listed in `docs/product/bots.md`.
+- The heartbeat runs on the existing once-a-minute tick, after the schedules and the recovery of stuck runs, within a 40 second budget counted from the start of the tick. The check uses the light tier, and an acting run uses the standard tier.
+- A bot's chat history includes the result of every run in its conversation (schedule, handoff, heartbeat, research) and the heartbeat lines, as the bot's own words, so it knows what it already did on its own. Failure and question lines stay out. The person message being answered or retried is always the last block, so a result written after it is shown just before it and no prompt ends with an assistant block (on Anthropic that would be a prefill).
+- An account's handoffs are bounded as a whole as well as per bot, because every account shares one run queue: at most 8 handoff runs queued or working, and at most 60 created in an hour.
+- Privacy between bots is enforced by the queries that read notes and abilities, not by the model.
+- The rollout is expand then contract. The migration only adds, the old shapes still work, and the code carries compatibility shims until a later change removes them.
+
+### Rollout cleanup
+
+Every compatibility shim is marked `COMPAT(bots)` in the code. Find them with `grep -rn "COMPAT(bots)" backend frontend`. A separate later change removes them, after the rollout, once three things hold: everything is deployed and the migration job has run, no thread or schedule has no bot in the live database, and no old service receives traffic.
+
+### Deploying bots
+
+The order, and the short windows during a rolling deploy, are in `infra/README.md` under "Deploying bots".
+
+### Open question
+
+A scheduled run still has operations that cannot be undone: `delete_knowledge`, `delete_profile`, `delete_ability`, `delete_thread`, `share_note`, `make_note_private`, `share_ability`, `make_ability_private`, `message_bot`, and `start_research`. `delete_file` and `delete_schedule` are chat-only, so no run has them. The only rule that a run's task is not the person's approval is in the prompt. The confirmed send on a website is not built, so no run has code that stops a destructive operation for the person's approval.
+
+Whether to withhold the destructive operations from runs is for the person to decide. Until they do, it is implemented narrowly, for the two kinds of run no person starts:
+
+- A `handoff` run and a `heartbeat` run are not offered, and are refused as unknown, `delete_profile`, `delete_knowledge`, `delete_ability`, `delete_thread`, `share_note`, `make_note_private`, `share_ability`, and `make_ability_private`.
+- In those runs `write_knowledge`, `append_knowledge`, `edit_knowledge`, and `write_ability` change only the bot's own notes and abilities. A shared write, or a change to a shared note or ability, is refused. Shared notes can still be read.
+- A scheduled run is unchanged: the person set its task in the chat.
+- The prompts say it too: the handoff rule says never to copy the bot's own notes into a message to another bot unless the person asked, a received message is shown between begin and end markers on one JSON line in the run and in later turns, and a heartbeat task says it came from an automatic check over text that can include web pages and other bots' messages.
+
+To revert it, set `LIMIT_AUTONOMOUS_RUNS = False` in `backend/app/operations.py`. Handoff and heartbeat runs then get exactly what a scheduled run gets. The prompt wording stays.
 
 ## Inputs
 
@@ -64,6 +97,7 @@ The colors are a cherry blossom morning in front of Mount Fuji.
 - A file is visible after the bytes are stored and the database row commits. Upload and task-file bytes are counted per account. The model reads the opened file. A file that fits is sent whole. A file that does not fit is read in successive parts in that same run. This version keeps no embedding index. Detail is in `docs/product/files.md`.
 - A report's question, its text, how the run stopped, its source list, and its ready status commit together.
 - Memory rows commit with the chat turn that created them.
+- A schedule, a handoff run, and a heartbeat run are tagged with their bot, and the usage of each counts toward the one account cap.
 
 ## Security
 
