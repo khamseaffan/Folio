@@ -69,7 +69,9 @@ A handoff run and a heartbeat run are started by no person, so they cannot delet
 
 ## What a bot remembers of its own work
 
-The result of every run in a bot's conversation, from a schedule, a handoff, a heartbeat, or research, and the "Woke up and decided to" line, are part of what the bot sees in its later chat turns, as its own words. So it does not redo work it already did, and it can tell the person what it did on its own. Failure lines are left out.
+In its later chat turns a bot sees these lines of its conversation: the chat messages, the messages it received from other bots and the ones it sent to them (each labeled with the other bot's name, never taken for the person's words), the result of every run (from a schedule, a handoff, a heartbeat, or research), and the "Woke up and decided to" line. The results and the heartbeat lines are shown as its own words, so it does not redo work it already did, and it can tell the person what it did on its own. It does not see failure lines or question lines.
+
+The message the bot is answering is always the last thing it sees, also when the person retries a failed reply after a result was written. A result written after that message is shown just before it.
 
 ## Usage
 
