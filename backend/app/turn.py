@@ -192,9 +192,9 @@ def select_blocks(
     prompt: str,
     messages: list[MessageRow],
     model: Model,
+    answering: uuid.UUID | None = None,
 ) -> tuple[list[Block], list[MessageRow]]:
-    chat = [message for message in messages if message[5] in _HISTORY_KINDS]
-    ordered = sorted(chat, key=lambda message: (message[7], str(message[0])))
+    ordered = _chat_messages(messages, answering)
     persons = [message for message in ordered if message[4] == "person"]
     assistants = [message for message in ordered if message[4] == "assistant"]
     required_ids = {message[0] for message in persons[-_KEPT:]}
@@ -222,9 +222,18 @@ def _fold_prompt(summary: str | None) -> str:
     return f"{_FOLD}\n{summary}"
 
 
-def _chat_messages(messages: list[MessageRow]) -> list[MessageRow]:
+def _chat_messages(
+    messages: list[MessageRow], answering: uuid.UUID | None = None
+) -> list[MessageRow]:
+    """The history lines in time order, with the person message being answered moved last.
+
+    A result or heartbeat line (an assistant block) can be written after that message: by a run
+    that finished after a failed turn, before its retry, or that committed while a turn started.
+    A prompt must not end with an assistant block (on Anthropic it is a prefill the model
+    continues or refuses), so such lines are shown just before the message being answered.
+    """
     chat = [message for message in messages if message[5] in _HISTORY_KINDS]
-    return sorted(chat, key=lambda message: (message[7], str(message[0])))
+    return sorted(chat, key=lambda message: (message[0] == answering, message[7], str(message[0])))
 
 
 def _newest_that_fit(
@@ -247,8 +256,9 @@ def _newest_that_fit(
 def _without(
     messages: list[MessageRow],
     drop_ids: set[uuid.UUID],
+    answering: uuid.UUID | None = None,
 ) -> tuple[list[Block], list[MessageRow]]:
-    ordered = _chat_messages(messages)
+    ordered = _chat_messages(messages, answering)
     omitted = [message for message in ordered if message[0] in drop_ids]
     kept = [message for message in ordered if message[0] not in drop_ids]
     return _as_blocks(kept), omitted
@@ -266,6 +276,7 @@ def _cover(
     time_zone: str | None = None,
     *,
     bot_id: uuid.UUID | None,
+    answering: uuid.UUID | None = None,
 ) -> tuple[str, list[Block], list[MessageRow]]:
     covered: set[uuid.UUID] = set()
     profile_file = get_file(connection, account_id, PROFILE)
@@ -273,7 +284,7 @@ def _cover(
     bot = _bot_context(connection, account_id, bot_id)
     while True:
         prompt = _system_prompt(display_name, summary, profile, time_zone, chat=True, bot=bot)
-        blocks, omitted = select_blocks(prompt, messages, model)
+        blocks, omitted = select_blocks(prompt, messages, model, answering)
         if all(message[0] in covered for message in omitted):
             return prompt, blocks, omitted
         fold_prompt = _fold_prompt(summary)
@@ -282,13 +293,13 @@ def _cover(
         if not fresh:
             # Leave out only messages this summary already covers.
             drop = {message[0] for message in omitted if message[0] in covered}
-            kept, left_out = _without(messages, drop)
+            kept, left_out = _without(messages, drop, answering)
             return prompt, kept, left_out
         try:
             folded = ask(model, fold_prompt, _as_blocks(included))
         except Exception:
             # The summary never reaches the person. A later reply failure keeps its line.
-            ordered = _chat_messages(messages)
+            ordered = _chat_messages(messages, answering)
             return prompt, _as_blocks(ordered), []
         set_summary(connection, account_id, thread_id, folded.text)
         record_usage(
@@ -410,6 +421,7 @@ def _prepare(
         model,
         time_zone,
         bot_id=bot_id,
+        answering=person[0],
     )
     return _Prepared(
         session_id=session_id,
@@ -663,7 +675,8 @@ def _save(
 
 def _failed_turn(
     messages: list[MessageRow],
-) -> tuple[uuid.UUID, uuid.UUID | None] | None:
+) -> tuple[uuid.UUID, uuid.UUID | None, uuid.UUID] | None:
+    """The failure line, the partial reply (if any) and the person message of the failed turn."""
     ordered = sorted(messages, key=lambda message: (message[7], str(message[0])))
     failure_id: uuid.UUID | None = None
     for message in ordered:
@@ -672,18 +685,18 @@ def _failed_turn(
     if failure_id is None:
         return None
     partial_id: uuid.UUID | None = None
-    saw_person = False
+    person_id: uuid.UUID | None = None
     for message in ordered:
         if message[0] == failure_id:
             break
         if message[4] == "person" and message[5] == "chat":
-            saw_person = True
+            person_id = message[0]
             partial_id = None
-        elif saw_person and message[4] == "assistant" and message[5] == "chat":
+        elif person_id is not None and message[4] == "assistant" and message[5] == "chat":
             partial_id = message[0]
-    if not saw_person:
+    if person_id is None:
         return None
-    return failure_id, partial_id
+    return failure_id, partial_id, person_id
 
 
 def _prepare_retry(
@@ -705,7 +718,7 @@ def _prepare_retry(
     failed = _failed_turn(messages)
     if failed is None:
         return NO_FAILURE
-    failure_id, partial_id = failed
+    failure_id, partial_id, person_id = failed
     context = [message for message in messages if partial_id is None or message[0] != partial_id]
     prompt, blocks, omitted = _cover(
         connection,
@@ -718,6 +731,7 @@ def _prepare_retry(
         model,
         time_zone,
         bot_id=bot_id,
+        answering=person_id,
     )
     prepared = _Prepared(
         session_id=session_id,
