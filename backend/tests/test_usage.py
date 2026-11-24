@@ -589,3 +589,33 @@ def test_a_usage_row_carries_the_bot(account) -> None:
         assert connection.execute(
             "SELECT account_id FROM usage WHERE id = %s", (tagged[0],)
         ).fetchone() == (account_id,)
+
+
+def test_usage_for_a_deleted_bot_is_still_recorded_with_the_tag_cleared() -> None:
+    from app import bot
+
+    email = f"usage-bot-{uuid.uuid4().hex}@example.com"
+    account_id = ensure_account(f"local:{email}", email)
+    try:
+        with connect() as connection:
+            scout = bot.create_bot(connection, account_id, "Scout")
+            kept = record_usage(
+                connection, account_id, email, "chat", PROVIDER, MODEL, 1, 2, 3, bot_id=scout[0]
+            )
+            assert bot.delete_bot(connection, account_id, scout[0]) is True
+            late = record_usage(
+                connection, account_id, email, "chat", PROVIDER, MODEL, 10, 20, 30, bot_id=scout[0]
+            )
+            searched = record_search(connection, account_id, email, None, bot_id=scout[0])
+            rows = connection.execute(
+                "SELECT id, bot_id, email, total_tokens FROM usage WHERE email = %s",
+                (email.lower(),),
+            ).fetchall()
+            assert set(rows) == {
+                (kept[0], None, email.lower(), 3),
+                (late[0], None, email.lower(), 30),
+                (searched[0], None, email.lower(), None),
+            }
+            assert tokens_for_email(connection, email) == 33
+    finally:
+        _delete_usage(account_id, email)

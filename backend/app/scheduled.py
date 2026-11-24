@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 import psycopg
 
 from app import operations
-from app.bot import current_thread
+from app.bot import BotContext, current_thread
 from app.browser import PageOpener
 from app.db import connect
 from app.knowledge_file import PROFILE, get_file
@@ -38,8 +38,8 @@ from app.turn import (
     _CAPPED,
     _STOPPED,
     _account,
+    _bot_context,
     _limit,
-    _own_profile,
     _system_prompt,
     _who,
 )
@@ -282,12 +282,10 @@ def _answer(
     opener: PageOpener | None = None,
     *,
     bot_id: uuid.UUID | None,
-    own_profile: str | None,
+    bot: BotContext | None,
 ) -> tuple[str, list[Reply], bool]:
     account_id, thread_id = run[1], run[2]
-    prompt = (
-        _system_prompt(display_name, summary, profile, own_profile=own_profile) + "\n" + _RUN_LINE
-    )
+    prompt = _system_prompt(display_name, summary, profile, bot=bot) + "\n" + _RUN_LINE
     blocks = [Block(role="person", text=run[6])]
     turn = operations.Turn(opened=set())
     # The bot is found once when the run starts, so a thread deleted during the run cannot
@@ -407,14 +405,14 @@ def _execute(
                 line = _STOPPED if _limit(connection, email)[1] else _CAPPED
                 _write_line(connection, account_id, thread_id, line, run_id)
             return "cancelled"
-        display_name = profile = summary = own_profile = None
+        display_name = profile = summary = bot = None
         # COMPAT(bots): a run made by old code has no bot and acts as its thread's bot.
         bot_id = run[13] or operations.thread_context(connection, account_id, thread_id).bot_id
         if run[4] != "research":
             display_name = _account(connection, account_id)[1]
             profile_file = get_file(connection, account_id, PROFILE)
             profile = profile_file[3] if profile_file is not None else None
-            own_profile = _own_profile(connection, account_id, bot_id)
+            bot = _bot_context(connection, account_id, bot_id)
             summary = thread[3]
     # The start is committed above, so no transaction is open while the agent loop runs.
     if run[4] == "research":
@@ -433,7 +431,7 @@ def _execute(
         search,
         opener,
         bot_id=bot_id,
-        own_profile=own_profile,
+        bot=bot,
     )
     work_ms = int((time.monotonic() - started) * 1000)
     if not failed:

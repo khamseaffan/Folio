@@ -1,4 +1,6 @@
+import unicodedata
 import uuid
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
@@ -17,6 +19,8 @@ BotRow = tuple[
 
 MAX_BOTS = 20
 NAME_LIMIT = 40
+# A job is read in every call of its bot and in the other bots' prompts, so it is bounded.
+JOB_LIMIT = 2_000
 DEFAULT_NAME = "Folio"
 HEARTBEAT_CHOICES = (30, 60, 180, 360, 720, 1440)
 
@@ -26,10 +30,24 @@ _COLUMNS = (
 )
 
 
+ROSTER_JOB_CHARS = 120
+
+
+@dataclass(frozen=True)
+class BotContext:
+    """What a bot's prompt knows about the bots, found once when a turn or run starts."""
+
+    name: str
+    job: str
+    own_profile: str | None
+    # The other bots, oldest first, as (name, first line of the job). Nothing else of theirs.
+    others: tuple[tuple[str, str], ...]
+
+
 class BotError(Exception):
     def __init__(self, code: str) -> None:
         super().__init__(code)
-        # One of bad_name, name_taken, limit, bad_heartbeat, last_bot.
+        # One of bad_name, bad_job, name_taken, limit, bad_heartbeat, last_bot.
         self.code = code
 
 
@@ -42,11 +60,33 @@ def apply(connection: psycopg.Connection, force: bool = False) -> None:
     connection.execute(_MIGRATION.read_text())
 
 
+def _unprintable(char: str) -> bool:
+    """A control, line-separator or invisible format character; a joiner of emoji is kept."""
+    if char == "\u200d":
+        return False
+    return unicodedata.category(char) in ("Cc", "Cf", "Cs", "Co", "Cn", "Zl", "Zp")
+
+
+def _roster_name(name: str) -> str:
+    """A name on one line, whatever was stored before names were checked."""
+    return " ".join("".join(c for c in name if not _unprintable(c) or c.isspace()).split())
+
+
 def _clean_name(name: str) -> str:
     stripped = name.strip()
-    if not 1 <= len(stripped) <= NAME_LIMIT or "\x00" in stripped:
+    if not 1 <= len(stripped) <= NAME_LIMIT or any(_unprintable(c) for c in stripped):
         raise BotError("bad_name")
     return stripped
+
+
+def _clean_job(job: str) -> str:
+    if len(job) > JOB_LIMIT or "\x00" in job:
+        raise BotError("bad_job")
+    try:
+        job.encode("utf-8")
+    except UnicodeEncodeError:
+        raise BotError("bad_job") from None
+    return job.strip()
 
 
 def create_bot(
@@ -57,6 +97,7 @@ def create_bot(
 ) -> BotRow:
     apply(connection)
     clean = _clean_name(name)
+    clean_job = _clean_job(job)
     # Holding the account row makes two creations of the same account take turns, so the count
     # below is not raced.
     connection.execute("SELECT id FROM account WHERE id = %s FOR UPDATE", (account_id,))
@@ -77,7 +118,7 @@ def create_bot(
         VALUES (%s, %s, %s)
         RETURNING id
         """,
-        (account_id, clean, job),
+        (account_id, clean, clean_job),
     ).fetchone()
     if created is None:
         raise RuntimeError("bot was not stored")
@@ -220,6 +261,7 @@ def set_job(
     job: str,
 ) -> BotRow | None:
     apply(connection)
+    clean_job = _clean_job(job)
     return connection.execute(
         f"""
         UPDATE bot
@@ -228,7 +270,7 @@ def set_job(
           AND account_id = %s
         RETURNING {_COLUMNS}
         """,  # noqa: S608
-        (job, bot_id, account_id),
+        (clean_job, bot_id, account_id),
     ).fetchone()
 
 
@@ -323,3 +365,59 @@ def current_thread(
     if fixed[6] is None:
         return None
     return thread.get_thread(connection, account_id, fixed[6])
+
+
+def delete_bot(connection: psycopg.Connection, account_id: uuid.UUID, bot_id: uuid.UUID) -> bool:
+    """Delete a bot with its threads, schedules, own notes and abilities.
+
+    Reports, runs and usage rows stay with their bot tag cleared. The shared notes and abilities
+    stay. A run of the bot that is still going is cancelled first, and so is a reply being typed.
+    """
+    # These modules import this one, so they are imported here.
+    from app import live, run
+
+    apply(connection)
+    # The account row is held, so a delete does not race a create or another delete into an
+    # account with no bot.
+    connection.execute("SELECT id FROM account WHERE id = %s FOR UPDATE", (account_id,))
+    found = get_bot(connection, account_id, bot_id)
+    if found is None:
+        return False
+    total = connection.execute(
+        "SELECT count(*) FROM bot WHERE account_id = %s", (account_id,)
+    ).fetchone()
+    if total is not None and total[0] <= 1:
+        raise BotError("last_bot")
+    run.cancel_bot_runs(connection, account_id, bot_id)
+    for row in connection.execute(
+        "SELECT id FROM thread WHERE account_id = %s AND bot_id = %s", (account_id, bot_id)
+    ).fetchall():
+        live.stop_reply(account_id, row[0])
+    deleted = connection.execute(
+        "DELETE FROM bot WHERE id = %s AND account_id = %s RETURNING id", (bot_id, account_id)
+    ).fetchone()
+    return deleted is not None
+
+
+def bot_context(
+    connection: psycopg.Connection, account_id: uuid.UUID, bot_id: uuid.UUID
+) -> BotContext:
+    """The bot's name, job and own profile, and the other bots' names and one-line jobs."""
+    # Imported here because the note module imports this one.
+    from app.knowledge_file import PROFILE, get_file
+
+    rows = list_bots(connection, account_id)
+    mine = next((row for row in rows if row[0] == bot_id), None)
+    if mine is None:
+        raise LookupError("bot is missing")
+    profile = get_file(connection, account_id, PROFILE, bot_id)
+    # The read falls back to the shared note, which the prompt already shows on its own.
+    own = profile[3] if profile is not None and profile[7] == bot_id else None
+    if own is not None and not own.strip():
+        own = None
+    others = tuple(
+        (_roster_name(row[2]), (row[3].splitlines() or [""])[0][:ROSTER_JOB_CHARS].strip())
+        for row in rows
+        if row[0] != bot_id
+    )
+    return BotContext(mine[2], mine[3], own, others)

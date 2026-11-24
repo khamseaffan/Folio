@@ -50,6 +50,19 @@ SHARED_NAME_TAKEN = "A shared note with that name already exists, so this one ca
 OWN_NAME_TAKEN = (
     "You already have your own note with that name, so this one cannot be made private."
 )
+NO_BOT_FOUND = "No bot has that name."
+BOT_REFUSALS = {
+    "bad_name": f"A bot name is 1 to {bot.NAME_LIMIT} characters.",
+    "bad_job": f"A bot's job can be at most {bot.JOB_LIMIT:,} characters.",
+    "name_taken": "Another bot already has that name.",
+    "limit": f"An account can have at most {bot.MAX_BOTS} bots.",
+    "bad_heartbeat": "A heartbeat is every 30, 60, 180, 360, 720, or 1440 minutes, or off.",
+    "last_bot": "The last bot cannot be deleted.",
+}
+DELETE_SELF = (
+    "You cannot delete yourself from your own chat. Ask the person to do it from another "
+    "bot's chat or in the app."
+)
 READ_LIMIT = 5
 PROFILE_LIMIT = 20_000
 
@@ -137,6 +150,31 @@ class _RenameThread(_Input):
 
 class _DeleteThread(_Input):
     thread_id: uuid.UUID | None = None
+
+
+class _CreateBot(_Input):
+    name: str
+    job: str
+
+
+class _RenameBot(_Input):
+    bot: str
+    name: str
+
+
+class _SetBotJob(_Input):
+    bot: str
+    job: str
+
+
+class _SetHeartbeat(_Input):
+    bot: str
+    # Required, so that a missing value is not read as "turn it off".
+    every_minutes: int | None
+
+
+class _BotName(_Input):
+    bot: str
 
 
 class _ReadKnowledge(_Input):
@@ -311,6 +349,124 @@ def _delete_thread(
     if not thread.delete_thread(connection, account_id, thread_id):
         return _refused("not_found", NOT_FOUND)
     return {"ok": True, "thread_id": str(thread_id)}
+
+
+def bot_item(row: bot.BotRow) -> dict[str, object]:
+    return {
+        "id": str(row[0]),
+        "name": row[2],
+        "job": row[3],
+        "heartbeat_every_minutes": row[4],
+    }
+
+
+def bot_refusal(error: bot.BotError) -> Result:
+    code = "invalid" if error.code in ("bad_name", "bad_job", "bad_heartbeat") else error.code
+    return _refused(code, BOT_REFUSALS[error.code])
+
+
+def _named_bot(
+    connection: psycopg.Connection, account_id: uuid.UUID, name: str
+) -> bot.BotRow | None:
+    return bot.get_bot_by_name(connection, account_id, name)
+
+
+def _list_bots(
+    connection: psycopg.Connection,
+    account_id: uuid.UUID,
+    context: Context,
+    given: _NoInput,
+) -> Result:
+    rows = bot.list_bots(connection, account_id)
+    return {"ok": True, "bots": [bot_item(row) for row in rows]}
+
+
+def _create_bot(
+    connection: psycopg.Connection,
+    account_id: uuid.UUID,
+    context: Context,
+    given: _CreateBot,
+) -> Result:
+    try:
+        created = bot.create_bot(connection, account_id, given.name, given.job)
+    except bot.BotError as error:
+        return bot_refusal(error)
+    return {"ok": True, "bot": bot_item(created)}
+
+
+def _rename_bot(
+    connection: psycopg.Connection,
+    account_id: uuid.UUID,
+    context: Context,
+    given: _RenameBot,
+) -> Result:
+    found = _named_bot(connection, account_id, given.bot)
+    if found is None:
+        return _refused("not_found", NO_BOT_FOUND)
+    try:
+        renamed = bot.rename_bot(connection, account_id, found[0], given.name)
+    except bot.BotError as error:
+        return bot_refusal(error)
+    if renamed is None:
+        return _refused("not_found", NO_BOT_FOUND)
+    return {"ok": True, "bot": bot_item(renamed)}
+
+
+def _set_bot_job(
+    connection: psycopg.Connection,
+    account_id: uuid.UUID,
+    context: Context,
+    given: _SetBotJob,
+) -> Result:
+    found = _named_bot(connection, account_id, given.bot)
+    if found is None:
+        return _refused("not_found", NO_BOT_FOUND)
+    try:
+        changed = bot.set_job(connection, account_id, found[0], given.job)
+    except bot.BotError as error:
+        return bot_refusal(error)
+    if changed is None:
+        return _refused("not_found", NO_BOT_FOUND)
+    return {"ok": True, "bot": bot_item(changed)}
+
+
+def _set_heartbeat(
+    connection: psycopg.Connection,
+    account_id: uuid.UUID,
+    context: Context,
+    given: _SetHeartbeat,
+) -> Result:
+    found = _named_bot(connection, account_id, given.bot)
+    if found is None:
+        return _refused("not_found", NO_BOT_FOUND)
+    try:
+        changed = bot.set_heartbeat(connection, account_id, found[0], given.every_minutes)
+    except bot.BotError as error:
+        return bot_refusal(error)
+    if changed is None:
+        return _refused("not_found", NO_BOT_FOUND)
+    return {"ok": True, "bot": bot_item(changed)}
+
+
+def _delete_bot(
+    connection: psycopg.Connection,
+    account_id: uuid.UUID,
+    context: Context,
+    given: _BotName,
+) -> Result:
+    found = _named_bot(connection, account_id, given.bot)
+    if found is None:
+        return _refused("not_found", NO_BOT_FOUND)
+    if found[0] == context.bot_id:
+        # Deleting itself would delete the thread this reply is being written in.
+        return _refused("invalid", DELETE_SELF)
+    try:
+        deleted = bot.delete_bot(connection, account_id, found[0])
+    except bot.BotError as error:
+        return bot_refusal(error)
+    if not deleted:
+        return _refused("not_found", NO_BOT_FOUND)
+    return {"ok": True, "bot": found[2]}
 
 
 def _owner(owner: uuid.UUID | None) -> str:
@@ -933,6 +1089,57 @@ def _write_file(
 OPERATIONS: dict[str, Operation] = {
     operation.name: operation
     for operation in (
+        Operation(
+            "list_bots",
+            "List the person's bots with their names, jobs, and heartbeats.",
+            _NoInput,
+            _list_bots,
+            True,
+        ),
+        Operation(
+            "create_bot",
+            "Create a new bot with a name of 1 to 40 characters and a job in plain words. Only "
+            "do it when the person asks. An account has at most 20 bots.",
+            _CreateBot,
+            _create_bot,
+            True,
+            True,
+        ),
+        Operation(
+            "rename_bot",
+            "Rename a bot, named by its current name, to a new name of 1 to 40 characters.",
+            _RenameBot,
+            _rename_bot,
+            True,
+            True,
+        ),
+        Operation(
+            "set_bot_job",
+            "Change the job of a bot, named by its name. The job is in plain words.",
+            _SetBotJob,
+            _set_bot_job,
+            True,
+            True,
+        ),
+        Operation(
+            "set_heartbeat",
+            "Set how often a bot, named by its name, wakes by itself, in minutes: 30, 60, 180, "
+            "360, 720, or 1440. Give null to turn the heartbeat off.",
+            _SetHeartbeat,
+            _set_heartbeat,
+            True,
+            True,
+        ),
+        Operation(
+            "delete_bot",
+            "Delete a bot, named by its name, with its conversation, schedules, and own notes. "
+            "It cannot be restored. Only do it when the person asks. The last bot cannot be "
+            "deleted, and a bot cannot delete itself.",
+            _BotName,
+            _delete_bot,
+            True,
+            True,
+        ),
         Operation(
             "list_threads",
             "List the person's threads with their ids and names.",

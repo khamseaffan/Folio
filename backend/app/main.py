@@ -28,8 +28,21 @@ from app.account import (
     load_firebase_uid,
     set_display_name,
 )
+from app.bot import (
+    HEARTBEAT_CHOICES,
+    BotError,
+    BotRow,
+    create_bot,
+    default_bot,
+    delete_bot,
+    ensure_default_bot,
+    get_bot,
+    list_bots,
+    rename_bot,
+    set_heartbeat,
+    set_job,
+)
 from app.bot import current_thread as bot_current_thread
-from app.bot import default_bot, get_bot
 from app.db import connect, database_ready
 from app.file import (
     ACCOUNT_LIMIT_BYTES,
@@ -444,7 +457,8 @@ def remove_account(request: Request) -> Response:
     return response
 
 
-def _parse_thread_id(raw: str) -> uuid.UUID | None:
+def _parse_uuid(raw: str) -> uuid.UUID | None:
+    # For any id in a path: a thread, a bot, a file, a report.
     try:
         return uuid.UUID(raw)
     except ValueError:
@@ -567,7 +581,7 @@ def _viewer(
         # default bot's notes and the shared ones, so notes saved in chat show on its page.
         folio = default_bot(connection, account_id)
         return folio[0], folio[2]
-    parsed = _parse_thread_id(raw)
+    parsed = _parse_uuid(raw)
     found = get_bot(connection, account_id, parsed) if parsed is not None else None
     if found is None:
         raise _NoSuchBot
@@ -613,7 +627,7 @@ def get_knowledge_file(request: Request, file_id: str, bot: str | None = None) -
     if isinstance(opened, JSONResponse):
         return opened
     _, account_id = opened
-    parsed = _parse_thread_id(file_id)
+    parsed = _parse_uuid(file_id)
     if parsed is None:
         return _error(404, _NOT_FOUND)
     try:
@@ -664,6 +678,149 @@ def get_abilities(request: Request, bot: str | None = None) -> Response:
             for row in rows
         ]
     )
+
+
+_NO_BOT = "Bot not found."
+_BOT_KEYS = {"name", "job", "heartbeat_every_minutes"}
+
+
+def _bot_view(row: BotRow, working: set[uuid.UUID]) -> dict[str, object]:
+    return {
+        **operations.bot_item(row),
+        "current_thread_id": str(row[6]) if row[6] is not None else None,
+        "working": row[0] in working,
+    }
+
+
+def _bot_error(error: BotError) -> JSONResponse:
+    refusal = operations.bot_refusal(error)
+    status = 400 if refusal["code"] == "invalid" else 409
+    return _error(status, str(refusal["error"]))
+
+
+async def _bot_body(request: Request) -> dict[str, object] | None:
+    try:
+        body = await request.json()
+    except Exception:
+        return None
+    if not isinstance(body, dict):
+        return None
+    return body
+
+
+@app.get("/bots")
+def get_bots(request: Request) -> Response:
+    opened = _open_account(request)
+    if isinstance(opened, JSONResponse):
+        return opened
+    _, account_id = opened
+    try:
+        with connect() as connection:
+            # Reading a bot's current thread can make a missing one, so this commits.
+            ensure_default_bot(connection, account_id)
+            rows = list_bots(connection, account_id)
+            if any(row[6] is None for row in rows):
+                for row in rows:
+                    bot_current_thread(connection, account_id, row[0])
+                rows = list_bots(connection, account_id)
+            working = run.bots_in_flight(connection, account_id)
+    except Exception:
+        return _down()
+    return JSONResponse(content=[_bot_view(row, working) for row in rows])
+
+
+@app.post("/bots")
+async def post_bot(request: Request) -> Response:
+    opened = _open_account(request)
+    if isinstance(opened, JSONResponse):
+        return opened
+    _, account_id = opened
+    body = await _bot_body(request)
+    name = body.get("name") if body is not None else None
+    job = body.get("job", "") if body is not None else None
+    if body is None or set(body) - {"name", "job"} or not isinstance(name, str):
+        return _error(400, operations.BOT_REFUSALS["bad_name"])
+    if not isinstance(job, str):
+        return _error(400, operations.BOT_REFUSALS["bad_job"])
+    try:
+        with connect() as connection:
+            created = create_bot(connection, account_id, name, job)
+    except BotError as error:
+        return _bot_error(error)
+    except Exception:
+        return _down()
+    return JSONResponse(content=_bot_view(created, set()))
+
+
+@app.patch("/bots/{bot_id}")
+async def patch_bot(request: Request, bot_id: str) -> Response:
+    opened = _open_account(request)
+    if isinstance(opened, JSONResponse):
+        return opened
+    _, account_id = opened
+    parsed = _parse_uuid(bot_id)
+    if parsed is None:
+        return _error(404, _NO_BOT)
+    body = await _bot_body(request)
+    if body is None or not body or set(body) - _BOT_KEYS:
+        return _error(400, "Give a name, a job, or a heartbeat to change.")
+    name, job = body.get("name"), body.get("job")
+    if "name" in body and not isinstance(name, str):
+        return _error(400, operations.BOT_REFUSALS["bad_name"])
+    if "job" in body and not isinstance(job, str):
+        return _error(400, operations.BOT_REFUSALS["bad_job"])
+    every = body.get("heartbeat_every_minutes")
+    if (
+        every is not None
+        and "heartbeat_every_minutes" in body
+        and (
+            isinstance(every, bool) or not isinstance(every, int) or every not in HEARTBEAT_CHOICES
+        )
+    ):
+        return _error(400, operations.BOT_REFUSALS["bad_heartbeat"])
+    try:
+        # One transaction: when a change is refused, none of them is kept.
+        with connect() as connection:
+            if get_bot(connection, account_id, parsed) is None:
+                return _error(404, _NO_BOT)
+            row: BotRow | None = None
+            if isinstance(name, str):
+                row = rename_bot(connection, account_id, parsed, name)
+            if isinstance(job, str):
+                row = set_job(connection, account_id, parsed, job)
+            if "heartbeat_every_minutes" in body:
+                row = set_heartbeat(
+                    connection, account_id, parsed, every if isinstance(every, int) else None
+                )
+            if row is None:
+                return _error(404, _NO_BOT)
+            working = run.bots_in_flight(connection, account_id)
+    except BotError as error:
+        return _bot_error(error)
+    except Exception:
+        return _down()
+    return JSONResponse(content=_bot_view(row, working))
+
+
+@app.delete("/bots/{bot_id}")
+def delete_bot_route(request: Request, bot_id: str) -> Response:
+    opened = _open_account(request)
+    if isinstance(opened, JSONResponse):
+        return opened
+    _, account_id = opened
+    parsed = _parse_uuid(bot_id)
+    if parsed is None:
+        return _error(404, _NO_BOT)
+    try:
+        with connect() as connection:
+            deleted = delete_bot(connection, account_id, parsed)
+    except BotError as error:
+        return _bot_error(error)
+    except Exception:
+        return _down()
+    if not deleted:
+        return _error(404, _NO_BOT)
+    return Response(status_code=204)
 
 
 @app.get("/threads")
@@ -811,7 +968,7 @@ def post_file_complete(request: Request, file_id: str) -> Response:
     if isinstance(opened, JSONResponse):
         return opened
     _, account_id = opened
-    parsed = _parse_thread_id(file_id)
+    parsed = _parse_uuid(file_id)
     if parsed is None:
         return _error(404, _NOT_FOUND)
     try:
@@ -832,7 +989,7 @@ def download_file(request: Request, file_id: str) -> Response:
     if isinstance(opened, JSONResponse):
         return opened
     _, account_id = opened
-    parsed = _parse_thread_id(file_id)
+    parsed = _parse_uuid(file_id)
     if parsed is None:
         return _error(404, _NOT_FOUND)
     try:
@@ -878,7 +1035,7 @@ def _load_report(
     if isinstance(opened, JSONResponse):
         return opened
     _, account_id = opened
-    parsed = _parse_thread_id(report_id)
+    parsed = _parse_uuid(report_id)
     if parsed is None:
         return _error(404, _NOT_FOUND)
     try:
@@ -957,7 +1114,7 @@ async def patch_thread(request: Request, thread_id: str) -> Response:
     if isinstance(opened, JSONResponse):
         return opened
     _, account_id = opened
-    if _parse_thread_id(thread_id) is None:
+    if _parse_uuid(thread_id) is None:
         return _error(404, _NOT_FOUND)
     body = await _name_body(request)
     if body is None or "name" not in body:
@@ -974,7 +1131,7 @@ def delete_thread(request: Request, thread_id: str) -> Response:
     if isinstance(opened, JSONResponse):
         return opened
     _, account_id = opened
-    if _parse_thread_id(thread_id) is None:
+    if _parse_uuid(thread_id) is None:
         return _error(404, _NOT_FOUND)
     result = _operate(account_id, "delete_thread", {"thread_id": thread_id})
     if isinstance(result, JSONResponse):
@@ -988,7 +1145,7 @@ def read_thread(request: Request, thread_id: str) -> Response:
     if isinstance(opened, JSONResponse):
         return opened
     _, account_id = opened
-    parsed = _parse_thread_id(thread_id)
+    parsed = _parse_uuid(thread_id)
     if parsed is None:
         return _error(404, _NOT_FOUND)
     try:
@@ -1007,7 +1164,7 @@ def thread_activity(request: Request, thread_id: str) -> Response:
     if isinstance(opened, JSONResponse):
         return opened
     _, account_id = opened
-    parsed = _parse_thread_id(thread_id)
+    parsed = _parse_uuid(thread_id)
     if parsed is None:
         return _error(404, _NOT_FOUND)
     try:
@@ -1037,7 +1194,7 @@ async def post_message(request: Request, thread_id: str) -> Response:
     if isinstance(opened, JSONResponse):
         return opened
     session_id, account_id = opened
-    parsed = _parse_thread_id(thread_id)
+    parsed = _parse_uuid(thread_id)
     if parsed is None:
         return _error(404, _NOT_FOUND)
     text = await _message_text(request)
@@ -1078,7 +1235,7 @@ async def retry_message(request: Request, thread_id: str) -> Response:
     if isinstance(opened, JSONResponse):
         return opened
     session_id, account_id = opened
-    parsed = _parse_thread_id(thread_id)
+    parsed = _parse_uuid(thread_id)
     if parsed is None:
         return _error(404, _NOT_FOUND)
     time_zone = await _time_zone(request)
@@ -1117,7 +1274,7 @@ def stop_message(request: Request, thread_id: str) -> Response:
     if isinstance(opened, JSONResponse):
         return opened
     _, account_id = opened
-    parsed = _parse_thread_id(thread_id)
+    parsed = _parse_uuid(thread_id)
     if parsed is None:
         return _error(404, _NOT_FOUND)
     try:

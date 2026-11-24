@@ -1059,7 +1059,12 @@ def test_mid_stream_model_error_keeps_the_arrived_text_and_hides_the_cause(
 
 NOW = datetime(2026, 11, 14, 9, 30, 41, tzinfo=UTC)
 TIME_LINE = "The time now is 2026-11-14T09:30+00:00. The person's time zone is UTC."
-HARM = f"A task that would cause physical harm stops and asks.\n{MEMORY}\n{RESEARCH}\n{TIME_LINE}"
+# A thread of the old route belongs to the default bot, which the prompt now names.
+BOT_LINE = "Your name is Folio."
+HARM = (
+    "A task that would cause physical harm stops and asks."
+    f"\n{MEMORY}\n{RESEARCH}\n{TIME_LINE}\n{BOT_LINE}"
+)
 
 
 @pytest.fixture(autouse=True)

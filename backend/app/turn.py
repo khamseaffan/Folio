@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo
 import psycopg
 
 from app import operations
+from app.bot import BotContext, bot_context
 from app.catalog import CATALOG, DEFAULT_TIERS
 from app.db import connect
 from app.knowledge_file import PROFILE, get_file
@@ -109,19 +110,19 @@ def _time_line(time_zone: str | None) -> str:
 
 
 OWN_PROFILE_HEADING = "Your own notes about the person:"
+ROSTER_HEADING = "The other bots of the person:"
 
 
-def _own_profile(
+def _bot_context(
     connection: psycopg.Connection, account_id: uuid.UUID, bot_id: uuid.UUID | None
-) -> str | None:
-    """The text of the bot's own profile.md, never the shared one or another bot's."""
+) -> BotContext | None:
+    """The bot's prompt facts, or None when no bot is named or it is gone."""
     if bot_id is None:
         return None
-    row = get_file(connection, account_id, PROFILE, bot_id)
-    # The read falls back to the shared note, which the prompt already shows on its own line.
-    if row is None or row[7] != bot_id:
+    try:
+        return bot_context(connection, account_id, bot_id)
+    except LookupError:
         return None
-    return row[3]
 
 
 def _system_prompt(
@@ -130,7 +131,7 @@ def _system_prompt(
     profile: str | None,
     time_zone: str | None = None,
     chat: bool = False,
-    own_profile: str | None = None,
+    bot: BotContext | None = None,
 ) -> str:
     parts: list[str] = []
     if display_name is not None:
@@ -142,12 +143,20 @@ def _system_prompt(
         # cannot ask the person a question first.
         parts.append(RESEARCH)
     parts.append(_time_line(time_zone))
+    if bot is not None:
+        parts.append(f"Your name is {bot.name}.")
+        if bot.job:
+            parts.append("Your job:")
+            parts.append(bot.job)
     if profile is not None:
         parts.append("The person's profile:")
         parts.append(profile)
-    if own_profile is not None:
+    if bot is not None and bot.own_profile is not None:
         parts.append(OWN_PROFILE_HEADING)
-        parts.append(own_profile)
+        parts.append(bot.own_profile)
+    if bot is not None and bot.others:
+        parts.append(ROSTER_HEADING)
+        parts.extend(f"- {name}: {job}" if job else f"- {name}" for name, job in bot.others)
     if summary is not None:
         parts.append(summary)
     return "\n".join(parts)
@@ -246,11 +255,9 @@ def _cover(
     covered: set[uuid.UUID] = set()
     profile_file = get_file(connection, account_id, PROFILE)
     profile = profile_file[3] if profile_file is not None else None
-    own_profile = _own_profile(connection, account_id, bot_id)
+    bot = _bot_context(connection, account_id, bot_id)
     while True:
-        prompt = _system_prompt(
-            display_name, summary, profile, time_zone, chat=True, own_profile=own_profile
-        )
+        prompt = _system_prompt(display_name, summary, profile, time_zone, chat=True, bot=bot)
         blocks, omitted = select_blocks(prompt, messages, model)
         if all(message[0] in covered for message in omitted):
             return prompt, blocks, omitted

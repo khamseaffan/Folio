@@ -66,6 +66,8 @@ def record_usage(
         spec = spec_for(provider, model)
         if spec is not None:
             expected_cost = input_tokens * spec.input_price + output_tokens * spec.output_price
+    # The bot tag is stored only while the bot exists: a run cancelled by deleting its bot still
+    # pays for its calls, and the spend must count with the tag cleared.
     stored = connection.execute(
         """
         INSERT INTO usage (
@@ -84,7 +86,8 @@ def record_usage(
             estimated,
             bot_id
         )
-        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
+                (SELECT id FROM bot WHERE id = %s AND account_id = %s))
         RETURNING
             id,
             account_id,
@@ -116,6 +119,7 @@ def record_usage(
             operation,
             estimated and not usage_missing,
             bot_id,
+            account_id,
         ),
     ).fetchone()
     if stored is None:
@@ -139,7 +143,8 @@ def record_search(
             account_id, email, provider, model, expected_cost, usage_missing,
             run_id, operation, estimated, bot_id
         )
-        VALUES (%s, %s, 'tavily', 'search', %s, false, %s, %s, false, %s)
+        VALUES (%s, %s, 'tavily', 'search', %s, false, %s, %s, false,
+                (SELECT id FROM bot WHERE id = %s AND account_id = %s))
         RETURNING
             id,
             account_id,
@@ -156,7 +161,7 @@ def record_search(
             run_id,
             operation
         """,
-        (account_id, email.lower(), SEARCH_PRICE, run_id, operation, bot_id),
+        (account_id, email.lower(), SEARCH_PRICE, run_id, operation, bot_id, account_id),
     ).fetchone()
     if stored is None:
         raise RuntimeError("usage was not stored")
