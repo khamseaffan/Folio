@@ -188,6 +188,9 @@ export function Reports({ onSignedOut, onDown, reloadKey }: Props) {
                   onClick={() => void choose(item)}
                 >
                   <span className="reports-item-name">{item.name}</span>
+                  {item.botName !== null ? (
+                    <span className="reports-item-bot">By {item.botName}</span>
+                  ) : null}
                   <span className="reports-item-question">{item.question}</span>
                   <span className="reports-item-time">{whenText(item.created_at)}</span>
                 </button>
@@ -210,7 +213,10 @@ export function Reports({ onSignedOut, onDown, reloadKey }: Props) {
                   </a>
                 </div>
                 <p className="report-question">Question: {report.question}</p>
-                <p className="settings-note">{whenText(report.created_at)}</p>
+                <p className="settings-note">
+                  {whenText(report.created_at)}
+                  {report.botName !== null ? ` · By ${report.botName}` : ""}
+                </p>
                 <div className="report-text">
                   <Markdown text={report.body} />
                 </div>
