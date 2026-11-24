@@ -213,3 +213,198 @@ def test_renaming_onto_an_existing_name_is_refused(account_id):
         same = bot.rename_bot(connection, account_id, scout[0], "SCOUT")
         assert same is not None
         assert same[2] == "SCOUT"
+
+
+def _legacy_rows(connection, account_id, thread_id, old: bool = False):
+    """A schedule, a run and a report written by code that did not know bots (no bot_id)."""
+    from app.report import create_report
+    from app.report_source import NewSource
+
+    schedule_id = connection.execute(
+        """
+        INSERT INTO schedule (account_id, thread_id, task, when_text, next_run_at)
+        VALUES (%s, %s, 'task', 'daily', now() + interval '1 day')
+        RETURNING id
+        """,
+        (account_id, thread_id),
+    ).fetchone()[0]
+    run_id = connection.execute(
+        """
+        INSERT INTO run (account_id, thread_id, kind, status, task)
+        VALUES (%s, %s, 'research', 'ready', 'q')
+        RETURNING id
+        """,
+        (account_id, thread_id),
+    ).fetchone()[0]
+    report = create_report(
+        connection, account_id, run_id, thread_id, "name", "q", "body", "note",
+        [NewSource("page", "A page", "https://example.com/a", "used")],
+    )  # fmt: skip
+    assert report is not None
+    return schedule_id, run_id, report[0]
+
+
+def _tags(connection, schedule_id, run_id, report_id):
+    return (
+        connection.execute("SELECT bot_id FROM schedule WHERE id = %s", (schedule_id,)).fetchone()[
+            0
+        ],
+        connection.execute("SELECT bot_id FROM run WHERE id = %s", (run_id,)).fetchone()[0],
+        connection.execute("SELECT bot_id FROM report WHERE id = %s", (report_id,)).fetchone()[0],
+    )
+
+
+def _migrate_bot_tables(connection):
+    from app import report as report_table
+    from app import run as run_table
+    from app import schedule as schedule_table
+    from app import usage as usage_table
+
+    for module in (usage_table, schedule_table, run_table, report_table):
+        module.apply(connection, force=True)
+
+
+def test_backfill_tags_existing_schedules_reports_and_runs_with_folio(account_id):
+    from app.usage import record_usage
+
+    with connect() as connection:
+        folio = bot.default_bot(connection, account_id)
+        ann = bot.create_bot(connection, account_id, "Ann")
+        old_folio = thread.create_thread(connection, account_id, "old folio", folio[0])
+        old_ann = thread.create_thread(connection, account_id, "old ann", ann[0])
+        # A thread made by old code has no bot at all, so it belongs to the default bot.
+        unowned = thread.create_thread(connection, account_id, "unowned")
+        folio_rows = _legacy_rows(connection, account_id, old_folio[0])
+        ann_rows = _legacy_rows(connection, account_id, old_ann[0])
+        unowned_rows = _legacy_rows(connection, account_id, unowned[0])
+        # Rows from before bots whose thread was deleted since belong to the default bot.
+        gone_thread = thread.create_thread(connection, account_id, "gone", folio[0])
+        gone_rows = _legacy_rows(connection, account_id, gone_thread[0])
+        connection.execute("DELETE FROM thread WHERE id = %s", (gone_thread[0],))
+        connection.execute(
+            "UPDATE run SET created_at = %s - interval '1 hour' WHERE id = %s",
+            (folio[7], gone_rows[1]),
+        )
+        connection.execute(
+            "UPDATE report SET created_at = %s - interval '1 hour' WHERE id = %s",
+            (folio[7], gone_rows[2]),
+        )
+        row = record_usage(
+            connection, account_id, f"bot-{uuid.uuid4().hex}@example.com", "chat", "p", "m", 1, 1, 2
+        )
+        connection.execute("DELETE FROM usage WHERE id = %s", (row[0],))
+        old_usage = connection.execute(
+            """
+            INSERT INTO usage (account_id, email, provider, model, usage_missing, operation)
+            VALUES (%s, 'legacy-usage@example.com', 'p', 'm', true, 'chat')
+            RETURNING id
+            """,
+            (account_id,),
+        ).fetchone()[0]
+
+        _migrate_bot_tables(connection)
+
+        assert _tags(connection, *folio_rows) == (folio[0],) * 3
+        assert _tags(connection, *ann_rows) == (ann[0],) * 3
+        assert _tags(connection, *unowned_rows) == (folio[0],) * 3
+        # The schedule survives its thread (it belongs to a bot). The run and report stayed.
+        assert connection.execute(
+            "SELECT count(*) FROM schedule WHERE id = %s", (gone_rows[0],)
+        ).fetchone() == (1,)
+        assert connection.execute(
+            "SELECT bot_id FROM run WHERE id = %s", (gone_rows[1],)
+        ).fetchone() == (folio[0],)
+        assert connection.execute(
+            "SELECT bot_id FROM report WHERE id = %s", (gone_rows[2],)
+        ).fetchone() == (folio[0],)
+        usage_bot = connection.execute(
+            "SELECT bot_id FROM usage WHERE id = %s", (old_usage,)
+        ).fetchone()
+        assert usage_bot == (None,)
+        connection.execute("DELETE FROM usage WHERE id = %s", (old_usage,))
+        connection.execute("DELETE FROM report WHERE account_id = %s", (account_id,))
+
+
+def test_backfill_repoints_a_schedule_to_the_current_thread(account_id):
+    with connect() as connection:
+        folio = bot.default_bot(connection, account_id)
+        ann = bot.create_bot(connection, account_id, "Ann")
+        old_folio = thread.create_thread(connection, account_id, "old folio", folio[0])
+        old_ann = thread.create_thread(connection, account_id, "old ann", ann[0])
+        unowned = thread.create_thread(connection, account_id, "unowned")
+        folio_schedule = _legacy_rows(connection, account_id, old_folio[0])[0]
+        ann_schedule = _legacy_rows(connection, account_id, old_ann[0])[0]
+        unowned_schedule = _legacy_rows(connection, account_id, unowned[0])[0]
+
+        _migrate_bot_tables(connection)
+
+        def thread_of(schedule_id):
+            return connection.execute(
+                "SELECT thread_id FROM schedule WHERE id = %s", (schedule_id,)
+            ).fetchone()[0]
+
+        assert thread_of(folio_schedule) == folio[6]
+        assert thread_of(ann_schedule) == ann[6]
+        assert thread_of(unowned_schedule) == folio[6]
+        connection.execute("DELETE FROM report WHERE account_id = %s", (account_id,))
+
+
+def test_backfill_is_idempotent_for_these_tables(account_id):
+    with connect() as connection:
+        folio = bot.default_bot(connection, account_id)
+        ann = bot.create_bot(connection, account_id, "Ann")
+        old_folio = thread.create_thread(connection, account_id, "old folio", folio[0])
+        old_ann = thread.create_thread(connection, account_id, "old ann", ann[0])
+        folio_rows = _legacy_rows(connection, account_id, old_folio[0])
+        ann_rows = _legacy_rows(connection, account_id, old_ann[0])
+        _migrate_bot_tables(connection)
+        # A schedule that kept an older thread of its bot is not repointed again.
+        connection.execute(
+            "UPDATE schedule SET thread_id = %s WHERE id = %s", (old_folio[0], folio_rows[0])
+        )
+
+        def snapshot():
+            return (
+                connection.execute(
+                    "SELECT id, bot_id, thread_id FROM schedule WHERE account_id = %s ORDER BY id",
+                    (account_id,),
+                ).fetchall(),
+                connection.execute(
+                    "SELECT id, bot_id, thread_id FROM run WHERE account_id = %s ORDER BY id",
+                    (account_id,),
+                ).fetchall(),
+                connection.execute(
+                    "SELECT id, bot_id, thread_id FROM report WHERE account_id = %s ORDER BY id",
+                    (account_id,),
+                ).fetchall(),
+            )
+
+        first = snapshot()
+        assert _count(connection, "run", account_id) == 2
+
+        _migrate_bot_tables(connection)
+
+        assert snapshot() == first
+        assert _tags(connection, *folio_rows) == (folio[0],) * 3
+
+        # A bot that was deleted leaves its reports and runs with the tag cleared, and a later
+        # migration does not give them to the default bot.
+        connection.execute("DELETE FROM bot WHERE id = %s", (ann[0],))
+
+        def run_and_report_tags():
+            return (
+                connection.execute(
+                    "SELECT bot_id FROM run WHERE id = %s", (ann_rows[1],)
+                ).fetchone(),
+                connection.execute(
+                    "SELECT bot_id FROM report WHERE id = %s", (ann_rows[2],)
+                ).fetchone(),
+            )
+
+        assert run_and_report_tags() == ((None,), (None,))
+
+        _migrate_bot_tables(connection)
+
+        assert run_and_report_tags() == ((None,), (None,))
+        assert _count(connection, "run", account_id) == 2
+        connection.execute("DELETE FROM report WHERE account_id = %s", (account_id,))

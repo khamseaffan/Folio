@@ -33,7 +33,7 @@ from app.run import (
 from app.run_activity import record_activity
 from app.search import Search, SearchError, open_search
 from app.thread import get_thread
-from app.turn import _STOPPED, _account, _limit, _system_prompt, _who
+from app.turn import _STOPPED, _account, _limit, _own_profile, _system_prompt, _who
 from app.urlcheck import BadAddress, normalize_url
 from app.usage import record_search, record_usage, tokens_for_email
 from app.web import (
@@ -660,6 +660,10 @@ def run_research(
 def _memory_for(account_id: uuid.UUID, thread_id: uuid.UUID | None) -> Callable[[ToolCall], str]:
     # One turn for the attempt, so the limit on files opened is counted across its steps.
     turn = operations.Turn(opened=set())
+    # The bot is found once when the attempt starts, so a thread deleted during the run does
+    # not change whose notes it reads.
+    with connect() as connection:
+        context = operations.thread_context(connection, account_id, thread_id, turn)
 
     def memory(call: ToolCall) -> str:
         if call.name not in _READ_TOOLS or call.unreadable:
@@ -668,7 +672,7 @@ def _memory_for(account_id: uuid.UUID, thread_id: uuid.UUID | None) -> Callable[
             result = operations.call(
                 connection,
                 account_id,
-                operations.Context(thread_id, turn),
+                context,
                 call.name,
                 call.arguments,
                 in_run=True,
@@ -703,10 +707,17 @@ class _RunControl:
 class _UsageRecorder:
     # Each row is written as the call happens, in its own transaction, so a run that crashes
     # keeps its usage and the token cap sees it while the run works.
-    def __init__(self, account_id: uuid.UUID, email: str, run_id: uuid.UUID) -> None:
+    def __init__(
+        self,
+        account_id: uuid.UUID,
+        email: str,
+        run_id: uuid.UUID,
+        bot_id: uuid.UUID | None = None,
+    ) -> None:
         self._account_id = account_id
         self._email = email
         self._run_id = run_id
+        self._bot_id = bot_id
 
     def _stored_account(self, connection: psycopg.Connection) -> uuid.UUID | None:
         # The account can be deleted meanwhile. The row is kept for the email without it.
@@ -732,11 +743,18 @@ class _UsageRecorder:
                 None,
                 self._run_id,
                 reply is not None and reply.estimated,
+                self._bot_id,
             )
 
     def search_call(self) -> None:
         with connect() as connection:
-            record_search(connection, self._stored_account(connection), self._email, self._run_id)
+            record_search(
+                connection,
+                self._stored_account(connection),
+                self._email,
+                self._run_id,
+                bot_id=self._bot_id,
+            )
 
 
 class _ActivityLog:
@@ -792,11 +810,20 @@ def _end(run: RunRow, status: str, work_ms: int, text: str) -> str:
 
 
 def _with_file_ids(
-    connection: psycopg.Connection, account_id: uuid.UUID, sources: tuple[NewSource, ...]
+    connection: psycopg.Connection,
+    account_id: uuid.UUID,
+    sources: tuple[NewSource, ...],
+    # COMPAT(bots): None reads the shared notes only; the cleanup change makes the bot required.
+    bot_id: uuid.UUID | None = None,
 ) -> list[NewSource]:
+    # A source is linked to a note the run's bot can read: the shared ones and its own.
     saved: list[NewSource] = []
     for source in sources:
-        row = get_file(connection, account_id, source.title) if source.kind == "file" else None
+        row = (
+            get_file(connection, account_id, source.title, bot_id)
+            if source.kind == "file"
+            else None
+        )
         saved.append(replace(source, knowledge_file_id=row[0]) if row is not None else source)
     return saved
 
@@ -804,6 +831,8 @@ def _with_file_ids(
 def _save(run: RunRow, outcome: Outcome, work_ms: int) -> str:
     run_id, account_id = run[0], run[1]
     with connect() as connection:
+        # COMPAT(bots): a run made by old code has no bot and acts as its thread's bot.
+        bot_id = run[13] or operations.thread_context(connection, account_id, run[2]).bot_id
         if not hold_working(connection, run_id):
             # The tick gave up on this run, or the person cancelled it. The late report is dropped.
             return _status(connection, run_id)
@@ -822,7 +851,8 @@ def _save(run: RunRow, outcome: Outcome, work_ms: int) -> str:
             run[6],
             outcome.body,
             outcome.stop_note,
-            _with_file_ids(connection, account_id, outcome.sources),
+            _with_file_ids(connection, account_id, outcome.sources, bot_id),
+            bot_id,
         )
         if created is not None:
             insert_message(
@@ -865,12 +895,16 @@ def execute_research(
         except RuntimeError:
             return "cancelled"
         profile_file = get_file(connection, account_id, PROFILE)
+        # COMPAT(bots): a run made by old code has no bot and acts as its thread's bot.
+        bot_id = run[13] or operations.thread_context(connection, account_id, run[2]).bot_id
+        own_profile = _own_profile(connection, account_id, bot_id)
         thread = get_thread(connection, account_id, run[2]) if run[2] is not None else None
     prompt = (
         _system_prompt(
             display_name,
             thread[3] if thread is not None else None,
             profile_file[3] if profile_file is not None else None,
+            own_profile=own_profile,
         )
         + "\n"
         + _RESEARCH_LINE
@@ -892,7 +926,7 @@ def execute_research(
             search=search if search is not None else open_search(),
             opener=page_opener,
             control=_RunControl(account_id, run_id, email),
-            recorder=_UsageRecorder(account_id, email, run_id),
+            recorder=_UsageRecorder(account_id, email, run_id, bot_id),
             activity=_ActivityLog(account_id, run_id),
             memory=_memory_for(account_id, run[2]),
             system_prompt=prompt,

@@ -28,6 +28,8 @@ from app.account import (
     load_firebase_uid,
     set_display_name,
 )
+from app.bot import current_thread as bot_current_thread
+from app.bot import default_bot, get_bot
 from app.db import connect, database_ready
 from app.file import (
     ACCOUNT_LIMIT_BYTES,
@@ -531,10 +533,13 @@ def _operate(
 ) -> dict[str, object] | JSONResponse:
     try:
         with connect() as connection:
+            # COMPAT(bots): the UI passes ?bot= from Task 9. Until then a route call acts as the
+            # account's default bot.
+            folio = default_bot(connection, account_id)
             result = operations.call(
                 connection,
                 account_id,
-                operations.Context(None),
+                operations.Context(None, bot_id=folio[0]),
                 name,
                 arguments,
             )
@@ -549,15 +554,43 @@ def _operate(
     return _error(400, str(result.get("error")))
 
 
+class _NoSuchBot(Exception):
+    pass
+
+
+def _viewer(
+    connection: psycopg.Connection, account_id: uuid.UUID, raw: str | None
+) -> tuple[uuid.UUID, str]:
+    """The bot named by ?bot= and its name. A bot of another account is no bot at all."""
+    if raw is None:
+        # COMPAT(bots): the UI passes ?bot= from Task 9. Until then the old frontend sees the
+        # default bot's notes and the shared ones, so notes saved in chat show on its page.
+        folio = default_bot(connection, account_id)
+        return folio[0], folio[2]
+    parsed = _parse_thread_id(raw)
+    found = get_bot(connection, account_id, parsed) if parsed is not None else None
+    if found is None:
+        raise _NoSuchBot
+    return found[0], found[2]
+
+
+def _owner_label(owner: uuid.UUID | None, bot_name: str) -> str:
+    # The viewer sees only its own rows and the shared ones, so an owner is the viewer's bot.
+    return "shared" if owner is None else bot_name
+
+
 @app.get("/knowledge")
-def get_knowledge(request: Request) -> Response:
+def get_knowledge(request: Request, bot: str | None = None) -> Response:
     opened = _open_account(request)
     if isinstance(opened, JSONResponse):
         return opened
     _, account_id = opened
     try:
         with connect() as connection:
-            rows = knowledge_file.list_files(connection, account_id)
+            viewer, bot_name = _viewer(connection, account_id, bot)
+            rows = knowledge_file.list_files(connection, account_id, viewer)
+    except _NoSuchBot:
+        return _error(404, _NOT_FOUND)
     except Exception:
         return _down()
     return JSONResponse(
@@ -567,6 +600,7 @@ def get_knowledge(request: Request) -> Response:
                 "name": row[2],
                 "byte_size": row[4],
                 "updated_at": row[6].isoformat(),
+                "owner": _owner_label(row[7], bot_name),
             }
             for row in rows
         ]
@@ -574,7 +608,7 @@ def get_knowledge(request: Request) -> Response:
 
 
 @app.get("/knowledge/{file_id}")
-def get_knowledge_file(request: Request, file_id: str) -> Response:
+def get_knowledge_file(request: Request, file_id: str, bot: str | None = None) -> Response:
     opened = _open_account(request)
     if isinstance(opened, JSONResponse):
         return opened
@@ -584,7 +618,10 @@ def get_knowledge_file(request: Request, file_id: str) -> Response:
         return _error(404, _NOT_FOUND)
     try:
         with connect() as connection:
-            row = knowledge_file.get_file_by_id(connection, account_id, parsed)
+            viewer, bot_name = _viewer(connection, account_id, bot)
+            row = knowledge_file.get_file_by_id(connection, account_id, parsed, viewer)
+    except _NoSuchBot:
+        return _error(404, _NOT_FOUND)
     except Exception:
         return _down()
     if row is None:
@@ -596,24 +633,34 @@ def get_knowledge_file(request: Request, file_id: str) -> Response:
             "body": row[3],
             "byte_size": row[4],
             "updated_at": row[6].isoformat(),
+            "owner": _owner_label(row[7], bot_name),
         }
     )
 
 
 @app.get("/abilities")
-def get_abilities(request: Request) -> Response:
+def get_abilities(request: Request, bot: str | None = None) -> Response:
     opened = _open_account(request)
     if isinstance(opened, JSONResponse):
         return opened
     _, account_id = opened
     try:
         with connect() as connection:
-            rows = ability.list_abilities(connection, account_id)
+            viewer, bot_name = _viewer(connection, account_id, bot)
+            rows = ability.list_abilities(connection, account_id, viewer)
+    except _NoSuchBot:
+        return _error(404, _NOT_FOUND)
     except Exception:
         return _down()
     return JSONResponse(
         content=[
-            {"id": str(row[0]), "name": row[2], "body": row[3], "updated_at": row[5].isoformat()}
+            {
+                "id": str(row[0]),
+                "name": row[2],
+                "body": row[3],
+                "updated_at": row[5].isoformat(),
+                "owner": _owner_label(row[6], bot_name),
+            }
             for row in rows
         ]
     )
@@ -655,8 +702,23 @@ def get_schedules(request: Request) -> Response:
     _, account_id = opened
     try:
         with connect() as connection:
+            # COMPAT(bots): the panel lists every bot's schedules until the interface is per bot.
             rows = schedule.list_schedules(connection, account_id)
             names = {row[0]: row[2] for row in list_threads(connection, account_id)}
+            # COMPAT(bots): the UI shows a schedule by bot from Task 9. Until then the panel needs
+            # a thread that is a string: the schedule's own while it exists, else its bot's
+            # current thread (which can be made again here), else an empty string.
+            shown: dict[uuid.UUID, tuple[str, str]] = {}
+            for row in rows:
+                if row[2] is not None:
+                    shown[row[0]] = (str(row[2]), names.get(row[2], ""))
+                    continue
+                current = (
+                    bot_current_thread(connection, account_id, row[8])
+                    if row[8] is not None
+                    else None
+                )
+                shown[row[0]] = (str(current[0]), current[2]) if current is not None else ("", "")
     except Exception:
         return _down()
     return JSONResponse(
@@ -666,8 +728,8 @@ def get_schedules(request: Request) -> Response:
                 "task": row[3],
                 "when_text": row[4],
                 "next_run_at": row[5].isoformat() if row[5] is not None else None,
-                "thread_id": str(row[2]),
-                "thread_name": names.get(row[2], ""),
+                "thread_id": shown[row[0]][0],
+                "thread_name": shown[row[0]][1],
             }
             for row in rows
         ]

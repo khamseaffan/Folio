@@ -34,3 +34,20 @@ CREATE INDEX IF NOT EXISTS usage_account_id_at
 
 CREATE INDEX IF NOT EXISTS usage_account_id_provider_model
     ON usage (account_id, provider, model);
+
+-- A usage row names the bot it was spent for, where that is known, and keeps the row when the
+-- bot is deleted. Rows from before bots stay null.
+ALTER TABLE usage ADD COLUMN IF NOT EXISTS bot_id uuid;
+
+-- Safe to run again: the foreign key is added only while missing.
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'usage_bot_account_fkey') THEN
+        ALTER TABLE usage ADD CONSTRAINT usage_bot_account_fkey
+            FOREIGN KEY (bot_id, account_id) REFERENCES bot (id, account_id)
+            ON DELETE SET NULL (bot_id);
+    END IF;
+END
+$$;
+
+CREATE INDEX IF NOT EXISTS usage_bot_id ON usage (bot_id) WHERE bot_id IS NOT NULL;

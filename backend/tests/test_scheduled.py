@@ -8,6 +8,7 @@ from zoneinfo import ZoneInfo
 import psycopg
 import pytest
 from app.account import ensure_account
+from app.bot import create_bot, current_thread, default_bot
 from app.db import connect
 from app.knowledge_file import put_file
 from app.message import list_messages
@@ -77,10 +78,13 @@ def _model(text: str | None = None) -> FakeModel:
 
 
 def _due_schedule(connection, account_id, task=TASK, when="daily at 9, UTC"):
-    thread = create_thread(connection, account_id)
+    # A schedule fires into its bot's current thread, so the schedule is made there.
+    folio = default_bot(connection, account_id)
+    thread = current_thread(connection, account_id, folio[0])
     made = create_schedule(
-        connection, account_id, thread[0], task, when, datetime.now(UTC) + timedelta(hours=1)
-    )
+        connection, account_id, thread[0], task, when, datetime.now(UTC) + timedelta(hours=1),
+        bot_id=folio[0],
+    )  # fmt: skip
     assert made is not None
     connection.execute(
         "UPDATE schedule SET next_run_at = now() - interval '1 minute' WHERE id = %s", (made[0],)
@@ -375,6 +379,84 @@ def test_a_run_uses_memory_and_cannot_make_schedules(connection, account):
     refused = [b for b in model.seen[2][0] if b.role == "tool"]
     assert '"unknown"' in refused[-1].text
     assert [row[0] for row in list_schedules(connection, account_id)] == [schedule_id]
+
+
+def _notes(connection, account_id):
+    rows = connection.execute(
+        "SELECT name, bot_id, body FROM knowledge_file WHERE account_id = %s", (account_id,)
+    ).fetchall()
+    return {(row[0], row[1], row[2]) for row in rows}
+
+
+def test_a_run_prompt_has_the_bots_own_profile(connection, account):
+    account_id, _ = account
+    folio = default_bot(connection, account_id)[0]
+    ann = create_bot(connection, account_id, "Ann")[0]
+    thread = create_thread(connection, account_id, None, folio)
+    run = _make_run(connection, account_id, thread[0])
+    put_file(connection, account_id, "profile.md", "shared-profile-reed")
+    put_file(connection, account_id, "profile.md", "own-profile-fern", folio)
+    put_file(connection, account_id, "profile.md", "ann-profile-moss", ann)
+    model = _PromptModel(reply=RESULT, input_tokens=1, output_tokens=1, total_tokens=2)
+
+    assert execute(run[0], model) == "ready"
+
+    prompt = model.prompts[0]
+    assert "shared-profile-reed\nYour own notes about the person:\nown-profile-fern" in prompt
+    assert "ann-profile-moss" not in prompt
+
+
+def _run_deleting_its_thread(connection, account_id, folio, script):
+    thread = create_thread(connection, account_id, None, folio)
+    run = _make_run(connection, account_id, thread[0])
+
+    class _Deleting(FakeModel):
+        def stream(self, prompt, blocks, tools=()):
+            with connect() as other:
+                other.execute("DELETE FROM thread WHERE id = %s", (thread[0],))
+            return super().stream(prompt, blocks, tools)
+
+    execute(run[0], _Deleting(script=script))
+
+
+def test_a_thread_deleted_during_the_run_does_not_turn_writes_shared(connection, account):
+    account_id, _ = account
+    folio = default_bot(connection, account_id)[0]
+    put_file(connection, account_id, "shared.md", "shared-note-reed")
+
+    _run_deleting_its_thread(
+        connection,
+        account_id,
+        folio,
+        (
+            _tool("write_knowledge", {"name": "x.md", "body": "private"}, "c1"),
+            Reply("Done.", 1, 1, 2),
+        ),
+    )
+
+    assert _notes(connection, account_id) == {
+        ("shared.md", None, "shared-note-reed"),
+        ("x.md", folio, "private"),
+    }
+
+
+def test_a_thread_deleted_during_the_run_still_forgets_as_the_bot(connection, account):
+    account_id, _ = account
+    folio = default_bot(connection, account_id)[0]
+    ann = create_bot(connection, account_id, "Ann")[0]
+    put_file(connection, account_id, "shared.md", "shared-note-reed")
+    put_file(connection, account_id, "folio.md", "folio-note-sedge", folio)
+    put_file(connection, account_id, "ann.md", "ann-note-rush", ann)
+
+    _run_deleting_its_thread(
+        connection,
+        account_id,
+        folio,
+        (_tool("delete_profile", {}, "c1"), Reply("Done.", 1, 1, 2)),
+    )
+
+    # Folio's own note goes too, which a call with no bot would leave.
+    assert _notes(connection, account_id) == {("ann.md", ann, "ann-note-rush")}
 
 
 def test_a_scheduled_task_can_start_research_and_a_second_start_is_refused(
@@ -901,3 +983,148 @@ def test_a_research_run_queued_for_too_long_is_given_up_with_the_research_line(
 
     assert counts["stuck"] == 1 and enqueued == []
     assert _lines(connection, account_id, thread_id, "result") == [RESEARCH_FAILED_LINE]
+
+
+def test_a_schedule_made_by_a_bot_fires_into_its_current_thread(connection, account, enqueued):
+    account_id, email = account
+    ann = create_bot(connection, account_id, "Ann")
+    first = current_thread(connection, account_id, ann[0])
+    made = create_schedule(
+        connection, account_id, first[0], TASK, "daily", datetime.now(UTC) + timedelta(hours=1),
+        bot_id=ann[0],
+    )  # fmt: skip
+    assert made is not None
+    connection.execute(
+        "UPDATE schedule SET next_run_at = now() - interval '1 minute' WHERE id = %s", (made[0],)
+    )
+    # The bot began a new conversation after the schedule was made.
+    newer = create_thread(connection, account_id, "newer", ann[0])
+    connection.execute("UPDATE bot SET current_thread_id = %s WHERE id = %s", (newer[0], ann[0]))
+
+    counts = tick(_model())
+
+    assert counts["started"] == 1
+    runs = connection.execute(
+        "SELECT thread_id, bot_id, schedule_id FROM run WHERE account_id = %s", (account_id,)
+    ).fetchall()
+    assert runs == [(newer[0], ann[0], made[0])]
+    usage = connection.execute(
+        "SELECT bot_id FROM usage WHERE email = %s AND operation = 'schedule'", (email,)
+    ).fetchall()
+    assert usage == [(ann[0],)]
+
+
+def test_a_schedule_whose_bot_lost_its_thread_fires_into_a_new_one(connection, account, enqueued):
+    account_id, _ = account
+    ann = create_bot(connection, account_id, "Ann")
+    gone = create_thread(connection, account_id, "gone", ann[0])
+    made = create_schedule(
+        connection, account_id, gone[0], TASK, "daily", datetime.now(UTC) + timedelta(hours=1),
+        bot_id=ann[0],
+    )  # fmt: skip
+    assert made is not None
+    connection.execute(
+        "UPDATE schedule SET next_run_at = now() - interval '1 minute' WHERE id = %s", (made[0],)
+    )
+    connection.execute("UPDATE bot SET current_thread_id = NULL WHERE id = %s", (ann[0],))
+
+    counts = tick(_model())
+
+    assert counts["started"] == 1
+    run = connection.execute(
+        "SELECT thread_id, bot_id FROM run WHERE account_id = %s", (account_id,)
+    ).fetchone()
+    assert run is not None and run[1] == ann[0] and run[0] is not None
+    owner = connection.execute("SELECT bot_id FROM thread WHERE id = %s", (run[0],)).fetchone()
+    assert owner == (ann[0],)
+
+
+def test_a_scheduled_runs_usage_carries_its_bot(connection, account):
+    account_id, email = account
+    ann = create_bot(connection, account_id, "Ann")
+    thread = create_thread(connection, account_id, None, ann[0])
+    run = create_run(connection, account_id, thread[0], None, "schedule", TASK, bot_id=ann[0])
+    assert run is not None
+
+    assert execute(run[0], _model(RESULT)) == "ready"
+
+    rows = connection.execute("SELECT bot_id FROM usage WHERE email = %s", (email,)).fetchall()
+    assert rows and {row[0] for row in rows} == {ann[0]}
+
+
+def test_deleting_the_current_thread_keeps_every_schedule_and_the_next_fire_lands_in_the_new_one(
+    connection, account, enqueued
+):
+    account_id, _ = account
+    folio = default_bot(connection, account_id)
+    first = current_thread(connection, account_id, folio[0])
+    made = [
+        create_schedule(
+            connection, account_id, first[0], f"t{n}", "daily",
+            datetime.now(UTC) + timedelta(hours=1), bot_id=folio[0],
+        )
+        for n in range(2)
+    ]  # fmt: skip
+    ids = {row[0] for row in made if row is not None}
+    assert len(ids) == 2
+
+    delete_thread(connection, account_id, first[0])
+
+    assert {row[0] for row in list_schedules(connection, account_id)} == ids
+    connection.execute(
+        "UPDATE schedule SET next_run_at = now() - interval '1 minute' WHERE account_id = %s",
+        (account_id,),
+    )
+    counts = tick(_model())
+
+    assert counts["started"] == 2
+    fresh = current_thread(connection, account_id, folio[0])
+    assert fresh is not None and fresh[0] != first[0]
+    threads = connection.execute(
+        "SELECT thread_id FROM run WHERE account_id = %s", (account_id,)
+    ).fetchall()
+    assert threads == [(fresh[0],), (fresh[0],)]
+
+
+def test_a_schedule_with_no_bot_fires_into_its_own_thread(connection, account, enqueued):
+    account_id, _ = account
+    thread = create_thread(connection, account_id)
+    made = connection.execute(
+        """
+        INSERT INTO schedule (account_id, thread_id, task, when_text, next_run_at)
+        VALUES (%s, %s, 't', 'daily', now() - interval '1 minute')
+        RETURNING id, bot_id
+        """,
+        (account_id, thread[0]),
+    ).fetchone()
+    assert made[1] is None
+
+    counts = tick(_model())
+
+    assert counts["started"] == 1
+    runs = connection.execute(
+        "SELECT thread_id, bot_id, schedule_id FROM run WHERE account_id = %s", (account_id,)
+    ).fetchall()
+    assert runs == [(thread[0], None, made[0])]
+
+
+def test_a_schedule_with_no_bot_and_no_thread_is_skipped_and_logged(
+    connection, account, enqueued, caplog
+):
+    account_id, _ = account
+    thread = create_thread(connection, account_id)
+    connection.execute(
+        """
+        INSERT INTO schedule (account_id, thread_id, task, when_text, next_run_at)
+        VALUES (%s, %s, 't', 'daily', now() - interval '1 minute')
+        """,
+        (account_id, thread[0]),
+    )
+    delete_thread(connection, account_id, thread[0])
+    caplog.set_level(logging.ERROR, logger=LOGGER)
+
+    counts = tick(_model())
+
+    assert counts["started"] == 0
+    assert _runs(connection, account_id) == []
+    assert any("no bot and no thread" in record.getMessage() for record in caplog.records)

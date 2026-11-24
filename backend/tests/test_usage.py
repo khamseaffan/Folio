@@ -506,6 +506,7 @@ def test_apply_is_idempotent() -> None:
         "run_id",
         "operation",
         "estimated",
+        "bot_id",
     ]
     assert by_name["account_id"][1] == "YES"
     assert by_name["input_tokens"] == ("input_tokens", "YES", None)
@@ -534,7 +535,14 @@ def test_apply_is_idempotent() -> None:
     assert "FOREIGN KEY (run_id, account_id)" in run_fk[0]
     assert "REFERENCES run" in run_fk[0]
     assert "ON DELETE SET NULL (run_id)" in run_fk[0]
+    bot_fk = [definition[0] for definition in foreign_keys if "bot_id" in definition[0]]
+    assert len(bot_fk) == 1
+    assert "FOREIGN KEY (bot_id, account_id)" in bot_fk[0]
+    assert "REFERENCES bot" in bot_fk[0]
+    assert "ON DELETE SET NULL (bot_id)" in bot_fk[0]
+    assert by_name["bot_id"] == ("bot_id", "YES", None)
     index_by_name = {row[0]: row[1] for row in indexes}
+    assert "usage_bot_id" in index_by_name
     assert "usage_email" in index_by_name
     assert "usage_account_id_at" in index_by_name
     assert "usage_account_id_provider_model" in index_by_name
@@ -552,3 +560,32 @@ def test_expected_cost_for_an_anthropic_model(account) -> None:
         == Decimal("1000") * Decimal("0.10") / 1_000_000
         + Decimal("100") * Decimal("0.50") / 1_000_000
     )
+
+
+def test_a_usage_row_carries_the_bot(account) -> None:
+    from app.bot import create_bot, default_bot
+
+    account_id, email = account
+    with connect() as connection:
+        folio = default_bot(connection, account_id)
+        ann = create_bot(connection, account_id, "Ann")
+        tagged = record_usage(
+            connection, account_id, email, "chat", PROVIDER, MODEL, 1, 1, 2, bot_id=ann[0]
+        )
+        plain = record_usage(connection, account_id, email, "chat", PROVIDER, MODEL, 1, 1, 2)
+        searched = record_search(connection, account_id, email, None, bot_id=folio[0])
+
+        def bot_of(row):
+            return connection.execute(
+                "SELECT bot_id FROM usage WHERE id = %s", (row[0],)
+            ).fetchone()
+
+        assert bot_of(tagged) == (ann[0],)
+        assert bot_of(plain) == (None,)
+        assert bot_of(searched) == (folio[0],)
+        # Deleting the bot keeps the row, with the tag cleared.
+        connection.execute("DELETE FROM bot WHERE id = %s", (ann[0],))
+        assert bot_of(tagged) == (None,)
+        assert connection.execute(
+            "SELECT account_id FROM usage WHERE id = %s", (tagged[0],)
+        ).fetchone() == (account_id,)

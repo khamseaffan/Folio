@@ -6,6 +6,7 @@ from pathlib import Path
 
 import psycopg
 
+from app.bot import apply as apply_bot
 from app.db import table_exists
 from app.report_source import NewSource, SourceRow
 from app.report_source import apply as apply_report_source
@@ -15,7 +16,7 @@ from app.thread import apply as apply_thread
 _MIGRATION = Path(__file__).resolve().parent.parent / "migrations" / "report.sql"
 
 # id, account_id, thread_id, run_id, name, question, body, stop_note, status, content_type,
-# byte_size, created_at
+# byte_size, created_at, bot_id
 ReportRow = tuple[
     uuid.UUID,
     uuid.UUID,
@@ -29,11 +30,12 @@ ReportRow = tuple[
     str,
     int,
     datetime,
+    uuid.UUID | None,
 ]
 
 _COLUMNS = (
     "id, account_id, thread_id, run_id, name, question, body, stop_note, status, "
-    "content_type, byte_size, created_at"
+    "content_type, byte_size, created_at, bot_id"
 )
 _FILENAME_LIMIT = 60
 
@@ -45,6 +47,7 @@ def apply(connection: psycopg.Connection, force: bool = False) -> None:
         return
     apply_run(connection, force)
     apply_thread(connection, force)
+    apply_bot(connection, force)
     connection.execute(_MIGRATION.read_text())
 
 
@@ -58,6 +61,8 @@ def create_report(
     body: str,
     stop_note: str,
     sources: Sequence[NewSource],
+    # COMPAT(bots): None leaves the report untagged; the cleanup change requires a bot.
+    bot_id: uuid.UUID | None = None,
 ) -> ReportRow | None:
     # The caller holds the transaction, so the report and its sources commit together.
     apply_report_source(connection)
@@ -74,6 +79,7 @@ def create_report(
         "text/markdown",
         0,
         datetime.now(UTC),
+        bot_id,
     )
     rows: list[SourceRow] = [
         (position, source.kind, source.title, source.url, source.used_for, source.knowledge_file_id)
@@ -83,12 +89,12 @@ def create_report(
     created = connection.execute(
         f"""
         INSERT INTO report (account_id, thread_id, run_id, name, question, body, stop_note,
-                            byte_size)
-        VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                            byte_size, bot_id)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
         ON CONFLICT (run_id) DO NOTHING
         RETURNING {_COLUMNS}
         """,
-        (account_id, thread_id, run_id, name, question, body, stop_note, byte_size),
+        (account_id, thread_id, run_id, name, question, body, stop_note, byte_size, bot_id),
     ).fetchone()
     if created is None:
         return None

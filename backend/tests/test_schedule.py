@@ -103,7 +103,8 @@ def test_another_account_cannot_reach_a_schedule(connection, account, other):
     assert still is not None and still[3] == "mine" and still[5] == made[5]
 
 
-def test_deleting_the_thread_deletes_its_schedules(connection, account):
+def test_deleting_the_thread_keeps_its_schedules(connection, account):
+    # A schedule belongs to its bot, so deleting a conversation does not delete it.
     account_id, _ = account
     thread = create_thread(connection, account_id)
     made = create_schedule(connection, account_id, thread[0], "t", "w", _in(1))
@@ -111,7 +112,42 @@ def test_deleting_the_thread_deletes_its_schedules(connection, account):
 
     assert delete_thread(connection, account_id, thread[0]) is True
 
+    kept = get_schedule(connection, account_id, made[0])
+    assert kept is not None and kept[2] is None
+    assert kept[:2] + kept[3:] == made[:2] + made[3:]
+
+
+def test_deleting_the_bot_deletes_its_schedules(connection, account):
+    from app.bot import create_bot
+
+    account_id, _ = account
+    ann = create_bot(connection, account_id, "Ann")
+    thread = create_thread(connection, account_id, None, ann[0])
+    made = create_schedule(connection, account_id, thread[0], "t", "w", _in(1), bot_id=ann[0])
+    assert made is not None
+
+    connection.execute("DELETE FROM bot WHERE id = %s", (ann[0],))
+
     assert get_schedule(connection, account_id, made[0]) is None
+
+
+def test_a_bot_cannot_change_or_delete_another_bots_schedule(connection, account):
+    from app.bot import create_bot, default_bot
+
+    account_id, _ = account
+    folio = default_bot(connection, account_id)
+    ann = create_bot(connection, account_id, "Ann")
+    thread = create_thread(connection, account_id, None, folio[0])
+    made = create_schedule(connection, account_id, thread[0], "t", "w", _in(1), bot_id=folio[0])
+    assert made is not None
+
+    assert update_schedule(connection, account_id, made[0], "x", "y", _in(2), ann[0]) is None
+    assert delete_schedule(connection, account_id, made[0], ann[0]) is False
+    assert get_schedule(connection, account_id, made[0]) == made
+
+    changed = update_schedule(connection, account_id, made[0], "x", "y", _in(2), folio[0])
+    assert changed is not None and changed[3] == "x"
+    assert delete_schedule(connection, account_id, made[0], folio[0]) is True
 
 
 def test_set_next_run_only_when_the_time_matches(connection, account):
@@ -145,3 +181,43 @@ def test_due_schedules_returns_only_rows_whose_time_has_come(connection, account
     due = {row[0] for row in due_schedules(connection, limit=500) if row[1] == account_id}
 
     assert due == {past[0]}
+
+
+def test_a_schedule_stores_the_bot_and_lists_by_bot(connection, account):
+    from app.bot import create_bot, current_thread, default_bot
+
+    account_id, _ = account
+    folio = default_bot(connection, account_id)
+    ann = create_bot(connection, account_id, "Ann")
+    folio_thread = current_thread(connection, account_id, folio[0])
+    ann_thread = current_thread(connection, account_id, ann[0])
+
+    mine = create_schedule(
+        connection, account_id, folio_thread[0], "a", "w", _in(1), bot_id=folio[0]
+    )
+    hers = create_schedule(connection, account_id, ann_thread[0], "b", "w", _in(2), bot_id=ann[0])
+
+    assert mine is not None and hers is not None
+    assert mine[8] == folio[0] and hers[8] == ann[0]
+    assert {row[0] for row in list_schedules(connection, account_id)} == {mine[0], hers[0]}
+    assert [row[0] for row in list_schedules(connection, account_id, folio[0])] == [mine[0]]
+    assert [row[0] for row in list_schedules(connection, account_id, ann[0])] == [hers[0]]
+    assert get_schedule(connection, account_id, hers[0])[8] == ann[0]
+    assert {row[0] for row in due_schedules(connection)} <= {mine[0], hers[0]}
+
+    # A bot's schedules go with the bot.
+    connection.execute("DELETE FROM bot WHERE id = %s", (ann[0],))
+    assert get_schedule(connection, account_id, hers[0]) is None
+    assert get_schedule(connection, account_id, mine[0]) is not None
+
+
+def test_a_schedule_with_no_bot_given_takes_its_threads_bot(connection, account):
+    from app.bot import create_bot
+
+    account_id, _ = account
+    ann = create_bot(connection, account_id, "Ann")
+    own = create_thread(connection, account_id, None, ann[0])
+
+    made = create_schedule(connection, account_id, own[0], "a", "w", _in(1))
+
+    assert made is not None and made[8] == ann[0]

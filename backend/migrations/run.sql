@@ -49,3 +49,59 @@ BEGIN
             ON DELETE SET NULL (run_id);
     END IF;
 END $$;
+
+-- COMPAT(bots): both bot columns stay nullable while old code can still insert a run without
+-- one. A bot's deletion clears the tag and keeps the run. depth counts the handoffs a run came
+-- through; old code leaves the default.
+ALTER TABLE run ADD COLUMN IF NOT EXISTS bot_id uuid;
+ALTER TABLE run ADD COLUMN IF NOT EXISTS from_bot_id uuid;
+ALTER TABLE run ADD COLUMN IF NOT EXISTS depth integer NOT NULL DEFAULT 0;
+
+-- Safe to run again: each foreign key is added only while missing.
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'run_bot_account_fkey') THEN
+        ALTER TABLE run ADD CONSTRAINT run_bot_account_fkey
+            FOREIGN KEY (bot_id, account_id) REFERENCES bot (id, account_id)
+            ON DELETE SET NULL (bot_id);
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'run_from_bot_account_fkey') THEN
+        ALTER TABLE run ADD CONSTRAINT run_from_bot_account_fkey
+            FOREIGN KEY (from_bot_id, account_id) REFERENCES bot (id, account_id)
+            ON DELETE SET NULL (from_bot_id);
+    END IF;
+END
+$$;
+
+CREATE INDEX IF NOT EXISTS run_bot_id ON run (bot_id);
+
+-- COMPAT(bots): backfill. The cleanup change removes it once no row lacks its bot.
+-- A run with no bot gets the bot of its thread. A run whose thread is gone gets the default
+-- bot only when it is older than that bot, so it dates from before bots. A run of a deleted
+-- bot also has no thread and no bot, but it is newer, and it keeps its cleared tag.
+UPDATE run r
+SET bot_id = owner.bot_id
+FROM (
+    SELECT ru.id,
+           COALESCE(
+               (
+                   SELECT t.bot_id FROM thread t
+                   WHERE t.id = ru.thread_id AND t.account_id = ru.account_id
+               ),
+               (
+                   SELECT d.id FROM bot d
+                   WHERE d.account_id = ru.account_id
+                     AND ru.created_at <= d.created_at
+                     AND d.id = (
+                         SELECT f.id FROM bot f
+                         WHERE f.account_id = ru.account_id
+                         ORDER BY f.created_at ASC, f.id ASC
+                         LIMIT 1
+                     )
+               )
+           ) AS bot_id
+    FROM run ru
+    WHERE ru.bot_id IS NULL
+) owner
+WHERE r.id = owner.id
+  AND owner.bot_id IS NOT NULL;

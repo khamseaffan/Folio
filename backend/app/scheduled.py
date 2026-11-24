@@ -7,6 +7,7 @@ from datetime import UTC, datetime, timedelta
 import psycopg
 
 from app import operations
+from app.bot import current_thread
 from app.browser import PageOpener
 from app.db import connect
 from app.knowledge_file import PROFILE, get_file
@@ -33,7 +34,15 @@ from app.schedule import ScheduleRow, due_schedules, set_next_run
 from app.scheduled_web import MAX_PAGES, MAX_SEARCHES, ScheduledWeb
 from app.search import Search
 from app.thread import get_thread
-from app.turn import _CAPPED, _STOPPED, _account, _limit, _system_prompt, _who
+from app.turn import (
+    _CAPPED,
+    _STOPPED,
+    _account,
+    _limit,
+    _own_profile,
+    _system_prompt,
+    _who,
+)
 from app.usage import record_search, record_usage, tokens_for_email
 
 FAILED_LINE = "A scheduled run failed."
@@ -114,6 +123,7 @@ def _record(
     replies: list[Reply],
     run_id: uuid.UUID | None,
     message_id: uuid.UUID | None,
+    bot_id: uuid.UUID | None = None,
 ) -> None:
     # The account can be deleted meanwhile. The row is kept for the email without it.
     present = connection.execute("SELECT id FROM account WHERE id = %s", (account_id,)).fetchone()
@@ -131,12 +141,18 @@ def _record(
             message_id,
             run_id,
             reply.estimated,
+            bot_id,
         )
 
 
 def _fire(model: Model, schedule: ScheduleRow, counts: dict[str, int]) -> None:
     schedule_id, account_id, thread_id, task, when_text, due_at = schedule[:6]
+    bot_id = schedule[8]
     if due_at is None:
+        return
+    if bot_id is None and thread_id is None:
+        # COMPAT(bots): only a row made by old code can lack both; there is nowhere to run it.
+        _log.error("schedule %s has no bot and no thread, so it was skipped", schedule_id)
         return
     with connect() as connection:
         state = _blocked(connection, account_id)
@@ -158,11 +174,22 @@ def _fire(model: Model, schedule: ScheduleRow, counts: dict[str, int]) -> None:
             [reply or Reply("", None, None, None)],
             None,
             None,
+            bot_id,
         )
         if not set_next_run(connection, account_id, schedule_id, due_at, following):
             # Another tick took this occurrence.
             return
-        new_run = create_run(connection, account_id, thread_id, schedule_id, "schedule", task)
+        if bot_id is not None:
+            # A schedule fires into its bot's conversation as it is now. This can write, when
+            # the bot has lost its thread and gets a new one, so it runs in this transaction.
+            current = current_thread(connection, account_id, bot_id)
+            if current is not None:
+                thread_id = current[0]
+        # COMPAT(bots): a schedule with no bot (made by old code during a rollout) fires into
+        # its own thread; the cleanup change makes the bot required.
+        new_run = create_run(
+            connection, account_id, thread_id, schedule_id, "schedule", task, bot_id=bot_id
+        )
         if failed:
             _write_line(connection, account_id, thread_id, NO_NEXT_LINE)
     if failed:
@@ -253,11 +280,19 @@ def _answer(
     profile: str | None,
     search: Search | None = None,
     opener: PageOpener | None = None,
+    *,
+    bot_id: uuid.UUID | None,
+    own_profile: str | None,
 ) -> tuple[str, list[Reply], bool]:
     account_id, thread_id = run[1], run[2]
-    prompt = _system_prompt(display_name, summary, profile) + "\n" + _RUN_LINE
+    prompt = (
+        _system_prompt(display_name, summary, profile, own_profile=own_profile) + "\n" + _RUN_LINE
+    )
     blocks = [Block(role="person", text=run[6])]
     turn = operations.Turn(opened=set())
+    # The bot is found once when the run starts, so a thread deleted during the run cannot
+    # turn the bot's writes shared.
+    context = operations.Context(thread_id, turn, bot_id=bot_id)
     parts: list[str] = []
     replies: list[Reply] = []
 
@@ -268,7 +303,12 @@ def _answer(
                 "SELECT id FROM account WHERE id = %s", (account_id,)
             ).fetchone()
             record_search(
-                connection, account_id if present is not None else None, email, run[0], _OPERATION
+                connection,
+                account_id if present is not None else None,
+                email,
+                run[0],
+                _OPERATION,
+                bot_id,
             )
 
     web = ScheduledWeb(run[6], model, replies, record_one_search, search, opener)
@@ -283,7 +323,7 @@ def _answer(
                 result = operations.call(
                     connection,
                     account_id,
-                    operations.Context(thread_id, turn),
+                    context,
                     call.name,
                     call.arguments,
                     in_run=True,
@@ -367,11 +407,14 @@ def _execute(
                 line = _STOPPED if _limit(connection, email)[1] else _CAPPED
                 _write_line(connection, account_id, thread_id, line, run_id)
             return "cancelled"
-        display_name = profile = summary = None
+        display_name = profile = summary = own_profile = None
+        # COMPAT(bots): a run made by old code has no bot and acts as its thread's bot.
+        bot_id = run[13] or operations.thread_context(connection, account_id, thread_id).bot_id
         if run[4] != "research":
             display_name = _account(connection, account_id)[1]
             profile_file = get_file(connection, account_id, PROFILE)
             profile = profile_file[3] if profile_file is not None else None
+            own_profile = _own_profile(connection, account_id, bot_id)
             summary = thread[3]
     # The start is committed above, so no transaction is open while the agent loop runs.
     if run[4] == "research":
@@ -381,14 +424,23 @@ def _execute(
     chosen = model if model is not None else open_model()
     started = time.monotonic()
     text, replies, failed = _answer(
-        chosen, run, email, display_name, summary, profile, search, opener
+        chosen,
+        run,
+        email,
+        display_name,
+        summary,
+        profile,
+        search,
+        opener,
+        bot_id=bot_id,
+        own_profile=own_profile,
     )
     work_ms = int((time.monotonic() - started) * 1000)
     if not failed:
         with connect() as connection:
             if not hold_working(connection, run_id):
                 # The tick marked this run dead while it worked. The late result is dropped.
-                _record(connection, account_id, email, chosen, replies, run_id, None)
+                _record(connection, account_id, email, chosen, replies, run_id, None, bot_id)
                 return _status(connection, run_id)
             message = None
             if thread_id is not None:
@@ -403,11 +455,12 @@ def _execute(
                 replies,
                 run_id,
                 message[0] if message is not None else None,
+                bot_id,
             )
             finish_run(connection, run_id, "ready", work_ms, True)
         return "ready"
     with connect() as connection:
-        _record(connection, account_id, email, chosen, replies, run_id, None)
+        _record(connection, account_id, email, chosen, replies, run_id, None, bot_id)
         if run[8] < MAX_ATTEMPTS:
             if hold_working(connection, run_id):
                 return "retry"

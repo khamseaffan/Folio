@@ -5,6 +5,7 @@ from pathlib import Path
 
 import psycopg
 
+from app.bot import apply as apply_bot
 from app.catalog import spec_for
 from app.db import table_exists
 from app.message import apply as apply_message
@@ -39,6 +40,7 @@ def apply(connection: psycopg.Connection, force: bool = False) -> None:
     if not force and table_exists(connection, "usage"):
         return
     apply_message(connection, force)
+    apply_bot(connection, force)
     connection.execute(_MIGRATION.read_text())
 
 
@@ -55,6 +57,7 @@ def record_usage(
     message_id: uuid.UUID | None = None,
     run_id: uuid.UUID | None = None,
     estimated: bool = False,
+    bot_id: uuid.UUID | None = None,
 ) -> UsageRow:
     apply(connection)
     usage_missing = input_tokens is None or output_tokens is None or total_tokens is None
@@ -78,9 +81,10 @@ def record_usage(
             message_id,
             run_id,
             operation,
-            estimated
+            estimated,
+            bot_id
         )
-        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
         RETURNING
             id,
             account_id,
@@ -111,6 +115,7 @@ def record_usage(
             run_id,
             operation,
             estimated and not usage_missing,
+            bot_id,
         ),
     ).fetchone()
     if stored is None:
@@ -124,6 +129,7 @@ def record_search(
     email: str,
     run_id: uuid.UUID | None,
     operation: str = "research",
+    bot_id: uuid.UUID | None = None,
 ) -> UsageRow:
     apply(connection)
     # A search has no tokens by nature, so it is not "missing" usage.
@@ -131,9 +137,9 @@ def record_search(
         """
         INSERT INTO usage (
             account_id, email, provider, model, expected_cost, usage_missing,
-            run_id, operation, estimated
+            run_id, operation, estimated, bot_id
         )
-        VALUES (%s, %s, 'tavily', 'search', %s, false, %s, %s, false)
+        VALUES (%s, %s, 'tavily', 'search', %s, false, %s, %s, false, %s)
         RETURNING
             id,
             account_id,
@@ -150,7 +156,7 @@ def record_search(
             run_id,
             operation
         """,
-        (account_id, email.lower(), SEARCH_PRICE, run_id, operation),
+        (account_id, email.lower(), SEARCH_PRICE, run_id, operation, bot_id),
     ).fetchone()
     if stored is None:
         raise RuntimeError("usage was not stored")

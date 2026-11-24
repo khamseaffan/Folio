@@ -720,3 +720,20 @@ def test_model_error_keeps_the_person_message_and_stores_null_usage(accounts) ->
     assert failure[5] == "failure"
     assert failure[6] == FAILED
     assert usage == [("chat", "openai", "gpt-6.1-sol", None, None, None, None, None)]
+
+
+def test_a_chat_turns_usage_carries_the_bot(accounts) -> None:
+    from app.bot import create_bot, current_thread
+
+    owner_id = accounts["owner_id"]
+    with connect() as connection:
+        ann = create_bot(connection, owner_id, "Ann")
+        thread = current_thread(connection, owner_id, ann[0])
+        result = run_turn(
+            connection, accounts["owner_session"], owner_id, thread[0], "hello", FakeModel()
+        )
+        rows = connection.execute(
+            "SELECT bot_id FROM usage WHERE email = %s", (accounts["owner_email"],)
+        ).fetchall()
+    assert isinstance(result, TurnResult)
+    assert rows == [(ann[0],)]

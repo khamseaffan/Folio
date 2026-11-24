@@ -634,6 +634,34 @@ def test_the_prompt_holds_the_question_and_the_rules_and_no_chat_tools(
     assert "write_knowledge" not in names and "create_thread" not in names
 
 
+def test_the_research_prompt_has_the_bots_own_profile(connection, account, world) -> None:
+    from app.bot import create_bot, default_bot
+
+    account_id, _ = account
+    folio = default_bot(connection, account_id)[0]
+    ann = create_bot(connection, account_id, "Ann")[0]
+    thread = create_thread(connection, account_id, None, folio)
+    created = create_run(connection, account_id, thread[0], None, "research", QUESTION, plan=PLAN)
+    assert created is not None
+    put_file(connection, account_id, "profile.md", "shared-profile-reed")
+    put_file(connection, account_id, "profile.md", "own-profile-fern", folio)
+    put_file(connection, account_id, "profile.md", "ann-profile-moss", ann)
+    prompts: list[str] = []
+
+    class _Capture(FakeModel):
+        def complete(self, prompt, blocks, tools=()):
+            prompts.append(prompt)
+            return super().complete(prompt, blocks, tools)
+
+    execute(created[0], _Capture(script=_happy()))
+
+    own = "shared-profile-reed\nYour own notes about the person:\nown-profile-fern"
+    # Every step that carries the person's profile carries the bot's own one after it.
+    with_profile = [prompt for prompt in prompts if "shared-profile-reed" in prompt]
+    assert with_profile and all(own in prompt for prompt in with_profile)
+    assert not any("ann-profile-moss" in prompt for prompt in prompts)
+
+
 def test_execute_research_with_given_search_and_opener_starts_no_browser(
     connection, account, world
 ) -> None:
@@ -719,3 +747,45 @@ def test_a_run_with_no_plan_plans_first_and_still_saves_its_report(
     assert len(_reports(connection, account_id)) == 1
     rows = _usage(connection, email)
     assert len(rows) == 7 and all(row[0] == "research" and row[1] == run_id for row in rows)
+
+
+def test_a_research_runs_report_and_usage_carry_the_bot(connection, account, world) -> None:
+    from app.bot import create_bot
+
+    account_id, email = account
+    ann = create_bot(connection, account_id, "Ann")
+    thread = create_thread(connection, account_id, None, ann[0])
+    created = create_run(
+        connection, account_id, thread[0], None, "research", QUESTION, plan=PLAN, bot_id=ann[0]
+    )
+    assert created is not None
+
+    assert execute(created[0], FakeModel(script=_happy())) == "ready"
+
+    reports = _reports(connection, account_id)
+    assert len(reports) == 1 and reports[0][12] == ann[0]
+    rows = connection.execute("SELECT bot_id FROM usage WHERE email = %s", (email,)).fetchall()
+    assert rows and {row[0] for row in rows} == {ann[0]}
+
+
+def test_a_report_source_links_the_runs_bots_private_note_only(connection, account) -> None:
+    from app.bot import create_bot, default_bot
+    from app.report_source import NewSource
+
+    account_id, _ = account
+    folio = default_bot(connection, account_id)
+    ann = create_bot(connection, account_id, "Ann")
+    shared = put_file(connection, account_id, "shared.md", "s")
+    own = put_file(connection, account_id, "own.md", "o", ann[0])
+    hers = put_file(connection, account_id, "hers.md", "h", folio[0])
+    sources = (
+        NewSource("file", "shared.md", None, "x"),
+        NewSource("file", "own.md", None, "x"),
+        NewSource("file", "hers.md", None, "x"),
+        NewSource("page", "A page", "https://example.com", "x"),
+    )
+
+    linked = research._with_file_ids(connection, account_id, sources, ann[0])
+
+    assert [source.knowledge_file_id for source in linked] == [shared[0], own[0], None, None]
+    assert hers[0] not in {source.knowledge_file_id for source in linked}
