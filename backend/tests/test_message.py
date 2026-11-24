@@ -294,6 +294,7 @@ def test_apply_is_idempotent() -> None:
         ("kind",),
         ("body",),
         ("created_at",),
+        ("peer_name",),
     ]
     assert checks == [("message_kind_allowed",), ("message_role_allowed",)]
     assert thread_fk is not None
@@ -306,3 +307,70 @@ def test_apply_is_idempotent() -> None:
     assert "REFERENCES run" in run_fk[0]
     assert "ON DELETE SET NULL (run_id)" in run_fk[0]
     assert index == ("message_thread_id_created_at",)
+
+
+NEW_KINDS = ("handoff_in", "handoff_out", "heartbeat")
+OLD_KIND_CHECK = "CHECK (kind IN ('chat', 'question', 'result', 'failure'))"
+
+
+def _kind_check(connection) -> str:
+    row = connection.execute(
+        "SELECT pg_get_constraintdef(oid) FROM pg_constraint "
+        "WHERE conrelid = 'public.message'::regclass AND conname = 'message_kind_allowed'"
+    ).fetchone()
+    assert row is not None
+    return row[0]
+
+
+def test_the_migration_widens_an_old_kind_check_and_runs_twice_safely() -> None:
+    # One transaction, rolled back, so the shared table is never left with the old check.
+    with connect() as connection:
+        connection.execute("ALTER TABLE message DROP CONSTRAINT message_kind_allowed")
+        connection.execute(
+            f"ALTER TABLE message ADD CONSTRAINT message_kind_allowed {OLD_KIND_CHECK} NOT VALID"
+        )
+        assert "handoff_in" not in _kind_check(connection)
+        apply(connection, force=True)
+        first = _kind_check(connection)
+        apply(connection, force=True)
+        assert _kind_check(connection) == first
+        for kind in ("chat", "question", "result", "failure", *NEW_KINDS):
+            assert f"'{kind}'" in first
+        connection.rollback()
+
+
+def test_new_kinds_and_peer_name_are_stored_and_old_shaped_rows_still_work(accounts) -> None:
+    owner_id, _allowed_id = accounts
+    with connect() as connection:
+        apply(connection, force=True)
+        apply(connection, force=True)
+        thread = create_thread(connection, owner_id)
+        incoming = insert_message(
+            connection, owner_id, thread[0], "person", "handoff_in", "hi", peer_name="Ann"
+        )
+        outgoing = insert_message(
+            connection, owner_id, thread[0], "assistant", "handoff_out", "yo", peer_name="Bo"
+        )
+        beat = insert_message(connection, owner_id, thread[0], "assistant", "heartbeat", "woke")
+        # A row written by old code names no peer.
+        connection.execute(
+            "INSERT INTO message (account_id, thread_id, role, kind, body) "
+            "VALUES (%s, %s, 'person', 'chat', 'old')",
+            (owner_id, thread[0]),
+        )
+    with pytest.raises(psycopg.errors.CheckViolation):
+        with connect() as connection:
+            insert_message(connection, owner_id, thread[0], "person", "handoff", "no")
+    with connect() as connection:
+        listed = list_messages(connection, owner_id, thread[0])
+    assert incoming is not None and outgoing is not None and beat is not None
+    assert (incoming[5], incoming[8]) == ("handoff_in", "Ann")
+    assert (outgoing[5], outgoing[8]) == ("handoff_out", "Bo")
+    assert (beat[5], beat[8]) == ("heartbeat", None)
+    assert listed is not None
+    assert sorted((row[5], row[6], row[8]) for row in listed) == [
+        ("chat", "old", None),
+        ("handoff_in", "hi", "Ann"),
+        ("handoff_out", "yo", "Bo"),
+        ("heartbeat", "woke", None),
+    ]

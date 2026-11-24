@@ -9,6 +9,7 @@ from app.thread import apply as apply_thread
 
 _MIGRATION = Path(__file__).resolve().parent.parent / "migrations" / "message.sql"
 
+# id, account_id, thread_id, run_id, role, kind, body, created_at, peer_name
 MessageRow = tuple[
     uuid.UUID,
     uuid.UUID,
@@ -18,7 +19,10 @@ MessageRow = tuple[
     str,
     str,
     datetime,
+    str | None,
 ]
+
+_COLUMNS = "id, account_id, thread_id, run_id, role, kind, body, created_at, peer_name"
 
 
 def apply(connection: psycopg.Connection, force: bool = False) -> None:
@@ -38,6 +42,8 @@ def insert_message(
     kind: str,
     body: str,
     run_id: uuid.UUID | None = None,
+    # The other bot's name, kept on a handoff line only.
+    peer_name: str | None = None,
 ) -> MessageRow | None:
     apply(connection)
     owned = connection.execute(
@@ -52,12 +58,12 @@ def insert_message(
     if owned is None:
         return None
     created = connection.execute(
-        """
-        INSERT INTO message (account_id, thread_id, role, kind, body, run_id)
-        VALUES (%s, %s, %s, %s, %s, %s)
-        RETURNING id, account_id, thread_id, run_id, role, kind, body, created_at
-        """,
-        (account_id, thread_id, role, kind, body, run_id),
+        f"""
+        INSERT INTO message (account_id, thread_id, role, kind, body, run_id, peer_name)
+        VALUES (%s, %s, %s, %s, %s, %s, %s)
+        RETURNING {_COLUMNS}
+        """,  # noqa: S608
+        (account_id, thread_id, role, kind, body, run_id, peer_name),
     ).fetchone()
     if created is None:
         raise RuntimeError("message was not stored")
@@ -73,7 +79,7 @@ def update_message_body(
 ) -> MessageRow | None:
     apply(connection)
     updated = connection.execute(
-        """
+        f"""
         UPDATE message
         SET body = %s
         WHERE id = %s
@@ -81,8 +87,8 @@ def update_message_body(
           AND thread_id = %s
           AND role = 'assistant'
           AND kind = 'chat'
-        RETURNING id, account_id, thread_id, run_id, role, kind, body, created_at
-        """,
+        RETURNING {_COLUMNS}
+        """,  # noqa: S608
         (body, message_id, account_id, thread_id),
     ).fetchone()
     return updated
@@ -125,13 +131,13 @@ def list_messages(
     if owned is None:
         return None
     rows = connection.execute(
-        """
-        SELECT id, account_id, thread_id, run_id, role, kind, body, created_at
+        f"""
+        SELECT {_COLUMNS}
         FROM message
         WHERE thread_id = %s
           AND account_id = %s
         ORDER BY created_at ASC
-        """,
+        """,  # noqa: S608
         (thread_id, account_id),
     ).fetchall()
     return list(rows)

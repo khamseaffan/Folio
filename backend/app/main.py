@@ -13,6 +13,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 from app import (
     ability,
+    handoff,
     knowledge_file,
     operations,
     report,
@@ -497,7 +498,21 @@ def _thread_item(row: ThreadRow) -> dict[str, str]:
     }
 
 
+# COMPAT(bots): the UI renders the new kinds from Task 9. Until then a handoff or heartbeat
+# line is answered as a result line the app already shows, with the other bot named in the
+# text. The stored kind and role are unchanged.
+_LINE_KINDS = ("handoff_in", "handoff_out", "heartbeat")
+
+
 def _message_item(row: MessageRow) -> dict[str, str]:
+    if row[5] in _LINE_KINDS:
+        return {
+            "id": str(row[0]),
+            "role": "assistant",
+            "kind": "result",
+            "body": handoff.route_line(row[5], row[8], row[6]),
+            "created_at": row[7].isoformat(),
+        }
     return {
         "id": str(row[0]),
         "role": row[4],

@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 
 import psycopg
 
-from app import operations
+from app import handoff, operations
 from app.bot import BotContext, current_thread
 from app.browser import PageOpener
 from app.db import connect
@@ -46,6 +46,7 @@ from app.turn import (
 from app.usage import record_search, record_usage, tokens_for_email
 
 FAILED_LINE = "A scheduled run failed."
+HANDOFF_FAILED_LINE = "A message from another bot could not be answered."
 NO_NEXT_LINE = "This schedule has no next time now. Tell Folio when it should run again."
 
 _OPERATION = "schedule"
@@ -202,13 +203,16 @@ def _fire(model: Model, schedule: ScheduleRow, counts: dict[str, int]) -> None:
 
 
 def _failed_line(kind: str) -> str:
-    return RESEARCH_FAILED_LINE if kind == "research" else FAILED_LINE
+    if kind == "research":
+        return RESEARCH_FAILED_LINE
+    return HANDOFF_FAILED_LINE if kind == "handoff" else FAILED_LINE
 
 
 def _put_on_queue(run_id: uuid.UUID, kind: str = "schedule") -> bool:
     # A run that is not queued stays `queued`, and a later tick puts it there again.
     try:
-        if kind == "schedule":
+        # A handoff or a heartbeat runs like a schedule, on the same queue.
+        if kind in ("schedule", "handoff", "heartbeat"):
             enqueue(run_id)
         else:
             enqueue(run_id, kind)
@@ -283,14 +287,19 @@ def _answer(
     *,
     bot_id: uuid.UUID | None,
     bot: BotContext | None,
+    peer: str | None = None,
 ) -> tuple[str, list[Reply], bool]:
     account_id, thread_id = run[1], run[2]
     prompt = _system_prompt(display_name, summary, profile, bot=bot) + "\n" + _RUN_LINE
     blocks = [Block(role="person", text=run[6])]
+    if run[4] == "handoff":
+        # The text came from another bot, and is labeled so it is never taken for the person.
+        prompt += "\n" + handoff.HANDOFF_RULE
+        blocks = [Block(role="person", text=handoff.incoming_text(peer, run[6]))]
     turn = operations.Turn(opened=set())
     # The bot is found once when the run starts, so a thread deleted during the run cannot
-    # turn the bot's writes shared.
-    context = operations.Context(thread_id, turn, bot_id=bot_id)
+    # turn the bot's writes shared. The run is kept, so its handoffs are counted and chained.
+    context = operations.Context(thread_id, turn, bot_id=bot_id, run=run)
     parts: list[str] = []
     replies: list[Reply] = []
 
@@ -354,6 +363,30 @@ def _answer(
     return "".join(parts), replies, failed
 
 
+def _sender_name(connection: psycopg.Connection, run: RunRow) -> str | None:
+    # The name on the received line, as it was when the message was sent.
+    row = connection.execute(
+        """
+        SELECT peer_name
+        FROM message
+        WHERE run_id = %s
+          AND account_id = %s
+          AND kind = 'handoff_in'
+        ORDER BY created_at
+        LIMIT 1
+        """,
+        (run[0], run[1]),
+    ).fetchone()
+    if row is not None:
+        return row[0]
+    if run[14] is None:
+        return None
+    sender = connection.execute(
+        "SELECT name FROM bot WHERE id = %s AND account_id = %s", (run[14], run[1])
+    ).fetchone()
+    return sender[0] if sender is not None else None
+
+
 def _status(connection: psycopg.Connection, run_id: uuid.UUID) -> str:
     row = get_run(connection, run_id)
     return row[5] if row is not None else "dead"
@@ -397,6 +430,21 @@ def _execute(
             return "cancelled"
         email, blocked = state
         thread = get_thread(connection, account_id, thread_id) if thread_id is not None else None
+        peer = _sender_name(connection, run) if run[4] == "handoff" else None
+        if run[4] == "handoff" and thread is None and run[13] is not None and not blocked:
+            # A handoff is never dropped because its thread was deleted: the bot's current
+            # thread is made again and the received line written there.
+            thread = current_thread(connection, account_id, run[13])
+            if thread is not None:
+                thread_id = thread[0]
+                connection.execute(
+                    "UPDATE run SET thread_id = %s WHERE id = %s", (thread_id, run_id)
+                )
+                run = (*run[:2], thread_id, *run[3:])
+                insert_message(
+                    connection, account_id, thread_id, "person", "handoff_in", run[6], run_id,
+                    peer_name=peer,
+                )  # fmt: skip
         if blocked or thread is None:
             # A stopped or capped account, or a thread that is gone, is not worth another try.
             finish_run(connection, run_id, "cancelled", 0, False)
@@ -432,6 +480,7 @@ def _execute(
         opener,
         bot_id=bot_id,
         bot=bot,
+        peer=peer,
     )
     work_ms = int((time.monotonic() - started) * 1000)
     if not failed:
@@ -465,6 +514,6 @@ def _execute(
             return _status(connection, run_id)
         if not finish_working(connection, run_id, "dead", work_ms):
             return _status(connection, run_id)
-        _write_line(connection, account_id, thread_id, FAILED_LINE, run_id)
+        _write_line(connection, account_id, thread_id, _failed_line(run[4]), run_id)
     _log.error("run %s is dead after %s attempts", run_id, run[8])
     return "dead"

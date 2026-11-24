@@ -203,6 +203,7 @@ def test_agent_tools_never_expose_an_account_id() -> None:
         assert "account_id" not in json.dumps(spec.schema)
         assert spec.description != ""
     assert {spec.name for spec in specs} == {
+        "message_bot",
         "list_bots",
         "create_bot",
         "rename_bot",

@@ -9,7 +9,7 @@ from typing import Any, Literal
 import psycopg
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from app import ability, bot, knowledge_file, live, report, schedule, thread
+from app import ability, bot, handoff, knowledge_file, live, report, schedule, thread
 from app import file as stored_file
 from app import queue as run_queue
 from app import run as run_table
@@ -79,6 +79,8 @@ Result = dict[str, Any]
 class Turn:
     # Names of the knowledge files read in this chat turn, without profile.md.
     opened: set[str] = field(default_factory=set)
+    # Messages sent to other bots in this turn, so the per-turn cap applies to a chat turn.
+    handoffs: int = 0
 
 
 @dataclass(frozen=True)
@@ -92,6 +94,8 @@ class Context:
     # COMPAT(bots): None means no bot was given (a run with no thread), which reads and writes
     # the shared pool only; the cleanup change makes a bot required.
     bot_id: uuid.UUID | None = None
+    # The run that is calling, found when it started. None in a chat turn or a route call.
+    run: run_table.RunRow | None = None
 
 
 def thread_context(
@@ -175,6 +179,11 @@ class _SetHeartbeat(_Input):
 
 class _BotName(_Input):
     bot: str
+
+
+class _MessageBot(_Input):
+    bot: str
+    text: str
 
 
 class _ReadKnowledge(_Input):
@@ -467,6 +476,46 @@ def _delete_bot(
     if not deleted:
         return _refused("not_found", NO_BOT_FOUND)
     return {"ok": True, "bot": found[2]}
+
+
+def _handoff_code(sentence: str) -> str:
+    if sentence in (handoff.SELF, handoff.BAD_TEXT, handoff.NO_SENDER):
+        return "invalid"
+    if sentence == handoff.UNKNOWN_BOT:
+        return "not_found"
+    return "limit"
+
+
+def _message_bot(
+    connection: psycopg.Connection,
+    account_id: uuid.UUID,
+    context: Context,
+    given: _MessageBot,
+) -> Result:
+    if context.bot_id is None:
+        return _refused("invalid", handoff.NO_SENDER)
+    sender = bot.get_bot(connection, account_id, context.bot_id)
+    target = _named_bot(connection, account_id, given.bot)
+    if sender is None:
+        return _refused("invalid", handoff.NO_SENDER)
+    if target is None:
+        return _refused("not_found", handoff.UNKNOWN_BOT)
+    sent_in_turn = context.turn.handoffs if context.turn is not None else 0
+    outcome = handoff.send(
+        connection, account_id, sender, target, given.text, context.run, sent_in_turn=sent_in_turn
+    )
+    if isinstance(outcome, str):
+        return _refused(_handoff_code(outcome), outcome)
+    if context.turn is not None:
+        context.turn.handoffs += 1
+    return {
+        "ok": True,
+        "bot": target[2],
+        "note": (
+            f"The message was delivered to {target[2]}. {target[2]} will work on it in its own "
+            "conversation, and its answer appears there for the person, not here."
+        ),
+    }
 
 
 def _owner(owner: uuid.UUID | None) -> str:
@@ -1089,6 +1138,17 @@ def _write_file(
 OPERATIONS: dict[str, Operation] = {
     operation.name: operation
     for operation in (
+        Operation(
+            "message_bot",
+            "Send a message to another of the person's bots, named by its name, to hand it work "
+            "or to answer it. The other bot works on it in its own conversation, and its answer "
+            "appears there, not here. Write everything it needs in the text, at most 4,000 "
+            "characters: it cannot see your notes or this conversation. At most 5 messages in "
+            "one turn or run.",
+            _MessageBot,
+            _message_bot,
+            True,
+        ),
         Operation(
             "list_bots",
             "List the person's bots with their names, jobs, and heartbeats.",

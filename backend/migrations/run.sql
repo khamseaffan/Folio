@@ -13,7 +13,9 @@ CREATE TABLE IF NOT EXISTS run (
     created_at timestamptz NOT NULL DEFAULT now(),
     started_at timestamptz,
     UNIQUE (id, account_id),
-    CONSTRAINT run_kind_allowed CHECK (kind IN ('research', 'schedule', 'browser', 'web')),
+    CONSTRAINT run_kind_allowed CHECK (
+        kind IN ('research', 'schedule', 'browser', 'web', 'handoff', 'heartbeat')
+    ),
     CONSTRAINT run_status_allowed CHECK (
         status IN ('queued', 'working', 'waiting', 'ready', 'failed', 'cancelled', 'dead')
     ),
@@ -105,3 +107,28 @@ FROM (
 ) owner
 WHERE r.id = owner.id
   AND owner.bot_id IS NOT NULL;
+
+-- A table made before bots keeps the old list of kinds, so the check is replaced once. Safe to
+-- run again: it does nothing when the check already allows handoff and heartbeat runs.
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1
+        FROM pg_constraint
+        WHERE conrelid = 'run'::regclass
+          AND conname = 'run_kind_allowed'
+          AND pg_get_constraintdef(oid) LIKE '%''handoff''%'
+          AND pg_get_constraintdef(oid) LIKE '%''heartbeat''%'
+    ) THEN
+        ALTER TABLE run DROP CONSTRAINT IF EXISTS run_kind_allowed;
+        ALTER TABLE run ADD CONSTRAINT run_kind_allowed CHECK (
+            kind IN ('research', 'schedule', 'browser', 'web', 'handoff', 'heartbeat')
+        );
+    END IF;
+END
+$$;
+
+-- What a bot received by handoff in the last hour is counted for its limit.
+CREATE INDEX IF NOT EXISTS run_handoff_by_bot
+    ON run (bot_id, created_at)
+    WHERE kind = 'handoff';

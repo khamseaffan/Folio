@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 
 import psycopg
 
-from app import operations
+from app import handoff, operations
 from app.bot import BotContext, bot_context
 from app.catalog import CATALOG, DEFAULT_TIERS
 from app.db import connect
@@ -111,6 +111,12 @@ def _time_line(time_zone: str | None) -> str:
 
 OWN_PROFILE_HEADING = "Your own notes about the person:"
 ROSTER_HEADING = "The other bots of the person:"
+HANDOFF_SENTENCE = (
+    "You can hand work to one of these bots with message_bot, and it works on it in its own "
+    "conversation."
+)
+# The lines a model sees again in a later turn. A handoff line is shown as a labeled note.
+_HISTORY_KINDS = ("chat", "handoff_in", "handoff_out")
 
 
 def _bot_context(
@@ -157,6 +163,7 @@ def _system_prompt(
     if bot is not None and bot.others:
         parts.append(ROSTER_HEADING)
         parts.extend(f"- {name}: {job}" if job else f"- {name}" for name, job in bot.others)
+        parts.append(HANDOFF_SENTENCE)
     if summary is not None:
         parts.append(summary)
     return "\n".join(parts)
@@ -166,7 +173,12 @@ def _as_blocks(messages: list[MessageRow]) -> list[Block]:
     blocks: list[Block] = []
     for message in messages:
         role = message[4]
-        if role == "person":
+        if message[5] == "handoff_in":
+            blocks.append(Block(role="person", text=handoff.incoming_text(message[8], message[6])))
+        elif message[5] == "handoff_out":
+            # A person block, so the sent text is never taken for the bot's own words.
+            blocks.append(Block(role="person", text=handoff.outgoing_text(message[8], message[6])))
+        elif role == "person":
             blocks.append(Block(role="person", text=message[6]))
         elif role == "assistant":
             blocks.append(Block(role="assistant", text=message[6]))
@@ -178,7 +190,7 @@ def select_blocks(
     messages: list[MessageRow],
     model: Model,
 ) -> tuple[list[Block], list[MessageRow]]:
-    chat = [message for message in messages if message[5] == "chat"]
+    chat = [message for message in messages if message[5] in _HISTORY_KINDS]
     ordered = sorted(chat, key=lambda message: (message[7], str(message[0])))
     persons = [message for message in ordered if message[4] == "person"]
     assistants = [message for message in ordered if message[4] == "assistant"]
@@ -208,7 +220,7 @@ def _fold_prompt(summary: str | None) -> str:
 
 
 def _chat_messages(messages: list[MessageRow]) -> list[MessageRow]:
-    chat = [message for message in messages if message[5] == "chat"]
+    chat = [message for message in messages if message[5] in _HISTORY_KINDS]
     return sorted(chat, key=lambda message: (message[7], str(message[0])))
 
 

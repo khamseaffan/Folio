@@ -347,3 +347,48 @@ def test_create_run_stores_the_bot_and_depth(connection, account):
         "SELECT bot_id, from_bot_id, depth FROM run WHERE id = %s", (created[0],)
     ).fetchone()
     assert kept == (None, None, 1)
+
+
+OLD_RUN_KIND_CHECK = "CHECK (kind IN ('research', 'schedule', 'browser', 'web'))"
+
+
+def _run_kind_check(connection) -> str:
+    row = connection.execute(
+        "SELECT pg_get_constraintdef(oid) FROM pg_constraint "
+        "WHERE conrelid = 'public.run'::regclass AND conname = 'run_kind_allowed'"
+    ).fetchone()
+    assert row is not None
+    return row[0]
+
+
+def test_the_migration_widens_an_old_run_kind_check_and_runs_twice_safely() -> None:
+    from app.run import apply
+
+    # One transaction, rolled back, so the shared table is never left with the old check.
+    with connect() as connection:
+        connection.execute("ALTER TABLE run DROP CONSTRAINT run_kind_allowed")
+        connection.execute(
+            f"ALTER TABLE run ADD CONSTRAINT run_kind_allowed {OLD_RUN_KIND_CHECK} NOT VALID"
+        )
+        assert "handoff" not in _run_kind_check(connection)
+        apply(connection, force=True)
+        first = _run_kind_check(connection)
+        apply(connection, force=True)
+        assert _run_kind_check(connection) == first
+        for kind in ("research", "schedule", "browser", "web", "handoff", "heartbeat"):
+            assert f"'{kind}'" in first
+        connection.rollback()
+
+
+def test_handoff_and_heartbeat_runs_are_stored_and_old_kinds_still_work(connection, account):
+    from app.run import apply
+
+    account_id, _ = account
+    apply(connection, force=True)
+    apply(connection, force=True)
+    thread_id, _ = _setup(connection, account_id)
+    kinds = ("research", "schedule", "browser", "web", "handoff", "heartbeat")
+    made = [create_run(connection, account_id, thread_id, None, kind, "t") for kind in kinds]
+    assert [row[4] for row in made] == list(kinds)
+    with pytest.raises(psycopg.errors.CheckViolation):
+        create_run(connection, account_id, thread_id, None, "bogus", "t")
