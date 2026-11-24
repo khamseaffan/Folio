@@ -9,7 +9,7 @@ from typing import Any, Literal
 import psycopg
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from app import ability, knowledge_file, live, report, schedule, thread
+from app import ability, bot, knowledge_file, live, report, schedule, thread
 from app import file as stored_file
 from app import queue as run_queue
 from app import run as run_table
@@ -223,7 +223,11 @@ def _create_thread(
         name = _name(given.name)
         if name is None:
             return _refused("invalid", BAD_NAME)
-    return {"ok": True, "thread": _item(thread.create_thread(connection, account_id, name))}
+    # COMPAT(bots): the old thread route has no bot, so the thread joins the default bot; the
+    # interface change that chooses a bot removes this.
+    default = bot.default_bot(connection, account_id)
+    created = thread.create_thread(connection, account_id, name, default[0])
+    return {"ok": True, "thread": _item(created)}
 
 
 def _rename_thread(
@@ -288,7 +292,7 @@ def _search_knowledge(
 ) -> Result:
     if not _clean(given.query):
         return _refused("invalid", BAD_TEXT)
-    found = knowledge_file.search_files(connection, account_id, given.query, READ_LIMIT)
+    found = knowledge_file.search_files(connection, account_id, given.query, limit=READ_LIMIT)
     return {
         "ok": True,
         "matches": [{"name": name, "snippet": snippet} for name, snippet in found],

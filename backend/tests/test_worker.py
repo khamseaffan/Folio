@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 from app import research_worker, worker
 from app.account import ensure_account
+from app.bot import default_bot
 from app.db import connect
 from app.main import app as public_app
 from app.model import FakeModel, ModelSet
@@ -197,8 +198,12 @@ def test_schedules_and_working_show_only_the_callers_rows(
             },
         ]
         assert threads.status_code == 200
-        marks = {item["name"]: item["working"] for item in threads.json()}
-        assert marks == {"Mine": True, "Quiet": False}
+        with connect() as connection:
+            own_folio = str(default_bot(connection, account_id)[6])
+        # Folio's own thread is there too, and idle. A foreign thread would add a row.
+        marks = {item["id"]: item["working"] for item in threads.json()}
+        assert marks == {own_folio: False, str(mine[0]): True, str(quiet[0]): False}
+        assert len(threads.json()) == 3
     finally:
         _remove(other_id, other_email)
 

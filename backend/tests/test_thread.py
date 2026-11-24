@@ -3,6 +3,7 @@ from datetime import datetime
 
 import pytest
 from app.account import ensure_account
+from app.bot import default_bot
 from app.db import connect
 from app.thread import apply, create_thread, get_thread, list_threads
 
@@ -122,8 +123,11 @@ def test_list_threads_returns_only_that_account_oldest_first(accounts) -> None:
             (older[0],),
         )
         owner_threads = list_threads(connection, owner_id)
+        own_folio = default_bot(connection, owner_id)[6]
         allowed_threads = list_threads(connection, allowed_id)
-    assert [row[0] for row in owner_threads] == [older[0], newer[0]]
+    # Every account starts with Folio's own thread, which is newer than these.
+    assert [row[0] for row in owner_threads if row[0] != own_folio] == [older[0], newer[0]]
+    assert len(owner_threads) == 3
     assert all(row[1] == owner_id for row in owner_threads)
     assert allowed_thread[0] in {row[0] for row in allowed_threads}
     assert newer[0] not in {row[0] for row in allowed_threads}
@@ -172,5 +176,6 @@ def test_apply_is_idempotent() -> None:
         ("name",),
         ("summary",),
         ("created_at",),
+        ("bot_id",),
     ]
     assert index == ("thread_account_id_created_at",)

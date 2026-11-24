@@ -881,6 +881,8 @@ async def post_thread(request: Request) -> Response:
     body = await _name_body(request)
     if body is None:
         return _error(400, operations.BAD_NAME)
+    # COMPAT(bots): the create_thread operation gives the thread to the default bot; the
+    # interface change that chooses a bot removes this.
     result = _operate(account_id, "create_thread", body)
     if isinstance(result, JSONResponse):
         return result
