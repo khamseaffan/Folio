@@ -4,7 +4,6 @@ import {
   ArrowPathIcon,
   ArrowRightStartOnRectangleIcon,
   Bars3Icon,
-  ChevronDownIcon,
   Cog6ToothIcon,
   DocumentTextIcon,
   PuzzlePieceIcon,
@@ -19,7 +18,6 @@ import {
   createBot,
   deleteBot,
   deleteThread,
-  getActivity,
   getBots,
   getReady,
   getSession,
@@ -33,7 +31,6 @@ import {
   streamThreadRetry,
   updateBot,
   type Account,
-  type ActivityLine,
   type ApiDown,
   type ApiMessage,
   type Bot,
@@ -64,6 +61,7 @@ import { BotList } from "./bot-list";
 import { BotSettings } from "./bot-settings";
 import { AttachButton, AttachmentChips, plainBody, referenceLine, useAttachments } from "./attach";
 import { VoiceButton } from "./voice-button";
+import { CardSlot, workDetail } from "./work-card";
 
 function GoogleMark() {
   return (
@@ -411,151 +409,7 @@ function bootOnce(): Promise<BootResult> {
 }
 
 // "4 min 12 s" for a run that has been going on for 252 seconds.
-function elapsedText(since: string, now: number): string {
-  const started = Date.parse(since);
-  if (Number.isNaN(started)) return "";
-  const seconds = Math.max(0, Math.floor((now - started) / 1000));
-  const minutes = Math.floor(seconds / 60);
-  if (minutes === 0) return `${seconds} s`;
-  if (minutes < 60) return `${minutes} min ${seconds % 60} s`;
-  return `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
-}
-
-function domainOf(url: string | null): string {
-  if (url === null) return "";
-  try {
-    return new URL(url).hostname.replace(/^www\./, "");
-  } catch {
-    return "";
-  }
-}
-
-function ActivityText({ line }: { line: ActivityLine }) {
-  return (
-    <>
-      <ActivityLineText line={line} />
-      {line.model ? <span className="act-site">· {line.model}</span> : null}
-    </>
-  );
-}
-
-function ActivityLineText({ line }: { line: ActivityLine }) {
-  if (line.kind === "search") {
-    return <span className="act-text">Searched for “{line.text}”</span>;
-  }
-  if (line.kind === "skipped") {
-    return <span className="act-text">Could not open {domainOf(line.text) || line.text}</span>;
-  }
-  if (line.kind === "plan" || line.kind === "write") {
-    return <span className="act-text">{line.text}</span>;
-  }
-  const site = domainOf(line.url);
-  return (
-    <>
-      <span className="act-text">{line.url === null ? `Read your note ${line.text}` : `Read ${line.text}`}</span>
-      {site ? <span className="act-site">{site}</span> : null}
-    </>
-  );
-}
-
 const TITLE_WAIT_MS = 3000;
-const ACTIVITY_POLL_MS = 5000;
-
-const DETAIL_MAX = 140;
-
-function shorten(text: string): string {
-  const flat = text.replace(/\s+/g, " ").trim();
-  return flat.length > DETAIL_MAX ? `${flat.slice(0, DETAIL_MAX - 1)}\u2026` : flat;
-}
-
-// What a run that writes no progress lines is doing, from the messages already in the thread.
-function workDetail(kind: string | null, messages: ThreadMessage[]): WorkDetail {
-  const last = (wanted: string) => {
-    for (let index = messages.length - 1; index >= 0; index -= 1) {
-      const message = messages[index];
-      if (message !== undefined && message.kind === wanted) return message;
-    }
-    return null;
-  };
-  if (kind === "handoff") {
-    const request = last("handoff_in");
-    const peer = request?.peerName ?? "another bot";
-    return {
-      title: `Working on a request from ${peer}`,
-      line: request === null ? null : shorten(request.body),
-    };
-  }
-  if (kind === "heartbeat") {
-    const wake = last("heartbeat");
-    return { title: "Working on its own task", line: wake === null ? null : shorten(wake.body) };
-  }
-  if (kind === "schedule") return { title: "Running a scheduled task", line: null };
-  if (kind === "research") return { title: "Research in progress", line: null };
-  return { title: "Working in the background", line: null };
-}
-
-type WorkDetail = { title: string; line: string | null };
-
-function WorkBanner({
-  threadId,
-  since,
-  detail,
-}: {
-  threadId: string;
-  since: string | null;
-  detail: WorkDetail;
-}) {
-  const [now, setNow] = useState(() => Date.now());
-  const [lines, setLines] = useState<ActivityLine[]>([]);
-  const [open, setOpen] = useState(true);
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(timer);
-  }, []);
-  useEffect(() => {
-    let alive = true;
-    async function load() {
-      const result = await getActivity(threadId);
-      if (alive && result.kind === "value") setLines(result.value.items);
-    }
-    void load();
-    const timer = window.setInterval(() => void load(), ACTIVITY_POLL_MS);
-    return () => {
-      alive = false;
-      window.clearInterval(timer);
-    };
-  }, [threadId]);
-  const title = detail.title;
-  const latest = lines.length > 0 ? lines[lines.length - 1] : null;
-  return (
-    <div className="work-banner">
-      <span className="work-dot" aria-hidden="true" />
-      <div className="work-text">
-        <p className="work-title" role="status">
-          {title}
-          {since ? <span className="work-time">{elapsedText(since, now)}</span> : null}
-        </p>
-        {latest && open ? (
-          <p className="work-now">
-            <ActivityText line={latest} />
-          </p>
-        ) : null}
-        {!latest && detail.line !== null && open ? (
-          <p className="work-now">{detail.line}</p>
-        ) : null}
-      </div>
-      <button
-        type="button"
-        className="work-toggle"
-        aria-expanded={open}
-        aria-label={open ? "Minimize progress" : "Show progress"}
-        onClick={() => setOpen((current) => !current)}
-      >
-        <ChevronDownIcon aria-hidden="true" />
-      </button>
-    </div>
-  );
-}
 
 function readDriveReturn(): DriveReturn | null {
   if (typeof window === "undefined") return null;
@@ -1928,13 +1782,23 @@ export function FolioApp() {
                         ) : null}
                       </div>
                     )}
-                    {openThread.working ? (
-                      <WorkBanner
-                        threadId={openThread.id}
-                        since={openThread.working_since}
-                        detail={workDetail(openThread.working_kind, messages)}
-                      />
-                    ) : null}
+                    <CardSlot
+                      cards={
+                        openThread.working
+                          ? [
+                              {
+                                kind: "work",
+                                threadId: openThread.id,
+                                botName: speaker,
+                                botTone: speakerTone,
+                                since: openThread.working_since,
+                                detail: workDetail(openThread.working_kind, messages),
+                                toneOf: toneOfName,
+                              },
+                            ]
+                          : []
+                      }
+                    />
                     {readOnly ? (
                       <div className="readonly-bar">
                         <p id="readonly-reason">

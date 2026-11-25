@@ -1721,68 +1721,82 @@ to {
   }
 }
 
-.work-banner {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.6rem;
+.card-slot {
+  display: grid;
+  gap: var(--space-2);
   flex: none;
   width: min(44rem, calc(100% - 2.5rem));
-  margin: 0 auto 0.5rem;
-  padding: 0.5rem 0.8rem;
-  border: 1px solid var(--line);
-  border-left: 3px solid var(--accent);
-  border-radius: var(--radius);
-  background: var(--accent-wash);
+  margin: 0 auto;
+}
+
+.card-slot:not(:empty) {
+  margin-bottom: var(--space-2);
+}
+
+.work-card {
+  padding: var(--space-3) var(--space-4);
+  border: 1.5px solid var(--edge);
+  border-radius: var(--radius-lg);
+  background: var(--raised);
+  box-shadow: var(--shadow-card);
   font-size: var(--text-ui);
-  line-height: 1.35;
+  line-height: 1.4;
 }
 
-.work-dot {
-  width: 8px;
-  height: 8px;
-  margin-top: 0.4rem;
-  flex: none;
-  border-radius: 50%;
-  background: var(--accent);
-  animation: pulse 1.4s ease-in-out infinite;
-}
-
-.work-title {
+.work-card-head {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.2rem 0.8rem;
-  font-weight: 600;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
 }
 
-.work-time {
-  color: var(--ink-2);
-  font-weight: 400;
-  font-variant-numeric: tabular-nums;
-}
-
-.work-text {
-  flex: 1;
+.work-card-who {
+  flex: 1 1 9rem;
   min-width: 0;
+}
+
+.work-card-title {
+  font-size: var(--text-body);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.work-card-asked {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  color: var(--ink-2);
+}
+
+.work-card-time {
+  flex: none;
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-pill);
+  background: var(--accent-wash);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
 }
 
 .work-toggle {
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
+  width: 36px;
+  height: 36px;
   flex: none;
-  margin: -0.15rem -0.3rem -0.15rem 0;
   border: 0;
-  border-radius: var(--radius-sm);
+  border-radius: 50%;
   background: none;
   color: var(--ink-2);
 }
 
 .work-toggle:hover {
-  background: var(--raised);
+  background: var(--accent-wash);
 }
 
 .work-toggle svg {
+  width: 18px;
+  height: 18px;
   transition: transform 120ms ease;
 }
 
@@ -1796,23 +1810,58 @@ to {
   }
 }
 
-.work-now {
-  color: var(--ink-2);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.work-card-now {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 var(--space-2);
+  margin-top: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius);
+  background: var(--accent-wash);
+  color: var(--ink);
+  font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
-.act-site {
-  margin-left: 0.5rem;
-  color: var(--ink-3);
-  font-size: var(--text-ui);
+.work-dot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  align-self: center;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: pulse 1.4s ease-in-out infinite;
+}
+
+.work-card-steps {
+  margin: var(--space-2) 0 0;
+  padding: 0 0 0 var(--space-3);
+  list-style: none;
+  border-left: 2px solid var(--line);
+  color: var(--ink-2);
+}
+
+.work-card-steps li {
+  padding: 2px 0;
+  overflow-wrap: anywhere;
+}
+
+.work-card-hint {
+  margin-top: var(--space-2);
+  color: var(--ink-2);
 }
 
 @media (prefers-reduced-motion: reduce) {
 .work-dot {
     animation: none;
   }
+}
+
+.act-site {
+  margin-left: 0.5rem;
+  color: var(--ink-3);
+  font-size: var(--text-ui);
 }
 
 /* ---------- Pages: Settings, Reports, Profile ---------- */
