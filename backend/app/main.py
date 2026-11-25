@@ -16,6 +16,7 @@ from app import (
     knowledge_file,
     operations,
     report,
+    report_export,
     report_source,
     run,
     schedule,
@@ -1055,17 +1056,47 @@ def get_report(request: Request, report_id: str) -> Response:
     )  # fmt: skip
 
 
+_REPORT_FORMATS = {
+    "md": ("text/markdown; charset=utf-8", "md"),
+    "pdf": ("application/pdf", "pdf"),
+    "docx": (
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "docx",
+    ),
+}
+_BAD_FORMAT = "Choose Markdown, PDF or DOCX."
+
+
+def _report_file(row: report.ReportRow, sources: list[report_source.SourceRow], fmt: str) -> bytes:
+    if fmt == "pdf":
+        return report_export.export_pdf(row, sources)
+    if fmt == "docx":
+        return report_export.export_docx(row, sources)
+    return report.render_download(row, sources).encode("utf-8")
+
+
 @app.get("/reports/{report_id}/download")
-def download_report(request: Request, report_id: str) -> Response:
+def download_report(request: Request, report_id: str, format: str = "md") -> Response:
+    # A plain def route runs on the thread pool, so building a long PDF does not block the loop.
     loaded = _load_report(request, report_id)
     if isinstance(loaded, JSONResponse):
         return loaded
+    if format not in _REPORT_FORMATS:
+        return _error(400, _BAD_FORMAT)
     row, sources, _ = loaded
+    media_type, extension = _REPORT_FORMATS[format]
+    try:
+        content = _report_file(row, sources, format)
+    except Exception as failure:
+        _log.warning("report export failed: %s", type(failure).__name__)
+        return _error(500, "The report could not be made into a file. Try again.")
     return Response(
-        content=report.render_download(row, sources),
-        media_type="text/markdown; charset=utf-8",
+        content=content,
+        media_type=media_type,
         headers={
-            "Content-Disposition": f'attachment; filename="{report.download_filename(row[4])}"'
+            "Content-Disposition": (
+                f'attachment; filename="{report.download_filename(row[4], extension)}"'
+            )
         },
     )
 

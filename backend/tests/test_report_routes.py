@@ -197,6 +197,39 @@ def test_the_download_is_the_rendered_markdown_with_a_safe_filename(monkeypatch,
     assert ".." not in filename and "/" not in filename and '"' not in filename
 
 
+def test_the_pdf_and_docx_downloads_have_their_type_and_filename(monkeypatch, email):
+    client = _sign_in(monkeypatch, email)
+    report = _make_report(email, "Café “plans”")
+
+    pdf = client.get(f"/reports/{report[0]}/download", params={"format": "pdf"})
+    docx = client.get(f"/reports/{report[0]}/download", params={"format": "docx"})
+
+    assert pdf.status_code == 200 and pdf.content.startswith(b"%PDF")
+    assert pdf.headers["content-type"] == "application/pdf"
+    assert pdf.headers["content-disposition"] == 'attachment; filename="caf-plans.pdf"'
+    assert docx.status_code == 200 and docx.content.startswith(b"PK")
+    assert docx.headers["content-type"] == (
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    )
+    assert docx.headers["content-disposition"] == 'attachment; filename="caf-plans.docx"'
+    md = client.get(f"/reports/{report[0]}/download", params={"format": "md"})
+    assert md.headers["content-type"] == "text/markdown; charset=utf-8"
+
+
+def test_an_unknown_format_is_a_plain_400_and_another_accounts_pdf_is_404(
+    monkeypatch, email, other
+):
+    client = _sign_in(monkeypatch, email)
+    report = _make_report(email)
+    assert client.get(f"/reports/{report[0]}/download", params={"format": "exe"}).status_code == 400
+    stranger = _sign_in(monkeypatch, other)
+
+    for fmt in ("pdf", "docx", "md"):
+        response = stranger.get(f"/reports/{report[0]}/download", params={"format": fmt})
+        assert response.status_code == 404
+        assert response.json() == {"error": "Not found"}
+
+
 @pytest.mark.parametrize("method", ["post", "put", "patch", "delete"])
 def test_no_route_writes_a_report(monkeypatch, email, method):
     client = _sign_in(monkeypatch, email)
