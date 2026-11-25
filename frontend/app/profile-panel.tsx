@@ -13,6 +13,7 @@ import {
   type KnowledgeItem,
   type ScheduleItem,
 } from "../lib/api";
+import { BotAvatar, toneFor } from "./bot-avatar";
 
 type Props = {
   // The message is the sentence to show on the public page.
@@ -191,6 +192,7 @@ export function ProfilePanel({ onSignedOut, onDown, reloadKey, botId, botName }:
   return (
     <section className="profile" aria-label="Profile">
       <div className="settings-head">
+        <BotAvatar name={botName} tone={toneFor(botId)} />
         <h2>Profile</h2>
       </div>
       <p className="settings-note">

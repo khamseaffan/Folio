@@ -112,6 +112,9 @@ function ReportActions({
   return (
     <div className="report-actions">
       <div role="group" aria-label="Download this report" className="report-action-row">
+        <span className="report-action-label" aria-hidden="true">
+          Download
+        </span>
         <a className="report-download" href={reportDownloadUrl(reportId, "md")} download>
           <ArrowDownTrayIcon aria-hidden="true" />
           Markdown
@@ -126,11 +129,26 @@ function ReportActions({
         </a>
       </div>
       <div role="group" aria-label="Save this report to Google Drive" className="report-action-row">
-        <button type="button" className="quiet" disabled={busy} onClick={() => void save("docx")}>
+        <span className="report-action-label" aria-hidden="true">
+          Save to your Drive
+        </span>
+        <button
+          type="button"
+          className="quiet"
+          disabled={busy}
+          aria-busy={saving === "docx"}
+          onClick={() => void save("docx")}
+        >
           <CloudArrowUpIcon aria-hidden="true" />
           {saving === "docx" ? "Saving DOCX…" : "Save DOCX to Drive"}
         </button>
-        <button type="button" className="quiet" disabled={busy} onClick={() => void save("pdf")}>
+        <button
+          type="button"
+          className="quiet"
+          disabled={busy}
+          aria-busy={saving === "pdf"}
+          onClick={() => void save("pdf")}
+        >
           <CloudArrowUpIcon aria-hidden="true" />
           {saving === "pdf" ? "Saving PDF…" : "Save PDF to Drive"}
         </button>
