@@ -57,6 +57,7 @@ import { ProfilePanel } from "./profile-panel";
 import { Files } from "./files";
 import { Reports } from "./reports";
 import { Settings } from "./settings";
+import { BotAvatar } from "./bot-avatar";
 import { BotList } from "./bot-list";
 import { BotSettings } from "./bot-settings";
 import { AttachButton, AttachmentChips, plainBody, referenceLine, useAttachments } from "./attach";
@@ -1433,19 +1434,24 @@ export function FolioApp() {
       <div className="app" inert={down}>
         {landing ? (
           <div className="landing-page">
+          <header className="landing-nav">
+            <span className="wordmark">
+              <Mark />
+              Folio
+            </span>
+            <a className="landing-link" href="#what-folio-does">
+              What Folio does
+            </a>
+          </header>
           <div className="landing">
-            <div className="landing-side">
-              <span className="wordmark">
-                <Mark />
-                Folio
-              </span>
+            <section className="landing-hero" aria-labelledby="hero-h">
+              <h1 id="hero-h">Meet your team of private AI bots.</h1>
+              <p className="landing-lead">
+                Folio is an invite-only AI assistant. You make named bots, give each one a job,
+                and let them research, keep notes, hand work to each other and work on a schedule.
+                Everything stays in your own account.
+              </p>
               <div className="landing-body">
-                <h1>A private assistant that works as a team of bots.</h1>
-                <p className="landing-lead">
-                  Folio is an invite-only AI assistant. You make named bots, give each one a job,
-                  and let them research, keep notes, hand work to each other and work on a schedule.
-                  Everything stays in your own account.
-                </p>
                 {notice ? (
                   <p role="alert" className="notice">
                     {notice}
@@ -1497,20 +1503,44 @@ export function FolioApp() {
                   </button>
                 ) : null}
                 <p className="fine">Folio is invite only. Only approved email addresses can sign in.</p>
-                <p className="fine">
-                  <a href="#what-folio-does">See what Folio does</a>
-                </p>
               </div>
-              <p className="landing-foot">
-                Your conversations are private to your account. <a href="/privacy">Privacy policy</a>
-              </p>
-            </div>
-            <div className="landing-sample" aria-hidden="true">
+            </section>
+            <section className="landing-team" aria-labelledby="team-h">
+              <h2 id="team-h">An example team</h2>
+              <p className="section-lead">Each bot has a name and a job. When one needs another, it passes the work on, and both conversations show it.</p>
+              <div className="team-row" role="list">
+                <article className="team-card" role="listitem">
+                  <BotAvatar name="Voyager" tone={2} size="lg" />
+                  <h3>Voyager</h3>
+                  <p>Plans trips and remembers your dates.</p>
+                  <p className="team-say">Can you check scam safety for Osaka?</p>
+                </article>
+                <p className="team-pass" aria-hidden="true">
+                  <span>hands off</span>
+                  <span className="team-arrow">&rarr;</span>
+                </p>
+                <article className="team-card" role="listitem">
+                  <BotAvatar name="Scout" tone={3} size="lg" />
+                  <h3>Scout</h3>
+                  <p>Reads the web and writes cited reports.</p>
+                  <p className="team-say">On it. Reading source 9 of 14.</p>
+                </article>
+                <article className="team-card" role="listitem">
+                  <BotAvatar name="Ledger" tone={4} size="lg" />
+                  <h3>Ledger</h3>
+                  <p>Wakes every morning and checks your notes.</p>
+                  <p className="team-say">Nothing new. Back to sleep.</p>
+                </article>
+              </div>
+            </section>
+            <section className="landing-report" aria-labelledby="report-h">
+              <h2 id="report-h">A finished report</h2>
+              <p className="section-lead">Research ends in a report with numbered sources, shown here as an example.</p>
               <article className="sample">
                 <p className="sample-meta">
                   <span className="chip">Example report</span>12 sources opened, 9 cited
                 </p>
-                <h2>Do 4-day work weeks hold up for small teams?</h2>
+                <h3>Do 4-day work weeks hold up for small teams?</h3>
                 <p>
                   Across the pilots Folio read, most small teams{" "}
                   <mark>kept output level while cutting hours</mark>
@@ -1536,7 +1566,7 @@ export function FolioApp() {
                   </li>
                 </ol>
               </article>
-            </div>
+            </section>
           </div>
           <div className="landing-more">
             <section id="what-folio-does" aria-labelledby="more-h">
@@ -1560,7 +1590,7 @@ export function FolioApp() {
                 </li>
                 <li>
                   <h3>Deep research</h3>
-                  <p>Ask for a report. Folio agrees a short plan with you, searches the web, reads up to 20 sources and writes a report with a numbered source list. You can download it as a Markdown file.</p>
+                  <p>Ask for a report. Folio agrees a short plan with you, searches the web, reads up to 20 sources and writes a report with a numbered source list. Download it as Markdown, PDF or DOCX, or save it to a Folio folder in your Google Drive.</p>
                 </li>
                 <li>
                   <h3>Schedules</h3>
@@ -1572,7 +1602,7 @@ export function FolioApp() {
                 </li>
                 <li>
                   <h3>Files and Google Drive</h3>
-                  <p>Upload PDFs, text, spreadsheets and images. Pick a file in Google Drive and Folio keeps a private read-only copy. Folio never writes to Drive.</p>
+                  <p>Upload PDFs, text, spreadsheets and images. Pick a file in Google Drive and Folio keeps a private read-only copy. Folio writes to Drive only when you save a report, into a folder called Folio.</p>
                 </li>
                 <li>
                   <h3>Voice</h3>
@@ -1601,6 +1631,9 @@ export function FolioApp() {
               </p>
             </section>
           </div>
+          <p className="landing-foot">
+            Your conversations are private to your account. <a href="/privacy">Privacy policy</a>
+          </p>
           </div>
         ) : named && displayName !== null ? (
           <div className="desk" data-rail={railOpen ? "open" : "closed"}>
