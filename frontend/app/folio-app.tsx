@@ -13,7 +13,7 @@ import {
   StopIcon,
   UserCircleIcon,
 } from "@heroicons/react/24/outline";
-import type { ComponentType, SVGProps } from "react";
+import type { ComponentType, ReactNode, SVGProps } from "react";
 import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import {
   createBot,
@@ -57,7 +57,9 @@ import { ProfilePanel } from "./profile-panel";
 import { Files } from "./files";
 import { Reports } from "./reports";
 import { Settings } from "./settings";
-import { BotAvatar } from "./bot-avatar";
+import { BotAvatar, toneFor, type BotTone } from "./bot-avatar";
+import { BotStrip } from "./bot-strip";
+import { heartbeatText } from "./bot-text";
 import { BotList } from "./bot-list";
 import { BotSettings } from "./bot-settings";
 import { AttachButton, AttachmentChips, plainBody, referenceLine, useAttachments } from "./attach";
@@ -266,25 +268,75 @@ function olderOf(bot: Bot | null, bots: Bot[], threads: Thread[]): Thread[] {
   return threads.filter((thread) => !current.has(thread.id) && thread.botId === bot.id);
 }
 
-// A handoff or heartbeat line is plain text in the thread, apart from the chat bubbles.
-function EventLine({ message }: { message: ThreadMessage }) {
+// A handoff or heartbeat line sits apart from the chat bubbles. A handoff draws the two bots,
+// sender then receiver, with the message under them. A heartbeat is the bot's own wake line.
+function EventLine({
+  message,
+  botName,
+  botTone,
+  toneOf,
+}: {
+  message: ThreadMessage;
+  botName: string;
+  botTone: BotTone;
+  toneOf: (name: string) => BotTone;
+}) {
   const peer = message.peerName ?? "another bot";
   if (message.kind === "heartbeat") {
     return (
-      <div className="event-line">
+      <div className="event-line" data-event="heartbeat">
+        <p className="event-head">
+          <BotAvatar name={botName} tone={botTone} size="sm" />
+          {botName} woke on its heartbeat
+        </p>
         <p className="event-body">{message.body}</p>
       </div>
     );
   }
+  const incoming = message.kind === "handoff_in";
+  const from = incoming ? { name: peer, tone: toneOf(peer) } : { name: botName, tone: botTone };
+  const to = incoming ? { name: botName, tone: botTone } : { name: peer, tone: toneOf(peer) };
   return (
-    <div className="event-line">
+    <div className="event-line" data-event="handoff">
       <p className="event-head">
-        {message.kind === "handoff_in" ? `Message from ${peer}` : `Messaged ${peer}`}
+        <BotAvatar name={from.name} tone={from.tone} size="sm" />
+        <span className="event-arrow" aria-hidden="true">
+          &rarr;
+        </span>
+        <BotAvatar name={to.name} tone={to.tone} size="sm" />
+        {incoming ? `Message from ${peer}` : `Messaged ${peer}`}
       </p>
       <p className="event-body">{message.body}</p>
     </div>
   );
 }
+
+// A reply: the bot's face beside a bubble. A long answer, such as a report, is a reading
+// card instead, with a serif face and a wider measure.
+function ReplyBubble({
+  name,
+  tone,
+  long,
+  children,
+}: {
+  name: string;
+  tone: BotTone;
+  long: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <div className={long ? "message reply reading" : "message reply"}>
+      <BotAvatar name={name} tone={tone} size="sm" />
+      <div className="bubble">
+        <span className="speaker">{name}</span>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+// Answers at least this long are shown as a reading card.
+const READING_MIN = 600;
 
 const EVENT_KINDS = new Set(["handoff_in", "handoff_out", "heartbeat"]);
 
@@ -1403,6 +1455,9 @@ export function FolioApp() {
   // The open thread is an older conversation when it is no bot's current one.
   const readOnly = openThread !== null && !bots.some((bot) => bot.currentThreadId === openThread.id);
   const speaker = openBot?.name ?? "Folio";
+  const speakerTone = toneFor(openBot?.id ?? speaker);
+  // A peer on a handoff line is known by name only, so look its colour up from the bots we have.
+  const toneOfName = (name: string): BotTone => toneFor(bots.find((bot) => bot.name === name)?.id ?? name);
   const page: Page = settingsOpen
     ? "settings"
     : reportsOpen
@@ -1705,6 +1760,15 @@ export function FolioApp() {
                   <Bars3Icon aria-hidden="true" />
                   {railOpen ? "Close menu" : "Menu"}
                 </button>
+                <BotStrip
+                  bots={bots}
+                  openBotId={openBotId}
+                  disabled={pending}
+                  onOpen={(id) => {
+                    go("chat");
+                    onOpenBot(id);
+                  }}
+                />
               </div>
               {notice ? (
                 <p role="alert" className="notice">
@@ -1752,9 +1816,17 @@ export function FolioApp() {
                     aria-label={readOnly || openBot === null ? openThread.name : openBot.name}
                   >
                     <header className="top">
-                      <h1 className="thread-name">
-                        {readOnly || openBot === null ? openThread.name : openBot.name}
-                      </h1>
+                      {openBot !== null ? (
+                        <BotAvatar name={openBot.name} tone={speakerTone} />
+                      ) : null}
+                      <div className="top-text">
+                        <h1 className="thread-name">
+                          {readOnly || openBot === null ? openThread.name : openBot.name}
+                        </h1>
+                        {openBot !== null && !readOnly && openBot.job.trim() !== "" ? (
+                          <p className="top-job">{openBot.job}</p>
+                        ) : null}
+                      </div>
                       {readOnly ? <span className="chip">Older conversation</span> : null}
                       {openBot !== null ? (
                         <button
@@ -1769,14 +1841,40 @@ export function FolioApp() {
                     </header>
                     {messages.length === 0 ? (
                       <div className="welcome">
-                        <p className="welcome-hello">Hello, {displayName}</p>
-                        <h2>{readOnly ? "This conversation is empty." : "How can I help today?"}</h2>
+                        {readOnly || openBot === null ? (
+                          <h2>This conversation is empty.</h2>
+                        ) : (
+                          <>
+                            <BotAvatar name={openBot.name} tone={speakerTone} size="lg" />
+                            <p className="welcome-hello">Hello, {displayName}. This is</p>
+                            <h2>{openBot.name}</h2>
+                            {openBot.job.trim() !== "" ? (
+                              <p className="welcome-job">{openBot.job}</p>
+                            ) : (
+                              <p className="welcome-job">
+                                {openBot.name} has no job yet. Open its settings to write one, or just start talking.
+                              </p>
+                            )}
+                            <p className="welcome-facts">
+                              {heartbeatText(openBot.heartbeatEveryMinutes) === null
+                                ? "Its heartbeat is off."
+                                : `It wakes ${heartbeatText(openBot.heartbeatEveryMinutes)} to check its notes.`}{" "}
+                              Say hello to begin.
+                            </p>
+                          </>
+                        )}
                       </div>
                     ) : (
                       <div className="messages" ref={messagePane} tabIndex={0} aria-label="Messages">
                         {messages.map((message) =>
                           EVENT_KINDS.has(message.kind) ? (
-                            <EventLine key={message.id} message={message} />
+                            <EventLine
+                              key={message.id}
+                              message={message}
+                              botName={speaker}
+                              botTone={toneFor(openBot?.id ?? speaker)}
+                              toneOf={toneOfName}
+                            />
                           ) : message.kind === "failure" ? (
                             <div className="failure-row" key={message.id}>
                               <p className="failure-line">{message.body}</p>
@@ -1794,22 +1892,30 @@ export function FolioApp() {
                             </div>
                           ) : message.role === "person" ||
                             (message.kind !== "chat" && message.kind !== "result") ? (
-                            <p
-                              key={message.id}
-                              className={message.role === "person" ? "message person" : "message reply"}
-                            >
-                              <span className="speaker">{message.role === "person" ? "You" : speaker}</span>
-                              {plainBody(message.body)}
-                            </p>
+                            message.role === "person" ? (
+                              <p key={message.id} className="message person">
+                                <span className="speaker">You</span>
+                                {plainBody(message.body)}
+                              </p>
+                            ) : (
+                              <ReplyBubble key={message.id} name={speaker} tone={speakerTone} long={false}>
+                                <p className="plain-reply">{plainBody(message.body)}</p>
+                              </ReplyBubble>
+                            )
                           ) : (
-                            <div key={message.id} className="message reply">
-                              <span className="speaker">{speaker}</span>
+                            <ReplyBubble
+                              key={message.id}
+                              name={speaker}
+                              tone={speakerTone}
+                              long={message.body.length >= READING_MIN}
+                            >
                               <Markdown text={message.body} />
-                            </div>
+                            </ReplyBubble>
                           ),
                         )}
                         {working ? (
                           <div className="message reply working">
+                            <BotAvatar name={speaker} tone={speakerTone} size="sm" />
                             <span className="dots" role="status" aria-label={`${speaker} is working`}>
                               <span className="dot" aria-hidden="true" />
                               <span className="dot" aria-hidden="true" />

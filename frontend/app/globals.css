@@ -832,7 +832,7 @@ a svg {
 
 .thread-open[aria-current="true"] {
   background: var(--raised);
-  box-shadow: inset 0 0 0 1px var(--line);
+  box-shadow: inset 0 0 0 1px var(--line), var(--shadow-card);
   color: var(--ink);
   font-weight: 600;
 }
@@ -1078,9 +1078,10 @@ a svg {
   justify-content: flex-start;
   min-height: 40px;
   border-color: transparent;
+  border-radius: var(--radius-pill);
   background: none;
   color: var(--ink-2);
-  font-weight: 400;
+  font-weight: 500;
 }
 
 .nav-item:hover {
@@ -1088,8 +1089,8 @@ a svg {
 }
 
 .nav-item[aria-current="page"] {
-  background: var(--raised);
-  border-color: var(--line);
+  background: var(--accent-wash);
+  border-color: transparent;
   color: var(--ink);
   font-weight: 600;
 }
@@ -1169,8 +1170,10 @@ a svg {
 .mobilebar {
   display: flex;
   align-items: center;
+  gap: var(--space-2);
   padding: 0.5rem 0.75rem;
   border-bottom: 1px solid var(--line);
+  background: var(--wash);
   flex: none;
 }
 
@@ -1235,9 +1238,27 @@ a svg {
   flex: none;
 }
 
+.top {
+  min-height: 72px;
+  gap: var(--space-3);
+  border-bottom-color: transparent;
+}
+
+.top-text {
+  min-width: 0;
+}
+
+.top-job {
+  overflow: hidden;
+  color: var(--ink-2);
+  font-size: var(--text-ui);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .top h1,
 .settings-head h2 {
-  font-size: var(--text-body);
+  font-size: var(--text-lg);
   font-weight: 600;
   letter-spacing: -0.01em;
 }
@@ -1298,15 +1319,18 @@ a svg {
 .message.person {
   align-self: flex-end;
   max-width: 85%;
-  padding: 0.6rem 0.9rem;
-  border: 1px solid var(--line);
-  border-radius: var(--radius) var(--radius) 2px var(--radius);
-  background: var(--wash);
+  padding: 0.65rem 1rem;
+  border-radius: 22px 22px 6px 22px;
+  background: var(--accent);
+  color: var(--on-accent);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
 .message.reply {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
@@ -1362,17 +1386,26 @@ a svg {
 
 /* A handoff or heartbeat line: plain text in the thread, not a chat bubble. */
 .event-line {
-  padding-left: 0.8rem;
-  border-left: 2px solid var(--line);
-  color: var(--ink-2);
+  align-self: stretch;
+  max-width: 100%;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--accent-wash);
+  color: var(--ink);
   font-size: var(--text-ui);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
 .event-head {
-  color: var(--ink-3);
-  font-size: var(--text-sm);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+  color: var(--ink);
+  font-size: var(--text-ui);
   font-weight: 600;
 }
 
@@ -1411,14 +1444,27 @@ a svg {
   display: flex;
   flex: 1;
   flex-direction: column;
-  align-items: flex-start;
+  align-items: center;
   justify-content: center;
   gap: 0.6rem;
   padding: 2rem max(1.25rem, calc((100% - 44rem) / 2));
+  text-align: center;
 }
 
 .welcome-hello {
+  color: var(--ink-2);
+}
+
+.welcome-job {
+  max-width: 30rem;
+  color: var(--ink-2);
+  font-size: var(--text-lg);
+}
+
+.welcome-facts {
+  max-width: 30rem;
   color: var(--ink-3);
+  font-size: var(--text-ui);
 }
 
 .welcome h2 {
@@ -1436,9 +1482,9 @@ a svg {
   flex: none;
   width: min(44rem, calc(100% - 2.5rem));
   margin: 0 auto 1.2rem;
-  padding: 0.5rem;
-  border: 1px solid var(--edge);
-  border-radius: var(--radius);
+  padding: 0.5rem 0.5rem 0.5rem 0.75rem;
+  border: 1.5px solid var(--edge);
+  border-radius: var(--radius-lg);
   background: var(--raised);
 }
 
@@ -1461,6 +1507,7 @@ a svg {
 
 .send {
   min-height: 40px;
+  border-radius: var(--radius-pill);
 }
 
 .attach-button {
@@ -1471,7 +1518,7 @@ a svg {
   min-width: 44px;
   min-height: 44px;
   border: 0;
-  border-radius: var(--radius);
+  border-radius: var(--radius-pill);
   background: none;
   color: var(--ink-2);
 }
@@ -1588,7 +1635,7 @@ a svg {
   min-height: 44px;
   padding: 0 0.6rem;
   border: 1px solid var(--edge);
-  border-radius: var(--radius);
+  border-radius: var(--radius-pill);
   background: var(--raised);
   color: var(--ink);
 }
@@ -1657,8 +1704,16 @@ to {
 
 @media (max-width: 480px) {
 .composer {
-    gap: 0.35rem;
+    gap: 0.2rem;
     padding-left: 0.6rem;
+  }
+
+.composer textarea::placeholder {
+    font-size: var(--text-ui);
+  }
+
+.composer .send {
+    padding: 0 0.75rem;
   }
 
 .voice-time {
@@ -2527,4 +2582,141 @@ to {
   .appearance {
     grid-template-columns: 1fr;
   }
+}
+
+/* ---------- Team shell: bots, bubbles, reading card, phone strip ---------- */
+
+.bot-row {
+  border-radius: var(--radius);
+}
+
+.bot-row .thread-open {
+  min-height: 56px;
+  gap: var(--space-3);
+  padding: 0 var(--space-3) 0 var(--space-2);
+  border-radius: var(--radius);
+}
+
+.bot-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.25;
+}
+
+.bot-row .thread-open-name {
+  font-weight: 600;
+}
+
+.bot-state {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  font-weight: 400;
+}
+
+.bot-state[data-working="true"] {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.bubble {
+  min-width: 0;
+  max-width: 100%;
+  padding: 0.65rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 22px 22px 22px 6px;
+  background: var(--raised);
+}
+
+.bubble > .markdown,
+.bubble > .plain-reply {
+  white-space: normal;
+}
+
+.bubble > .plain-reply {
+  white-space: pre-wrap;
+}
+
+.message.reply.working {
+  align-items: center;
+}
+
+/* Press's reading surface: long answers and reports are a white card in a serif. */
+.reading {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.reading > .bot-avatar {
+  display: none;
+}
+
+.reading .bubble {
+  padding: var(--space-5) clamp(1.25rem, 4vw, 2.5rem);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+  font-family: var(--font-serif), Georgia, serif;
+  font-size: 1.0625rem;
+  line-height: 1.7;
+}
+
+.reading .markdown h1,
+.reading .markdown h2,
+.reading .markdown h3,
+.reading .markdown h4 {
+  font-family: var(--font-serif), Georgia, serif;
+  font-weight: 500;
+  line-height: 1.25;
+}
+
+.reading .markdown h1,
+.reading .markdown h2 {
+  font-size: 1.5rem;
+}
+
+.event-arrow {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.bot-strip {
+  display: flex;
+  flex: 1;
+  gap: var(--space-2);
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.strip-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: none;
+  min-height: 44px;
+  padding: 0 var(--space-3) 0 var(--space-1);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--raised);
+  color: var(--ink);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.strip-chip[aria-current="true"] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.strip-working {
+  color: var(--accent);
+  font-size: var(--text-sm);
+}
+
+.mobilebar .menu-button {
+  flex: none;
+  border-radius: var(--radius-pill);
 }
