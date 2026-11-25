@@ -67,6 +67,23 @@ resource "google_cloud_tasks_queue" "runs" {
   depends_on = [google_project_service.enabled]
 }
 
+# What code needs to put a handoff or schedule run on the runs queue. The API does it for a
+# handoff sent during a chat turn, the worker for schedules and heartbeats.
+locals {
+  run_queue_env = {
+    RUN_QUEUE       = google_cloud_tasks_queue.runs.id
+    WORKER_URL      = local.worker_url
+    INVOKER_ACCOUNT = google_service_account.invoker.email
+  }
+}
+
+resource "google_cloud_tasks_queue_iam_member" "api_enqueues" {
+  name     = google_cloud_tasks_queue.runs.name
+  location = var.region
+  role     = "roles/cloudtasks.enqueuer"
+  member   = "serviceAccount:${google_service_account.api.email}"
+}
+
 resource "google_cloud_tasks_queue_iam_member" "worker_enqueues" {
   name     = google_cloud_tasks_queue.runs.name
   location = var.region
