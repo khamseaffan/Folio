@@ -2,7 +2,7 @@
 
 A person can upload a PDF, plain text, Markdown, CSV, XLSX, JPEG, PNG, WebP, or HEIC file. One upload is at most 50 MB.
 
-Plain text is read as text, a spreadsheet as cells, a PDF as a document, and an image as the image. The model receives the opened file. A file that fits in the call is sent whole. A file that does not fit is read in successive parts in that same run. This version keeps no embedding index.
+Plain text is read as text, a spreadsheet as cells, a PDF as a document, and an image as the image. The model receives the opened file. A file that fits in the call is sent whole. A file that does not fit is read in successive parts in that same run. Folio keeps no embedding index.
 
 The assistant writes a task file when the person's task needs that file as its result. That file is Markdown, PDF, or another type the task needs. A reply that stays in the thread writes no task file. Knowledge files are specified in `docs/product/profile.md`.
 

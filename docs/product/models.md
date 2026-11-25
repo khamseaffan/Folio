@@ -16,7 +16,7 @@ The admin maps a tier to a catalog entry with an environment variable on the ser
 
 The keys are `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, and `GROK_AI_API_KEY`. When none of the providers the tiers map to has a key, a development run uses fake models. On Cloud Run the service still starts, but every model call fails with a plain error that names the missing key, so a canned reply never passes for a real answer. When a key is missing for only some of those providers, the service stops at start with a plain error that names the provider and the tier. The chat service, the schedule worker, and the research service each check this when they start. If a model still cannot be opened for a chat message, the error is logged without any key and the person sees that Folio is down.
 
-The person sees the model that is running in the research progress banner. The person cannot choose it. Admin control is configuration only. There is no settings screen for it yet.
+The person sees the model that is running in the research progress banner. The person cannot choose it. Admin control is configuration only. No settings screen or route changes the model or the provider.
 
 Expected cost uses the published price of the entry that made the call. The prices come from third-party price pages and use the short-context list price. A request above the long-context threshold costs more, so the expected cost can be understated.
 
@@ -28,15 +28,15 @@ A research run writes its usage as it goes: one record for each model call, with
 
 The person sees that account's recorded input tokens, output tokens, and total tokens in settings, and the file byte count in `docs/product/files.md`. The expected cost is not shown to them. Detail of the screens is in `docs/product/screens.md`.
 
-The usage view is the total for one email, and the split of that total by provider and model, including the expected cost.
+The usage records carry the provider, the model and the expected cost, so the split of one email's total by provider and model is a query on the `usage` table. No screen shows it.
 
-The token cap and the stop belong to the email. The default cap is 10 million total tokens. The cap does not reset. `khamseaffan@gmail.com` can read usage, raise the cap for one email, and stop an email. The cap is the sum of recorded total tokens for that email, including rows kept after the account was deleted. A record whose usage is missing adds nothing. An estimated record adds its counts. Deleting the account leaves the usage rows, the cap, and the stop. A new account for that email keeps them.
+The token cap and the stop belong to the email. The default cap is 10 million total tokens. The cap does not reset. The cap is the sum of recorded total tokens for that email, including rows kept after the account was deleted. A record whose usage is missing adds nothing. An estimated record adds its counts. The owner raises the cap or sets the stop on the `email_limit` row in the database. Deleting the account leaves the usage rows, the cap, and the stop. A new account for that email keeps them.
 
 Every bot of an account counts toward the same cap. A heartbeat check is a usage record with the operation `heartbeat`, and a check that fails is recorded with no counts. The model is the same for every bot.
 
 An account may have more than one run at a time while its recorded total is inside its token cap and its file count is inside 5 GB.
 
-Reaching the cap stops the account. That account sees the line "You have reached the allowed usage limit." The line has no usage figures. When `khamseaffan@gmail.com` stops an email, that account sees the line "A system admin has stopped your account. Contact khamseaffan@gmail.com." The stop stays with the email. The current call is aborted. The partial reply is kept. Queued runs do not start. A stopped account cannot start a chat turn, a research run, or a scheduled run.
+Reaching the cap stops the account. That account sees the line "You have reached the allowed usage limit." The line has no usage figures. When an email is stopped, that account sees the line "A system admin has stopped your account. Contact khamseaffan@gmail.com." The stop stays with the email. The current call is aborted. The partial reply is kept. Queued runs do not start. A stopped account cannot start a chat turn, a research run, or a scheduled run.
 
 ## Unverified
 

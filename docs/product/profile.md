@@ -2,7 +2,7 @@
 
 The product language is English.
 
-Knowledge for one account is a set of Markdown files. A note is a bot's own or shared. A bot sees its own notes and the shared ones, and never another bot's own. The shared notes are the account's notes from before bots. Detail is in `docs/product/bots.md`. A bot writes a new note into its own set unless the person says it is for everyone. A bot moves a note between the sets with `share_note` and `make_note_private`. The same name can exist as an own note and a shared note, and the bot sees its own first.
+Knowledge for one account is a set of Markdown files. A note is a bot's own or shared. A bot sees its own notes and the shared ones, and never another bot's own. The shared notes belong to the account and every bot sees them. Detail is in `docs/product/bots.md`. A bot writes a new note into its own set unless the person says it is for everyone. A bot moves a note between the sets with `share_note` and `make_note_private`. The same name can exist as an own note and a shared note, and the bot sees its own first.
 
 `profile.md` holds manner and working preferences. The bot's own `profile.md` and the shared one are both included in every model call of that bot. The shared one holds at most 20,000 characters and a bot's own holds at most 8,000, because they are sent on every call. A change that would make it longer is refused and the agent is told, so it can shorten the file or move facts into another file. Other files are created when their name is the right place for the knowledge. The name states what the file holds. Examples are `answer-bank.md` and `tracker.md`. When no existing file fits, a new file is created with a name that states the knowledge.
 
