@@ -16,6 +16,7 @@ import {
   type TokenTotals,
 } from "../lib/api";
 import { ConfirmDialog } from "./confirm-dialog";
+import { Appearance } from "./appearance";
 import { formatBytes } from "./file-size";
 
 type Props = {
@@ -163,6 +164,12 @@ export function Settings({ account, onAccountChange, onSignedOut, onDown }: Prop
       <div className="settings-head">
         <h2>Settings</h2>
       </div>
+
+      <section className="settings-section" aria-labelledby="settings-theme">
+        <h3 id="settings-theme">Appearance</h3>
+        <p className="settings-note">Light is the default. This choice is kept in this browser only.</p>
+        <Appearance />
+      </section>
 
       <section className="settings-section" aria-labelledby="settings-name">
         <h3 id="settings-name">Name</h3>

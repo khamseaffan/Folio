@@ -1,38 +1,89 @@
 @import "tailwindcss";
 
-/* Tokens. White and ink, one indigo for actions, a yellow highlighter for cited text only. */
+/* Tokens. The Team palette, designed twice: light is the default, dark is chosen in Settings.
+   Text pairs are checked at 4.5 to 1 (body) and 3 to 1 (control edges). See the plan for the numbers. */
 :root {
-  --paper: #ffffff;
-  --wash: #f4f5f7;
-  --line: #e1e4e9;
-  --ink: #151922;
-  --ink-2: #4a5260;
-  --ink-3: #6b7380;
-  --accent: #2b3fd6;
-  --accent-wash: #eceffe;
+  --paper: #faf8ff;
+  --raised: #ffffff;
+  --wash: #f1edfb;
+  --accent-wash: #ece7ff;
+  --line: #e2dcf2;
+  --edge: #8a82a3;
+  --ink: #231f33;
+  --ink-2: #4e4866;
+  --ink-3: #6a6384;
+  --accent: #5b3fd9;
   --on-accent: #ffffff;
-  --mark: #ffe27a;
+  --mark: #ffe58a;
   --alert: #b3261e;
   --alert-line: #e6b8b4;
-  --radius: 8px;
-  color-scheme: light dark;
+  --bot-1: #ffd9c2;
+  --bot-1-ink: #5a2a0c;
+  --bot-2: #cfe8ff;
+  --bot-2-ink: #0f3556;
+  --bot-3: #d8f0d2;
+  --bot-3-ink: #1e4a1c;
+  --bot-4: #f4d4ee;
+  --bot-4-ink: #561b4c;
+  --hover: rgba(91, 63, 217, 0.08);
+  --scrim: rgba(35, 31, 51, 0.5);
+  --shadow-card: 0 10px 24px -18px rgba(35, 31, 51, 0.45);
+  --shadow-pop: 0 18px 40px -16px rgba(35, 31, 51, 0.4);
+  --focus: var(--accent);
+
+  --text-sm: 0.8125rem;
+  --text-ui: 0.9375rem;
+  --text-body: 1rem;
+  --text-lg: 1.125rem;
+  --text-h2: 1.25rem;
+  --text-h1: 1.75rem;
+  --text-display: clamp(2.25rem, 8vw, 3.625rem);
+
+  --radius-sm: 8px;
+  --radius: 14px;
+  --radius-lg: 24px;
+  --radius-pill: 999px;
+
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+  --space-8: 4rem;
+
+  color-scheme: light;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --paper: #12151c;
-    --wash: #1a1e27;
-    --line: #2a303c;
-    --ink: #eef0f4;
-    --ink-2: #b4bac6;
-    --ink-3: #8f97a6;
-    --accent: #8d9bff;
-    --accent-wash: #20264a;
-    --on-accent: #12151c;
-    --mark: #6b5a12;
-    --alert: #ff8a80;
-    --alert-line: #5a2b28;
-  }
+:root[data-theme="dark"] {
+  --paper: #1b1923;
+  --raised: #292633;
+  --wash: #15131c;
+  --accent-wash: #35305a;
+  --line: #3d3950;
+  --edge: #7a7494;
+  --ink: #e4e1ee;
+  --ink-2: #b5b0c7;
+  --ink-3: #a39dbb;
+  --accent: #b6a8ff;
+  --on-accent: #1b1923;
+  --mark: #5c4a12;
+  --alert: #ff9a90;
+  --alert-line: #5a2b28;
+  --bot-1: #5a3322;
+  --bot-1-ink: #ffd9c2;
+  --bot-2: #1f4566;
+  --bot-2-ink: #cfe8ff;
+  --bot-3: #2c5a2a;
+  --bot-3-ink: #d8f0d2;
+  --bot-4: #66285c;
+  --bot-4-ink: #f4d4ee;
+  --hover: rgba(182, 168, 255, 0.12);
+  --scrim: rgba(8, 7, 12, 0.62);
+  --shadow-card: 0 10px 24px -18px rgba(0, 0, 0, 0.7);
+  --shadow-pop: 0 18px 40px -16px rgba(0, 0, 0, 0.7);
+  color-scheme: dark;
 }
 
 *,
@@ -50,7 +101,7 @@ body {
   background: var(--paper);
   color: var(--ink);
   font-family: var(--font-sans), system-ui, sans-serif;
-  font-size: 1rem;
+  font-size: var(--text-body);
   line-height: 1.55;
   -webkit-font-smoothing: antialiased;
 }
@@ -123,9 +174,9 @@ h4 {
   gap: 0.55rem;
   min-height: 44px;
   padding: 0 1rem;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: var(--radius);
-  background: var(--paper);
+  background: var(--raised);
   color: var(--ink);
   font-weight: 500;
   text-decoration: none;
@@ -209,7 +260,7 @@ a svg {
 
 .rename-error {
   color: var(--alert);
-  font-size: 0.92rem;
+  font-size: var(--text-ui);
 }
 
 .mark {
@@ -224,7 +275,7 @@ a svg {
   align-items: center;
   gap: 0.55rem;
   font-weight: 700;
-  font-size: 1.15rem;
+  font-size: var(--text-lg);
   letter-spacing: -0.02em;
 }
 
@@ -253,7 +304,7 @@ a svg {
 }
 
 .landing-body h1 {
-  font-size: clamp(2.1rem, 8vw, 3.4rem);
+  font-size: var(--text-display);
   line-height: 1.05;
   letter-spacing: -0.035em;
   font-weight: 700;
@@ -262,7 +313,7 @@ a svg {
 
 .landing-lead {
   color: var(--ink-2);
-  font-size: 1.1rem;
+  font-size: var(--text-lg);
   max-width: 26rem;
   margin-bottom: 2rem;
 }
@@ -289,7 +340,7 @@ a svg {
   align-items: center;
   gap: 0.8rem;
   color: var(--ink-3);
-  font-size: 0.9rem;
+  font-size: var(--text-ui);
   margin: 1.1rem 0;
 }
 
@@ -312,9 +363,9 @@ a svg {
   min-width: 0;
   min-height: 44px;
   padding: 0 0.9rem;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: var(--radius);
-  background: var(--paper);
+  background: var(--raised);
 }
 
 .email-form input:focus-visible {
@@ -323,13 +374,13 @@ a svg {
 
 .fine {
   color: var(--ink-3);
-  font-size: 0.92rem;
+  font-size: var(--text-ui);
   margin-top: 1rem;
 }
 
 .landing-foot {
   color: var(--ink-3);
-  font-size: 0.88rem;
+  font-size: var(--text-ui);
 }
 
 .landing-sample {
@@ -345,13 +396,13 @@ a svg {
   max-width: 38rem;
   padding: 1.6rem 1.8rem;
   border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--paper);
+  border-radius: var(--radius);
+  background: var(--raised);
 }
 
 .sample-meta {
   color: var(--ink-3);
-  font-size: 0.88rem;
+  font-size: var(--text-ui);
   margin-bottom: 0.6rem;
 }
 
@@ -359,15 +410,15 @@ a svg {
   display: inline-block;
   margin-right: 0.5rem;
   padding: 0.1rem 0.55rem;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   background: var(--accent-wash);
   color: var(--accent);
-  font-size: 0.8rem;
+  font-size: var(--text-sm);
   font-weight: 500;
 }
 
 .sample h2 {
-  font-size: 1.35rem;
+  font-size: var(--text-h2);
   line-height: 1.25;
   letter-spacing: -0.02em;
   margin-bottom: 1rem;
@@ -387,7 +438,7 @@ a svg {
 
 .sample sup {
   color: var(--accent);
-  font-size: 0.7em;
+  font-size: var(--text-sm);
   font-weight: 600;
 }
 
@@ -397,7 +448,7 @@ a svg {
   padding: 1rem 0 0 1.2rem;
   border-top: 1px solid var(--line);
   color: var(--ink-3);
-  font-size: 0.9rem;
+  font-size: var(--text-ui);
 }
 
 .sample li b {
@@ -406,11 +457,11 @@ a svg {
 }
 
 @media (min-width: 900px) {
-  .landing {
+.landing {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
   }
 
-  .landing-sample {
+.landing-sample {
     display: grid;
   }
 }
@@ -430,7 +481,7 @@ a svg {
 }
 
 .landing-more h2 {
-  font-size: clamp(1.5rem, 4vw, 2rem);
+  font-size: var(--text-h1);
   letter-spacing: -0.03em;
   margin-bottom: 0.7rem;
 }
@@ -438,7 +489,7 @@ a svg {
 .more-lead {
   color: var(--ink-2);
   max-width: 40rem;
-  font-size: 1.05rem;
+  font-size: var(--text-body);
 }
 
 .features {
@@ -453,19 +504,19 @@ a svg {
 .features li {
   padding: 1.2rem 1.3rem;
   border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--paper);
+  border-radius: var(--radius);
+  background: var(--raised);
 }
 
 .features h3 {
-  font-size: 1.05rem;
+  font-size: var(--text-body);
   letter-spacing: -0.01em;
   margin-bottom: 0.4rem;
 }
 
 .features p {
   color: var(--ink-2);
-  font-size: 0.97rem;
+  font-size: var(--text-ui);
 }
 
 .fine a {
@@ -497,7 +548,7 @@ a svg {
 }
 
 .block h1 {
-  font-size: 1.6rem;
+  font-size: var(--text-h1);
   letter-spacing: -0.02em;
   line-height: 1.2;
 }
@@ -505,9 +556,9 @@ a svg {
 .block input {
   min-height: 44px;
   padding: 0 0.9rem;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: var(--radius);
-  background: var(--paper);
+  background: var(--raised);
 }
 
 .panel .quiet {
@@ -549,7 +600,7 @@ a svg {
 .thread-scroll h3 {
   margin: 0.4rem 0.6rem 0.35rem;
   color: var(--ink-3);
-  font-size: 0.8rem;
+  font-size: var(--text-sm);
   font-weight: 600;
 }
 
@@ -564,7 +615,7 @@ a svg {
   position: relative;
   display: flex;
   align-items: center;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
 }
 
 .thread-row:hover {
@@ -585,7 +636,7 @@ a svg {
   min-height: 40px;
   padding: 0 0.6rem;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: none;
   color: var(--ink-2);
   text-align: left;
@@ -599,7 +650,7 @@ a svg {
 }
 
 .thread-open[aria-current="true"] {
-  background: var(--paper);
+  background: var(--raised);
   box-shadow: inset 0 0 0 1px var(--line);
   color: var(--ink);
   font-weight: 600;
@@ -629,7 +680,7 @@ a svg {
   align-items: center;
   gap: 0.1rem;
   padding: 0 0.2rem 0 1.2rem;
-  border-radius: 0 6px 6px 0;
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
   background: linear-gradient(to right, transparent, var(--row-bg) 1.2rem);
   opacity: 0;
   pointer-events: none;
@@ -643,7 +694,7 @@ a svg {
 }
 
 @media (hover: none) {
-  .row-actions {
+.row-actions {
     position: static;
     opacity: 1;
     pointer-events: auto;
@@ -653,7 +704,7 @@ a svg {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .row-actions {
+.row-actions {
     transition: none;
   }
 }
@@ -664,13 +715,13 @@ a svg {
   width: 32px;
   height: 32px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: none;
   color: var(--ink-3);
 }
 
 .row-actions button:hover:not(:disabled) {
-  background: var(--paper);
+  background: var(--raised);
   box-shadow: inset 0 0 0 1px var(--line);
   color: var(--ink);
 }
@@ -692,8 +743,8 @@ a svg {
   min-height: 40px;
   padding: 0 0.6rem;
   border: 1px solid var(--accent);
-  border-radius: 6px;
-  background: var(--paper);
+  border-radius: var(--radius-sm);
+  background: var(--raised);
 }
 
 /* ---------- Bots in the sidebar ---------- */
@@ -715,9 +766,9 @@ a svg {
   place-items: center;
   width: 32px;
   height: 32px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--paper);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-sm);
+  background: var(--raised);
   color: var(--ink-2);
 }
 
@@ -739,7 +790,7 @@ a svg {
   padding: 0.6rem;
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  background: var(--paper);
+  background: var(--raised);
 }
 
 .bot-form input,
@@ -751,7 +802,7 @@ a svg {
   min-height: 40px;
   padding: 0.45rem 0.6rem;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: var(--paper);
   font: inherit;
   color: inherit;
@@ -787,7 +838,7 @@ a svg {
   border: 0;
   background: none;
   color: var(--ink-3);
-  font-size: 0.85rem;
+  font-size: var(--text-sm);
 }
 
 .older-toggle svg {
@@ -802,7 +853,7 @@ a svg {
 
 .older .thread-open {
   min-height: 34px;
-  font-size: 0.92rem;
+  font-size: var(--text-ui);
 }
 
 /* ---------- Bot settings ---------- */
@@ -852,11 +903,11 @@ a svg {
 }
 
 .nav-item:hover {
-  background: rgba(127, 127, 127, 0.1);
+  background: var(--hover);
 }
 
 .nav-item[aria-current="page"] {
-  background: var(--paper);
+  background: var(--raised);
   border-color: var(--line);
   color: var(--ink);
   font-weight: 600;
@@ -878,7 +929,7 @@ a svg {
   border-radius: 50%;
   background: var(--ink);
   color: var(--paper);
-  font-size: 0.8rem;
+  font-size: var(--text-sm);
   font-weight: 600;
 }
 
@@ -890,7 +941,7 @@ a svg {
 
 .account-name {
   font-weight: 600;
-  font-size: 0.92rem;
+  font-size: var(--text-ui);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -898,7 +949,7 @@ a svg {
 
 .mail {
   color: var(--ink-3);
-  font-size: 0.82rem;
+  font-size: var(--text-sm);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -911,13 +962,13 @@ a svg {
   border-color: transparent;
   background: none;
   color: var(--ink-2);
-  font-size: 0.88rem;
+  font-size: var(--text-ui);
   font-weight: 400;
   white-space: nowrap;
 }
 
 .sign-out:hover:not(:disabled) {
-  background: var(--paper);
+  background: var(--raised);
   border-color: var(--line);
   color: var(--ink);
 }
@@ -964,27 +1015,27 @@ a svg {
 }
 
 @media (min-width: 900px) {
-  .desk {
+.desk {
     grid-template-columns: 17rem minmax(0, 1fr);
   }
 
-  .rail {
+.rail {
     display: flex;
   }
 
-  .mobilebar {
+.mobilebar {
     display: none;
   }
 
-  .desk[data-rail="open"] {
+.desk[data-rail="open"] {
     grid-template-rows: none;
   }
 
-  .desk[data-rail="open"] .main {
+.desk[data-rail="open"] .main {
     order: 0;
   }
 
-  .desk[data-rail="open"] .main > :not(.mobilebar) {
+.desk[data-rail="open"] .main > :not(.mobilebar) {
     display: revert;
   }
 }
@@ -1005,7 +1056,7 @@ a svg {
 
 .top h1,
 .settings-head h2 {
-  font-size: 1rem;
+  font-size: var(--text-body);
   font-weight: 600;
   letter-spacing: -0.01em;
 }
@@ -1028,7 +1079,7 @@ a svg {
   height: 36px;
   margin-left: auto;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: none;
   color: var(--ink-3);
 }
@@ -1068,7 +1119,7 @@ a svg {
   max-width: 85%;
   padding: 0.6rem 0.9rem;
   border: 1px solid var(--line);
-  border-radius: 12px 12px 2px 12px;
+  border-radius: var(--radius) var(--radius) 2px var(--radius);
   background: var(--wash);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -1112,17 +1163,17 @@ a svg {
 }
 
 @keyframes pulse {
-  0%,
+0%,
   100% {
     opacity: 0.3;
   }
-  50% {
+50% {
     opacity: 1;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .dot,
+.dot,
   .thread-working-dot {
     animation: none;
   }
@@ -1133,14 +1184,14 @@ a svg {
   padding-left: 0.8rem;
   border-left: 2px solid var(--line);
   color: var(--ink-2);
-  font-size: 0.92rem;
+  font-size: var(--text-ui);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
 .event-head {
   color: var(--ink-3);
-  font-size: 0.85rem;
+  font-size: var(--text-sm);
   font-weight: 600;
 }
 
@@ -1153,7 +1204,7 @@ a svg {
   width: min(44rem, calc(100% - 2.5rem));
   margin: 0 auto 0.5rem;
   color: var(--ink-3);
-  font-size: 0.92rem;
+  font-size: var(--text-ui);
 }
 
 .readonly-bar .quiet {
@@ -1191,7 +1242,7 @@ a svg {
 
 .welcome h2 {
   font-weight: 700;
-  font-size: clamp(1.6rem, 4vw, 2.2rem);
+  font-size: var(--text-h1);
   letter-spacing: -0.03em;
   line-height: 1.15;
   margin-bottom: 0.6rem;
@@ -1205,9 +1256,9 @@ a svg {
   width: min(44rem, calc(100% - 2.5rem));
   margin: 0 auto 1.2rem;
   padding: 0.5rem;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--paper);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius);
+  background: var(--raised);
 }
 
 .composer:focus-within {
@@ -1276,9 +1327,9 @@ a svg {
   max-width: 100%;
   padding: 0.25rem 0.3rem 0.25rem 0.6rem;
   border: 1px solid var(--line);
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   background: var(--wash);
-  font-size: 0.9rem;
+  font-size: var(--text-ui);
 }
 
 .attached-item > svg {
@@ -1339,7 +1390,7 @@ a svg {
 .attached-notice {
   margin-top: 0.3rem;
   color: var(--alert);
-  font-size: 0.9rem;
+  font-size: var(--text-ui);
 }
 
 .composer {
@@ -1355,9 +1406,9 @@ a svg {
   min-width: 44px;
   min-height: 44px;
   padding: 0 0.6rem;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: var(--radius);
-  background: var(--paper);
+  background: var(--raised);
   color: var(--ink);
 }
 
@@ -1380,7 +1431,7 @@ a svg {
 
 .voice-time {
   font-variant-numeric: tabular-nums;
-  font-size: 0.92rem;
+  font-size: var(--text-ui);
 }
 
 .voice-spinner {
@@ -1397,39 +1448,39 @@ a svg {
   left: 0.25rem;
   bottom: calc(100% + 0.3rem);
   color: var(--ink-2);
-  font-size: 0.9rem;
+  font-size: var(--text-ui);
 }
 
 @keyframes voice-pulse {
-  0%,
+0%,
   100% {
     box-shadow: 0 0 0 0 var(--alert-line);
   }
-  50% {
+50% {
     box-shadow: 0 0 0 6px transparent;
   }
 }
 
 @keyframes voice-spin {
-  to {
+to {
     transform: rotate(360deg);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .voice-recording,
+.voice-recording,
   .voice-spinner {
     animation: none;
   }
 }
 
 @media (max-width: 480px) {
-  .composer {
+.composer {
     gap: 0.35rem;
     padding-left: 0.6rem;
   }
 
-  .voice-time {
+.voice-time {
     display: none;
   }
 }
@@ -1446,7 +1497,7 @@ a svg {
   border-left: 3px solid var(--accent);
   border-radius: var(--radius);
   background: var(--accent-wash);
-  font-size: 0.92rem;
+  font-size: var(--text-ui);
   line-height: 1.35;
 }
 
@@ -1486,13 +1537,13 @@ a svg {
   flex: none;
   margin: -0.15rem -0.3rem -0.15rem 0;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: none;
   color: var(--ink-2);
 }
 
 .work-toggle:hover {
-  background: var(--paper);
+  background: var(--raised);
 }
 
 .work-toggle svg {
@@ -1504,7 +1555,7 @@ a svg {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .work-toggle svg {
+.work-toggle svg {
     transition: none;
   }
 }
@@ -1519,11 +1570,11 @@ a svg {
 .act-site {
   margin-left: 0.5rem;
   color: var(--ink-3);
-  font-size: 0.88rem;
+  font-size: var(--text-ui);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .work-dot {
+.work-dot {
     animation: none;
   }
 }
@@ -1571,14 +1622,14 @@ a svg {
 }
 
 .settings-section h3 {
-  font-size: 1.05rem;
+  font-size: var(--text-body);
   letter-spacing: -0.01em;
   margin-bottom: 0.5rem;
 }
 
 .settings-note {
   color: var(--ink-3);
-  font-size: 0.92rem;
+  font-size: var(--text-ui);
 }
 
 .settings-section > .settings-note + .settings-button,
@@ -1605,9 +1656,9 @@ a svg {
   flex: 1 1 12rem;
   min-height: 40px;
   padding: 0 0.8rem;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: var(--radius);
-  background: var(--paper);
+  background: var(--raised);
 }
 
 .session-list,
@@ -1625,7 +1676,7 @@ a svg {
 .profile-abilities,
 .profile-schedules {
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--radius);
   overflow: hidden;
 }
 
@@ -1656,7 +1707,7 @@ a svg {
 .session-row dt,
 .usage-figures dt {
   color: var(--ink-3);
-  font-size: 0.85rem;
+  font-size: var(--text-sm);
 }
 
 .session-row dd,
@@ -1666,10 +1717,10 @@ a svg {
 
 .session-mark {
   padding: 0.1rem 0.55rem;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   background: var(--accent-wash);
   color: var(--accent);
-  font-size: 0.8rem;
+  font-size: var(--text-sm);
   font-weight: 500;
 }
 
@@ -1687,11 +1738,11 @@ a svg {
 .usage-figures > div {
   padding: 0.8rem 1rem;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--radius);
 }
 
 .usage-figures dd {
-  font-size: 1.35rem;
+  font-size: var(--text-h2);
   font-weight: 600;
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
@@ -1710,7 +1761,7 @@ a svg {
   padding: 0 0.9rem;
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  background: var(--paper);
+  background: var(--raised);
 }
 
 .profile-file:hover {
@@ -1729,17 +1780,17 @@ a svg {
 }
 
 .profile-text h4 {
-  font-size: 1rem;
+  font-size: var(--text-body);
 }
 
 .profile pre {
   margin: 0.6rem 0 0;
   padding: 1rem;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--radius);
   background: var(--wash);
   font: inherit;
-  font-size: 0.95rem;
+  font-size: var(--text-ui);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -1784,8 +1835,8 @@ a svg {
   width: 100%;
   padding: 0.7rem 0.9rem;
   border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--paper);
+  border-radius: var(--radius);
+  background: var(--raised);
   text-align: left;
 }
 
@@ -1804,17 +1855,17 @@ a svg {
 
 .reports-item-bot {
   color: var(--ink-2);
-  font-size: 0.85rem;
+  font-size: var(--text-sm);
 }
 
 .shared-mark {
   display: inline-block;
   margin-left: 0.4rem;
   padding: 0 0.45rem;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   background: var(--accent-wash);
   color: var(--accent);
-  font-size: 0.75rem;
+  font-size: var(--text-sm);
   font-weight: 500;
   vertical-align: middle;
 }
@@ -1822,7 +1873,7 @@ a svg {
 .reports-item-question,
 .reports-item-time {
   color: var(--ink-3);
-  font-size: 0.88rem;
+  font-size: var(--text-ui);
 }
 
 .reports-item-question {
@@ -1847,7 +1898,7 @@ a svg {
 }
 
 .report-head h3 {
-  font-size: 1.4rem;
+  font-size: var(--text-h2);
   letter-spacing: -0.02em;
   line-height: 1.25;
 }
@@ -1889,7 +1940,7 @@ a svg {
 }
 
 .report-part h4 {
-  font-size: 1rem;
+  font-size: var(--text-body);
   margin-bottom: 0.5rem;
 }
 
@@ -1919,17 +1970,17 @@ a svg {
 }
 
 @media (min-width: 900px) {
-  .reports-body {
+.reports-body {
     flex-direction: row;
     align-items: flex-start;
   }
 
-  .reports-list {
+.reports-list {
     flex: 0 0 16rem;
     width: 16rem;
   }
 
-  .report-pane {
+.report-pane {
     flex: 1 1 auto;
     min-width: 0;
   }
@@ -1980,16 +2031,16 @@ a svg {
 }
 
 .markdown h1 {
-  font-size: 1.4rem;
+  font-size: var(--text-h2);
 }
 
 .markdown h2 {
-  font-size: 1.2rem;
+  font-size: var(--text-h2);
 }
 
 .markdown h3,
 .markdown h4 {
-  font-size: 1.05rem;
+  font-size: var(--text-body);
 }
 
 .markdown a {
@@ -1999,15 +2050,15 @@ a svg {
 
 .markdown code {
   padding: 0.1em 0.35em;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: var(--wash);
-  font-size: 0.92em;
+  font-size: var(--text-ui);
 }
 
 .markdown pre {
   padding: 0.9rem 1rem;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--radius);
   background: var(--wash);
   overflow: auto;
 }
@@ -2030,7 +2081,7 @@ a svg {
 
 .markdown table {
   border-collapse: collapse;
-  font-size: 0.95rem;
+  font-size: var(--text-ui);
 }
 
 .markdown th,
@@ -2053,7 +2104,7 @@ a svg {
   display: grid;
   place-items: center;
   padding: 1.25rem;
-  background: rgba(10, 12, 18, 0.5);
+  background: var(--scrim);
 }
 
 .down-panel,
@@ -2065,12 +2116,12 @@ a svg {
   max-width: 26rem;
   padding: 1.5rem;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--radius);
   background: var(--paper);
 }
 
 .confirm-panel h2 {
-  font-size: 1.2rem;
+  font-size: var(--text-h2);
   letter-spacing: -0.01em;
 }
 
@@ -2081,9 +2132,9 @@ a svg {
 .confirm-field {
   min-height: 44px;
   padding: 0 0.9rem;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: var(--radius);
-  background: var(--paper);
+  background: var(--raised);
 }
 
 .confirm-actions {
@@ -2119,7 +2170,7 @@ a svg {
 }
 
 .doc h1 {
-  font-size: clamp(1.8rem, 5vw, 2.4rem);
+  font-size: var(--text-h1);
   letter-spacing: -0.03em;
   line-height: 1.15;
 }
@@ -2131,7 +2182,7 @@ a svg {
 
 .doc h2 {
   margin: 2rem 0 0.5rem;
-  font-size: 1.2rem;
+  font-size: var(--text-h2);
   letter-spacing: -0.01em;
 }
 
@@ -2191,14 +2242,14 @@ a svg {
 
 .files-usage {
   margin-top: 1.5rem;
-  font-size: 0.92rem;
+  font-size: var(--text-ui);
   color: var(--ink-2);
 }
 
 .files-bar {
   height: 8px;
   margin-top: 0.4rem;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   background: var(--wash);
   overflow: hidden;
 }
@@ -2228,8 +2279,8 @@ a svg {
   gap: 0.3rem 1rem;
   padding: 0.7rem 0.9rem;
   border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--paper);
+  border-radius: var(--radius);
+  background: var(--raised);
 }
 
 .files-name {
@@ -2250,4 +2301,50 @@ a svg {
 
 .usage-files {
   margin-top: 0.8rem;
+}
+
+/* ---------- Appearance (theme switch) ---------- */
+
+.appearance {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+  max-width: 32rem;
+}
+
+.appearance-choice {
+  display: grid;
+  gap: 2px;
+  min-height: 44px;
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-pill);
+  background: var(--raised);
+  color: var(--ink);
+  text-align: center;
+}
+
+.appearance-choice:hover {
+  background: var(--accent-wash);
+}
+
+.appearance-choice[aria-checked="true"] {
+  border-color: var(--accent);
+  background: var(--accent-wash);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.appearance-label {
+  font-weight: 600;
+}
+
+.appearance-hint {
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+@media (max-width: 480px) {
+  .appearance {
+    grid-template-columns: 1fr;
+  }
 }
