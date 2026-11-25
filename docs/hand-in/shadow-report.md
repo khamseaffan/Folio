@@ -1,10 +1,10 @@
 # Shadow hand-in
 
-A copy of the hand-in. The last section is a note on reliability, consistency, availability, scale, and security. The note does not change the design.
+A short copy of the hand-in report (`report.md`), in the order of the assignment. The last section is a note on reliability, consistency, availability, scale, and security. The note does not change the design. Where this copy and `report.md` differ, `report.md` is the one to read.
 
-# Hand-in report
+Live site: https://folio.khamseaffan.com (invite only). Date: 2026-11-25.
 
-Draft version 1. The design is recorded. The site is not deployed, and there is no live URL. The URL, the test run on that site, and switching on monitoring are filled in when the app is running.
+Sign-in, chat, research, bots in the sidebar, and a handoff between two bots are checked on the live site. The heartbeat, schedules made by a bot, the Anthropic and xAI tiers, files, voice, and Google Drive are built and tested with fakes, and are not yet checked live. `report.md` lists each check in Appendix A.
 
 ## Service overview
 
@@ -12,24 +12,31 @@ Folio is a private assistant for one person.
 
 **Conversation**
 
-- You talk to bots. Each bot is one continuous conversation.
+- You talk to bots. Each bot is one continuous conversation, with its own notes, its own abilities, and its own schedules.
+- An account has a bot named Folio and can have up to 20 bots. The last bot cannot be deleted.
 - A reply appears as it is written, and you can stop it.
 - A message has no length limit.
-- Older messages stay saved. The model sees a short summary of them. You do not.
+- A bot's older conversations stay readable. A message to one is refused.
+
+**Bots that work together**
+
+- A bot sends text to another bot with `message_bot`. The other bot answers in its own conversation.
+- A chain is at most 3 deep. A run sends at most 5. A bot receives at most 20 an hour. An account has at most 8 waiting at once and 60 sent an hour.
+- A message from a bot is never your approval.
+- A bot can wake on its own, when you turn on its heartbeat. A cheap check chooses to sleep or to act. A bot has at most 6 acting wakes in 24 hours.
 
 **Model**
 
-- I select the provider and the model in settings. The starting model is `gpt-6.1-sol`. I pay for it.
-- You do not pick another model, and you do not paste in a key. The tools, the memory, and the loop stay the same when I change the model.
+- Folio uses three tiers: strong, standard, and light. I map each tier to one model of a fixed catalog (OpenAI, Anthropic, or xAI) with an environment variable and a deploy. The defaults are OpenAI: `gpt-6.1-sol`, `gpt-6.1-terra`, and `gpt-6-luna`. I pay for them.
+- You see which model is working in the research banner. You do not pick a model, and you do not paste in a key. The tools, the memory, and the loop stay the same when I change a tier.
 
 **Who can join**
 
 - The site opens on one public page. You sign in from that page.
-- My email is the first account.
 - An account is `khamseaffan@gmail.com` or `@sakana.ai`. Any other email is refused at sign-in.
 - Sign-in is Google, or a magic link that works once and lasts six hours.
-- You can end your session. A third sign-in ends the oldest one.
-- Deleting an account is immediate, and the account cannot be restored. The token rows for that email stay, so a new account does not start from zero.
+- You can end your session. A third sign-in ends the oldest one. A session ends after 24 hours of no activity.
+- Deleting an account is immediate, and the account cannot be restored. The usage rows, the token cap, and the stop for that email stay, so a new account does not start from zero.
 
 **Size**
 
@@ -45,30 +52,34 @@ A research report is separate from a chat reply. You can leave the page. The fin
 
 **How a run starts**
 
-- You ask for it in the thread.
-- Or a schedule you already set writes one.
+- You ask for it in the thread. The assistant drafts a short plan and you confirm it.
+- Or a schedule you already set starts one. That run makes its own plan and asks no one.
+
+**How it runs**
+
+- Research is a graph of three steps: plan, research loop, and write.
+- The strong tier plans and writes. The standard tier searches and decides. The light tier writes a digest of each page it opens.
+- The banner shows each search, each page, and the model doing that step.
 
 **What it may read**
 
-- Your files.
-- Google Drive files you have already imported.
-- Public pages.
+- Your notes and files.
+- Public pages, opened in Chrome through a proxy that refuses private addresses.
+- It can open only an address that a search result or an opened page showed it.
 
 **When it stops**
 
-- After 20 opened sources, after 30 minutes of work, or when new pages mostly repeat the ones already opened.
-- A page that cannot be opened does not count. A page that disagrees is kept.
-- If it needs an answer from you, the clock pauses and the question stays in the thread.
-- Nothing is sent out of the account while it waits.
+- After 20 opened sources, 25 searches, 60 steps, 25 minutes of reading, or 30 minutes of work, or when new pages mostly repeat the ones already opened.
+- A page that cannot be opened does not count.
+- A run does not stop to ask a question. The assistant asks before it starts.
+- If the account reaches its token cap, the run stops reading and writes the report from what it has.
 
 **What you get**
 
 - One report per run. You can keep several.
-- The file contains the question, the writing, a few lines on how the run stopped, and the sources. Each source has a title, an address or a file name, and one line on what it was used for.
-- Until then, the screen shows that it is still working, or shows the question.
-- You download the file it produced: Markdown, PDF, or another file the task needed.
+- The file contains the question, the writing, a few lines on how the run stopped, and the sources. Each source has a title, an address or a file name, and one line on what it was used for. Titles and addresses come from the pages, not from the model.
+- Until the report is ready, the thread shows that the run is working.
 - If you cancel, the unfinished writing is discarded. The last finished report stays.
-- Research only reads. A send on a website still needs you to confirm that exact action.
 
 **Why**
 
@@ -81,72 +92,80 @@ You use a website. Longer work runs in the background.
 | Piece | Choice |
 | --- | --- |
 | Website | Next.js on Vercel |
-| API and worker | Python 3.13 on Cloud Run |
+| API and worker | Python 3.13, FastAPI, on Cloud Run. The worker runs schedules, handoffs, and heartbeats. |
+| Research service | The same code plus Chrome, on Cloud Run, one run per instance |
 | Account record | PostgreSQL 18 on Cloud SQL |
 | Files | Cloud Storage, one folder per person |
 | Sign-in | Firebase, sign-in only |
-| Queue | Cloud Tasks and Cloud Scheduler |
-| Keys | Cloud KMS for model keys, integration secrets, and browser cookies |
-| App secrets | Secret Manager |
-| Region | `us-central1`, described in Terraform |
+| Queues | Cloud Tasks (one queue for runs, one for research) and Cloud Scheduler (every minute) |
+| Model | LangChain and LangGraph, three tiers |
+| Keys | Cloud KMS for integration tokens, Secret Manager for app secrets and model keys |
+| Infrastructure | Terraform, region `us-central1` |
 | Checks | GitHub Actions |
 
 **How a request moves**
 
 - A short chat is answered on the API request.
-- Research and a scheduled run go on a queue. A worker picks them up.
-- The worker calls the selected model, reads public pages, and can drive Chrome.
+- Research, a scheduled run, a handoff, and a heartbeat run go on a queue. A worker or the research service picks them up.
+- A failed run is tried four times in all. The run is then marked dead in the database, and the thread shows one line.
 - Google Drive is the first integration. It is one file you pick. Folio keeps a private copy from that moment. A later integration is another row, with its own secret and tools.
-- If that provider is down, the job tries again three times, then stops. You see one line in the thread. I can inspect the failed job.
 
 **Why**
 
-The assignment asks for a React app and for Google Cloud. The website sits on Vercel. The records and the jobs stay in one region, and the database is on a private IP. Chat stays on the request so a reply feels immediate. Research uses a queue because it can take half an hour.
+The assignment asks for a React app and for Google Cloud. The website sits on Vercel. The records and the jobs stay in one region, and the database has a private address. Chat stays on the request so a reply feels immediate. Research uses a queue because it can take half an hour.
 
 ## Additional features
 
-The assignment asks for two features of my own.
+The assignment asks for two features of my own. Folio has three.
 
 **1. Memory**
 
 - Notes in English, kept as Markdown.
-- Your profile, how you like to work, is read on every call. A bot has its own profile and shares one with the others.
+- Your profile, how you like to work, is read on every call. A bot has its own profile and shares one with the others. The shared profile holds at most 20,000 characters, and a bot's own holds at most 8,000.
+- A bot never sees another bot's own notes.
 - Other notes are found by their words. One call opens at most five.
-- The assistant writes a short fact into the note where it belongs.
-- You read them in a panel beside the chat, and you change them by saying so.
+- You read them in the Profile page, and you change them by saying so.
 
 **2. Work while you are away**
 
 - You say when, in the chat. There is no form.
 - The assistant creates the schedule, changes it, and removes it.
 - It belongs to a bot. Deleting the bot deletes the schedule.
-- The run can use your files, imported Drive copies, the web, and a way of working it has learned.
-- The result is a message in the thread, or a report.
-- If that same task is still running or still waiting for you, the next one is skipped.
-- A different task can run at the same time.
+- The run can use your files, imported Drive copies, the web with a small budget (6 searches, 8 pages, 5 minutes), and a way of working it has learned.
+- The result is a message in the thread. A task that needs many sources starts research.
+- If that same task is still running or queued, the next one is skipped.
+- A scheduled run cannot create, change, or delete schedules.
+
+**3. A team of bots**
+
+- Handoff and the heartbeat, as in the service overview.
+- A run that no person started (a schedule, a handoff, a heartbeat) never stops to ask a question. A handoff run and a heartbeat run cannot delete or share notes, abilities, or threads.
 
 **Beyond the assignment**
 
 - A remembered way of working, taught in the chat, removed when you say so.
-- Chrome on the server. Reading a page does not ask. A form, a post, or a payment shows a card and sends only if you confirm it. The card lasts 24 hours.
-- A file written when the result of the task is a file, which you can download.
-- Token totals and file space in settings. The email stops at 10 million tokens unless I raise it. Deleting the account leaves that total, the raised cap, and a stop. Files stop at 5 GB. One upload stops at 50 MB.
-- The site opens on one public page. After sign-in: chat, reports, files, a profile panel, and settings.
+- A file written when the result of the task is a file: Markdown, text, CSV, or PDF.
+- Token totals and file space in settings. The email stops at 10 million tokens unless I raise it, and all bots of an account share that cap. Files stop at 5 GB. One upload stops at 50 MB.
+- The site opens on one public page. After sign-in: chat, reports, files, a profile page, integrations, and settings.
 
 **Why these extras**
 
-Some tasks finish on a website, and that send should be a specific yes. The caps give a small service a limit I can see and raise. Ways of working stay in the conversation, which is where you already explain the job.
+The caps give a small service a limit I can see and raise. Ways of working stay in the conversation, which is where you already explain the job.
 
 ## Omissions
 
-Later, and not required by the assignment. One email stays one private account.
+Not built, and not required by the assignment. One email stays one private account.
 
+- A send on a website with a confirmation card. The design is in `docs/product/confirmations.md`.
+- A choice of model for a person or a bot, and a screen to map tiers.
+- Bots that create bots, and sharing a bot between people.
 - Search across old threads, and editing a message you already sent.
 - The model writing new code and running it.
-- Repeating a form, with code deciding it is the same form, and with an expiry.
-- Connections other than Google Drive. A later one is another row: a connection, a secret, and tools.
+- OCR for scanned PDFs, and PDFs with characters outside Latin-1.
+- Connections other than Google Drive.
 - A full export of the account before deletion.
 - Grouping accounts into an organization.
+- Alert policies, an uptime check, and a staging environment.
 
 **Narrower than the assignment might sound**
 
@@ -155,45 +174,50 @@ Later, and not required by the assignment. One email stays one private account.
 
 ## Quality assurance
 
-A change reaches the main branch through a pull request. GitHub Actions runs Ruff, pytest, lint, and typecheck. The same checks run before a commit. The main branch is protected. The first build on this machine is an account and one chat turn. The deployment pipeline comes after that chat turn and before files. The website stays on Vercel. Terraform describes Google Cloud.
+A change reaches the main branch through a pull request. GitHub Actions runs Ruff and pytest against a real PostgreSQL, lint, type check and build for the website, Terraform format and validate, a Docker build, and a Chrome test job. The same checks run before a commit. The main branch is protected. A merge deploys by itself.
 
-**Checks I will not leave to the model**
+1,231 backend tests pass, and 17 are skipped locally because they need Chrome. The website has lint, a type check, and a build, and no unit or end to end tests.
 
-- A website send matches the site, the fields, and a card inside 24 hours.
+**Checks I do not leave to the model**
+
 - A file over 50 MB, or one that would pass 5 GB, is refused.
-- Research stops at 20 opened sources and at 30 minutes. The model stops when new pages mostly repeat, and the file says so.
-- The same job delivered twice does not create two reports.
+- Research stops at 20 opened sources and at 30 minutes.
+- The same job delivered twice does not create two results.
 - A report is ready only when the question, the writing, how the run stopped, and the source list are saved together.
 - A schedule does not start a second copy of itself while the first is still going.
-- Deleting a bot deletes its schedules.
-- Deleting an account deletes that person's bots, threads, files, and reports, and leaves the usage rows and the platform model keys.
+- A handoff chain deeper than 3 is refused, and the other caps on count and rate are enforced in code.
+- A bot does not get another bot's own notes.
+- A heartbeat wake is skipped while the bot has a run, and an acting wake is capped at 6 a day.
+- A tier mapped to a model outside the catalog stops the service at start.
+- Deleting a bot deletes its threads, schedules, and own notes. Deleting an account deletes that person's bots, threads, files, and reports, and leaves the usage rows.
 - A call with no usage figure is stored as missing, not as zero.
 
-**Before the URL is submitted**
+**Not yet checked on the live site**
 
-Sign in, hold a conversation, ask for a research report, set a schedule, upload a file, and import one Drive file, on the deployed site.
+Heartbeat, a schedule made by a bot, the Anthropic and xAI tiers, files, voice, and Google Drive.
 
 ## Monitoring and logging
 
-Design for the running service. Not switched on yet.
-
 **Logs**
 
-- API and worker logs go to Cloud Logging.
+- API, worker, and research logs go to Cloud Logging.
 - A line names the account, the run, and the operation.
 - It leaves out the conversation, the transcript, file contents, the prompt, keys, integration secrets, cookies, and magic links.
 
-**Alerts**
-
-- API errors, worker failures, a run that has given up after three tries, and the database being down.
-- You see one line in the thread when a run fails, and a notice if the database is down.
-- The list of failed runs is for me.
-
 **Usage**
 
-- One row per model call: when, which model, token counts, and the expected cost.
+- One row per model call, search, and transcription: when, which operation, which provider and model, token counts, and the expected cost. A heartbeat check is a row with the operation `heartbeat`.
 - That is how I watch the bill and raise one account's limit.
-- No separate analytics product. The request log, the job, and the token row are enough.
+- No separate analytics product. The request log, the run, and the usage row are enough.
+
+**Health**
+
+- `/health` and `/ready` exist. The deploy workflow calls `/api/ready` after each deploy.
+
+**Not built**
+
+- Alert policies, an uptime check, and a dashboard. The design is an uptime check on `/api/ready`, an alert on the 5xx rate, an alert on a dead run, and an email channel.
+- Today I find out about a problem by looking, or from a user.
 
 ## Security
 
@@ -201,8 +225,8 @@ Design for the running service. Not switched on yet.
 
 - The email has to be allowed. Sign-in from the public page creates the account.
 - No password. Google, or a one-time link, proves the address.
-- A session ends after 24 hours if you and the assistant are both quiet.
-- At most two sessions.
+- A session ends after 24 hours of no activity. At most two sessions.
+- A change from another site is refused.
 
 **What I can see**
 
@@ -212,119 +236,121 @@ Design for the running service. Not switched on yet.
 
 **Where secrets live**
 
-- Model keys and integration secrets are encrypted with Cloud KMS.
-- Browser cookies are encrypted the same way and deleted with the account.
-- The database is on a private IP.
-- The scheduler calls the worker as Google, not with a shared password.
+- Model keys and app secrets are in Secret Manager. Each service reads only what it needs.
+- A Drive token is encrypted with Cloud KMS, and the account is bound into the ciphertext.
+- The database has a private address only.
+- The scheduler calls the worker as a Google service account, not with a shared password.
 
 **What can leave the account**
 
-- A send on a website, and only for the card you confirmed, for that site and those fields, within 24 hours.
-- Reading a page, reading a file, saving a file in the account, and reading a Drive copy do not ask.
-- A task that would cause physical harm stops and asks you first.
+- Nothing is sent to a website on a person's behalf.
+- A model call sends text to the provider mapped to that tier.
+
+**Reading web pages**
+
+- The browser goes through a proxy that refuses private addresses and the cloud metadata service, and connects to the address it checked.
+- Page text goes only to a call with no tools.
+
+**Bots**
+
+- Text from another bot is labeled, so it does not pass for the person.
+- An unattended run cannot delete or share.
 
 **Why**
 
-Sign-in stays in Firebase. The notes stay in Postgres. A yes on one form is not a yes for the next form.
+Sign-in stays in Firebase. The notes stay in Postgres. Code, not the model, checks the account, the address, and the budget before a tool runs.
 
 ## Appendix
 
-- Settings shows tokens, not a price. The expected cost is stored so I can compare it with the bill.
-- Postgres holds the account. This version has no separate cache.
-- The record picture is drawn. Each table is created when the work that writes it is built. No table exists yet.
+- Settings shows tokens, not a price. The expected cost is stored so I can compare it with the bill. It uses the short-context price, so a very long request can be understated.
+- Postgres holds the account, the bots, the runs, and the usage. There is no separate cache.
+- The migrations hold the final schema.
 
 ## How it holds up
 
-Five questions for a service of about 25 people, with room for a few hundred. The care sits on a lost report, a token counted twice, or a form sent twice. A new machine, a second queue, or a second region waits until a real limit shows up.
+Five questions for a service of about 25 people, with room for a few hundred. The care sits on a lost report, a token counted twice, or a message delivered twice. A new machine, a second queue, or a second region waits until a real limit shows up.
 
 **Reliability. A finished job stays finished.**
 
-Already in the design:
+In place:
 
-- Chat is answered on the request. Research and a scheduled run use the queue.
-- The same job delivered twice writes one result.
-- A dead model is tried three more times. The person then sees one line. A stopped email is not tried again.
+- Chat is answered on the request. Research and every other run use a queue.
+- The same job delivered twice writes one result. A handoff or a heartbeat run is its own row, and its id is the job id.
+- A failed run is tried four times in all. The person then sees one line, and the run is marked dead.
+- A run stuck as working for 90 minutes, or queued for 30, is marked dead by a later tick.
 - A report is saved as one set: the question, the writing, how it stopped, and the sources.
 - If the database is down, the app stops and takes no new work.
 
-Worth a look when that part is built:
+To watch:
 
-- A database outage is a wait. It is not one of the three tries kept for a dead model.
-- The queue hears that the job is done only after that one result is saved. The same model call is one usage row, even if the job arrives again.
-- The 30 minute stop still leaves time to save the report.
-- A schedule moves its next time in the same save that starts the run. A second delivery of that same fire does nothing.
+- A database outage is a wait. It is not one of the four tries.
+- A schedule moves its next time in the same save that starts the run. A second delivery of that fire does nothing.
+- A heartbeat tick stops starting wakes after 40 seconds, and the bots it did not reach stay due for the next tick.
 
 **Consistency. Two records of the same thing agree.**
 
-Already in the design:
+In place:
 
 - A child row names the same account as its parent.
 - Deleting the account leaves the usage rows, the cap, and the stop on the email.
 - A file appears after its bytes are stored and its row is saved. An unfinished upload is dropped after a day.
 - A third sign-in ends the oldest session in that same save.
-- The same schedule does not start a second copy while one is still going.
+- A usage row is saved with its call. A missing figure is stored as missing, and a stopped reply is stored as an estimate.
+- A note moves between a bot's own set and the shared set in one save, and a move is refused when the other set has that name.
 
-Worth a look when that part is built:
+To watch:
 
-- The report file is stored first. The ready row is saved after that. The app treats the row as the finished report.
-- The usage row is saved with the reply. A missing figure is stored as missing in that same save.
-- A worker that finds the run cancelled, already finished, or gone writes nothing.
 - The account is held until a pending upload is counted, so two uploads cannot both slip past 5 GB.
-- The next sign-in creates the account row when the sign-in exists and the row does not. Deleting the account removes the sign-in again if it is still there.
+- A worker that finds the run cancelled, already finished, or gone writes nothing.
 
 **Availability. The product is down, or one job failed.**
 
-Already in the design:
+In place:
 
 - Database down is a notice for everyone, and the app waits.
 - One failed run is one line in that thread.
-- One region. If the database is lost, a few minutes of records can be lost, then it comes back in that same region.
+- One region and one database zone, with backups on.
 - A research run inside its 30 minutes is work in progress. The person can leave the page.
+- A service that is mapped to a model outside the catalog, or to a provider with no key, stops at start, so the running revision keeps serving.
 
-Worth a look when the app is running:
+To watch:
 
-- The website, the API, or sign-in being down is the same kind of notice as the database. Saved reports and files still open when the database is up and only the model is down.
-- The four alerts named above turn on then. Who receives them, and at what count, stays unset.
+- Alerts are not built. The four in the monitoring section turn on when someone other than me depends on the site.
+- A provider outage fails the run that needs it. Mapping the tier to another provider needs a deploy.
 
-**Scale. The limits already match the crowd.**
+**Scale. The limits match the crowd.**
 
-Already in the design:
+In place:
 
-- One queue for the slow work.
-- Research stops at 20 opened sources or 30 minutes.
+- Research stops at 20 opened sources or 30 minutes, and one run fits one instance.
 - One upload stops at 50 MB. Uploads and task files stop at 5 GB.
-- An email stops at 10 million tokens unless that cap is raised.
+- An email stops at 10 million tokens unless that cap is raised, across all its bots.
 - A reply opens at most five notes. A large file is read in parts.
-- At most two sessions. Only an allowed email can join.
+- At most two sessions. Only an allowed email can join. At most 20 bots per account.
+- Bots are capped by depth, count, and rate, and a heartbeat by 6 acting wakes a day. One account cannot fill the run queue.
 
-Worth a look when that part is built:
+To watch:
 
 - A long run lets go of the database while it reads the web, and saves at the end.
-- If the model asks the service to slow down, that wait uses the tries already planned. A second key waits until those errors are real.
-- A cap on how many browser jobs run at once waits until those jobs actually pile up.
-- A size rule for Drive copies waits until a large import is a real problem. Those copies sit outside the 5 GB on purpose.
+- A cap on how many research runs run at once is 3, set in the queue. It rises only when runs pile up.
+- A size rule for Drive copies waits until a large import is a real problem.
 
-**Security. One person's files and sends stay theirs.**
+**Security. One person's files stay theirs.**
 
-Already in the design:
+In place:
 
 - An allowed email, Google or a one-time link, no password, and two sessions.
 - Usage and a stop are visible. Another person's threads, files, and notes are not.
-- Code checks identity, the account, and the send card before a tool runs. The model does not pass that check.
-- Secrets and cookies are encrypted. Logs leave out the conversation, the prompt, keys, cookies, and magic links.
-- A send matches the site, the fields, and a card inside 24 hours.
+- Code checks identity and the account before a tool runs. The model does not pass that check.
+- Secrets are not in logs, and model errors strip known keys.
+- A download uses a signed address that lasts 30 minutes.
 
-Worth a look when that part is built:
+To watch:
 
-- A secret, a cookie, or a Drive token stays in the worker. It does not enter the prompt, the thread, or a tool result.
-- The Drive connection fetches the one chosen file.
-- A download checks this session. The file stays private. The link lasts minutes.
-- The worker reads the account from the saved run.
-- A web read opens a public page.
-- A failed job keeps the run id, the account, and one error line.
-- The send card is marked used before the request leaves, so a retry cannot send it again.
-- Each browser run uses a fresh browser for that account, then removes it. The task using a site writes that site's cookies at the end.
-- A card stays with the account, the site, and the fields. Whether logout cancels an unused card is a question for when that send is built.
+- Page text, a bot's message, and a heartbeat's view of a conversation can carry instructions. The labels, the proxy, the digest call with no tools, and the caps limit the damage, and I cannot prove a model never follows one.
+- The three model keys sit in three services.
+- A Drive import holds up to 50 MB in memory.
+- Nobody else has tested the service.
 
 **Left as it is**
 
@@ -332,9 +358,8 @@ Worth a look when that part is built:
 - A crashed research run starts over. The report is written once, at the end.
 - Two runs may write in one thread. Two calls that both started under the cap may both finish. The next call reads the new total.
 - A deleted account stays deleted.
-- Reading a page, a file, or a Drive copy does not ask for a card.
-- There is one database, one queue for slow work, and one region.
+- There is one database, two queues, and one region.
 
 **Why**
 
-A service this size fails in a few familiar ways. Those ways already have a rule, or they get one when that part is built. The rest is a solution waiting for a problem.
+A service this size fails in a few familiar ways. Those ways have a rule, or they are listed above. The rest is a solution waiting for a problem.
