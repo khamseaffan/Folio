@@ -7,15 +7,16 @@ A private AI assistant. Talk to it in chat, ask for a researched report with cit
 
 **Live:** https://folio.khamseaffan.com (invite only) · [Privacy policy](https://folio.khamseaffan.com/privacy)
 
-The agent is written from scratch for this project: its own loop, tools, memory, and limits. It does not host an existing agent.
+The agent is built for this project: its own chat loop, tools, memory, and limits, and a LangGraph graph for research. It does not host an existing agent.
 
 ## What it does
 
 - **Bots.** A team of bots, each with a name, a job, and one continuous conversation. A bot has its own notes and abilities and the account shares some. A bot can message another bot, and can wake on a heartbeat to do work on its own. Work a bot starts on its own cannot delete or share notes, and the bot sees its own results in later turns.
 - **Chat.** One continuous conversation per bot, replies that stream as they are written, a stop button, and no limit on message length.
-- **Deep research.** Ask for a report. Folio searches the web, opens up to 20 pages in its own browser, and writes a report with a numbered source list. A banner in the thread shows what it is reading while it works.
+- **Deep research.** Ask for a report. A graph of three steps, plan, research, and write, searches the web, opens up to 20 pages in its own browser, and writes a report with a numbered source list. A banner in the thread shows what it is doing while it works.
+- **Models.** Each step uses one of three tiers, strong, standard, or light, so a small job does not use the most expensive model. A tier maps to an OpenAI, Anthropic, or xAI model. You see which model runs and you do not choose it.
 - **Memory.** Each bot keeps notes about you as Markdown and reads its profile and the shared profile on every message. You read them on the Profile page and change them by telling Folio.
-- **Schedules.** Say when, in the chat. A worker runs the task while you are away and the result lands in the bot's conversation. A schedule can start research.
+- **Schedules.** Say when, in the chat. A worker runs the task while you are away and the result lands in the bot's conversation. A schedule can start research and can message another bot.
 - **Private accounts.** Sign in with Google or an email link. Only approved addresses can join. Each account has a token limit, and deleting an account removes its data at once.
 
 ## Status
@@ -24,16 +25,14 @@ The agent is written from scratch for this project: its own loop, tools, memory,
 | --- | --- |
 | Accounts, chat, memory, schedules | Live |
 | Deep research and reports, with a progress banner | Live |
+| Bots: the list, one conversation each, settings, older conversations | Live |
+| Handoff between bots | Live |
+| The heartbeat | Built and tested with fake models. Not yet tried live. |
 | Files: upload, read by the model, written by the assistant, download | Built and tested. Not yet tried live. |
 | Voice input | Built and tested. Not yet tried live. |
 | Google Drive import | Built and tested. Not yet tried live. |
 | Web access for scheduled tasks | Built and tested. Not yet tried live. |
-| Research on a graph of plan, research, and write, with a model tier for each step | Built and tested with fake models. Not yet run against a live provider. |
 | Anthropic and Grok models | In the catalog. Not yet run against the real APIs. |
-| Bots, with their own notes and abilities, and the older conversations | Built and tested. Not yet run against a live provider. |
-| Handoff between bots | Built and tested with fake models. Not yet run against a live provider. |
-| The heartbeat | Built and tested with fake models. Not yet run against a live provider. |
-| The bot screens: list, settings, one conversation, older conversations | Built. Not yet checked in a browser by the person. |
 | Confirmed website sends, choosing the model from settings, alerts | Not built |
 
 The full requirement list is in [docs/product/mvp-mlp.md](docs/product/mvp-mlp.md).
@@ -48,7 +47,7 @@ flowchart LR
   api --> bucket[("Cloud Storage<br/>files")]
   api --> tasks["Cloud Tasks"]
   clock["Cloud Scheduler<br/>every minute"] --> worker
-  tasks --> worker["Worker<br/>schedules"]
+  tasks --> worker["Worker<br/>schedules, handoffs, heartbeats"]
   tasks --> research["Research service<br/>with Chrome"]
   worker --> sql
   research --> sql
@@ -57,7 +56,7 @@ flowchart LR
   research --> model
 ```
 
-A short chat is answered on the request. Research and scheduled runs go on a queue, and a worker picks them up, so a half-hour report does not hold a connection open. The database is on a private address and only the services reach it. [docs/architecture.md](docs/architecture.md) has the full diagram.
+A short chat is answered on the request. Research, scheduled runs, handoffs, and heartbeat work go on a queue, and a service picks them up, so a half-hour report does not hold a connection open. The database is on a private address and only the services reach it. [docs/architecture.md](docs/architecture.md) has the full diagram.
 
 ## Repository
 
@@ -127,7 +126,7 @@ Install the commit hook once with `uvx pre-commit install`. It runs the same che
 ## Deploy
 
 - **Pull request:** GitHub Actions runs `backend`, `frontend`, `terraform`, and `docker`. All four must pass before a merge into `main`.
-- **Merge to `main`:** Vercel builds the website. `deploy.yml` builds the images tagged with the commit, runs the migration job, deploys the Cloud Run services (the worker before the API), and checks that the live site answers. Only the newest commit is deployed. Vercel is faster, so a change the website needs from the API ships as two merges, the backend first; the bots rollout order is in `infra/README.md` under "Deploying bots".
+- **Merge to `main`:** Vercel builds the website. `deploy.yml` builds the images tagged with the commit, runs the migration job, deploys the Cloud Run services (the worker before the API), and checks that the live site answers. Only the newest commit is deployed. Vercel is faster, so a change the website needs from the API ships as two merges, the backend first.
 - **Infrastructure:** `infra/` is applied by a person after reading the plan. CI only checks the formatting and the syntax.
 - **Same origin:** the website forwards `/api/*` to the API, so the session cookie is first-party.
 
