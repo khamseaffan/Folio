@@ -13,6 +13,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 from app import (
     ability,
+    card_store,
     knowledge_file,
     operations,
     report,
@@ -84,9 +85,10 @@ from app.integration import (
     save_integration,
 )
 from app.kms import open_kms
-from app.live import stop_account, stop_reply
+from app.live import LiveReply, stop_account, stop_reply
 from app.message import MessageRow, list_messages
 from app.model import ModelError, check_at_start, open_model
+from app.plan_card import CardRejected, check_values, parse_card, render_answer
 from app.run_activity import list_activity
 from app.session import (
     end_account_session,
@@ -115,6 +117,8 @@ _CONTINUE = "Sign in to continue."
 _NAME = "Enter a name, up to 40 characters."
 _NOT_FOUND = "Not found"
 _MESSAGE = "Enter a message."
+_CARD_ANSWER = "Answer the card with its values."
+_CARD_CLOSED = "This card can no longer be answered."
 _NOT_DELETED = "The account could not be deleted. Try again."
 _FOREIGN = "This request did not come from Folio."
 _LOCAL_ORIGIN = "http://localhost:3000"
@@ -532,12 +536,22 @@ def _thread_view(
     if owner is None:
         return None
     item = _thread_item(thread)
+    cards = card_store.list_cards(connection, account_id, thread_id)
+    states = card_store.card_states(messages, cards)
+    shown: list[dict[str, object]] = []
+    for message in messages:
+        line: dict[str, object] = dict(_message_item(message))
+        card = cards.get(message[0])
+        if message[5] == "plan_card" and card is not None:
+            # Only a card message carries this. The body is the plan as plain text.
+            line["card"] = {"payload": card[0], "state": states[message[0]], "values": card[2]}
+        shown.append(line)
     return {
         "id": item["id"],
         "name": item["name"],
         "created_at": item["created_at"],
         "bot_id": str(owner[0]),
-        "messages": [_message_item(message) for message in messages],
+        "messages": shown,
     }
 
 
@@ -1261,6 +1275,67 @@ async def post_message(request: Request, thread_id: str) -> Response:
             )
     except ModelError as error:
         # The message names the tier and provider, and a key in it is already redacted.
+        _log.error("the model could not be opened: %s", error)
+        return _down()
+    except Exception:
+        return _down()
+    if started == OLDER:
+        return _error(409, OLDER)
+    if isinstance(started, str):
+        return _error(403, started)
+    if started is None:
+        return _error(404, _NOT_FOUND)
+    return StreamingResponse(
+        started.events(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache"},
+    )
+
+
+@app.post("/threads/{thread_id}/cards/{message_id}/answer")
+async def answer_card(request: Request, thread_id: str, message_id: str) -> Response:
+    opened = _open_account(request)
+    if isinstance(opened, JSONResponse):
+        return opened
+    session_id, account_id = opened
+    parsed = _parse_uuid(thread_id)
+    card_id = _parse_uuid(message_id)
+    if parsed is None or card_id is None:
+        return _error(404, _NOT_FOUND)
+    try:
+        body = await request.json()
+    except Exception:
+        body = None
+    if not isinstance(body, dict) or not isinstance(body.get("values"), dict):
+        return _error(400, _CARD_ANSWER)
+    zone = body.get("time_zone")
+    time_zone = zone if isinstance(zone, str) else None
+    try:
+        with connect() as connection:
+            row = card_store.get_card(connection, account_id, parsed, card_id)
+            if row is None:
+                return _error(404, _NOT_FOUND)
+            try:
+                card = parse_card(row[0])
+            except CardRejected:
+                return _error(409, _CARD_CLOSED)
+            if row[1] != "open":
+                return _error(409, _CARD_CLOSED)
+            try:
+                values = check_values(card, body["values"])
+            except CardRejected:
+                return _error(400, _CARD_ANSWER)
+            text = render_answer(card, values)
+            # One statement decides: of two answers at once, one wins. The claim and the person
+            # message are one transaction, so a turn that cannot start leaves the card open.
+            if not card_store.claim(connection, account_id, parsed, card_id, values, text):
+                return _error(409, _CARD_CLOSED)
+            started = start_reply(
+                connection, session_id, account_id, parsed, text, open_model(), time_zone
+            )
+            if not isinstance(started, LiveReply):
+                connection.rollback()
+    except ModelError as error:
         _log.error("the model could not be opened: %s", error)
         return _down()
     except Exception:

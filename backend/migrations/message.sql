@@ -15,7 +15,8 @@ CREATE TABLE IF NOT EXISTS message (
     CONSTRAINT message_role_allowed CHECK (role IN ('person', 'assistant')),
     CONSTRAINT message_kind_allowed CHECK (
         kind IN (
-            'chat', 'question', 'result', 'failure', 'handoff_in', 'handoff_out', 'heartbeat'
+            'chat', 'question', 'result', 'failure', 'handoff_in', 'handoff_out', 'heartbeat',
+            'plan_card'
         )
     )
 );
@@ -23,3 +24,24 @@ CREATE TABLE IF NOT EXISTS message (
 CREATE INDEX IF NOT EXISTS message_thread_id_created_at
     ON message (thread_id, created_at);
 
+-- A table made before plan cards keeps the old list of kinds, so the check is replaced once. Safe
+-- to run again: it does nothing when the check already allows the plan card kind.
+DO $$
+BEGIN
+    IF EXISTS (
+        SELECT 1
+        FROM pg_constraint
+        WHERE conrelid = 'message'::regclass
+          AND conname = 'message_kind_allowed'
+          AND pg_get_constraintdef(oid) NOT LIKE '%''plan_card''%'
+    ) THEN
+        ALTER TABLE message DROP CONSTRAINT message_kind_allowed;
+        ALTER TABLE message ADD CONSTRAINT message_kind_allowed CHECK (
+            kind IN (
+                'chat', 'question', 'result', 'failure', 'handoff_in', 'handoff_out', 'heartbeat',
+                'plan_card'
+            )
+        );
+    END IF;
+END
+$$;

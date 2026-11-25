@@ -15,6 +15,8 @@ export const LIMITS = {
   allText: 3_000,
   options: 8,
   value: 500,
+  // All the text a person types into one card, so the confirmed plan stays inside 6,000 characters.
+  allValues: 1_500,
 } as const;
 
 export type Variant = "body" | "heading" | "caption";
@@ -219,6 +221,12 @@ function checkValue(comp: Comp, value: unknown): Value {
   return no(`${comp.id} takes no value`);
 }
 
+function typedTotal(values: Values): void {
+  let total = 0;
+  for (const value of Object.values(values)) if (typeof value === "string") total += value.length;
+  if (total > LIMITS.allValues) no("the values have too much text");
+}
+
 function inputs(components: Comp[]): Extract<Comp, { name: string }>[] {
   return components.filter((comp): comp is Extract<Comp, { name: string }> => "name" in comp);
 }
@@ -297,6 +305,7 @@ function build(input: unknown): Card {
     if (!(field.name in model)) no(`the data has no value for ${field.name}`);
     data[field.name] = checkValue(field, model[field.name]);
   }
+  typedTotal(data);
   return { components, root: "root", data };
 }
 
@@ -324,6 +333,7 @@ export function checkValues(card: Card, values: unknown): Values | null {
       if (!(field.name in values)) return null;
       checked[field.name] = checkValue(field, values[field.name]);
     }
+    typedTotal(checked);
     return checked;
   } catch {
     return null;
