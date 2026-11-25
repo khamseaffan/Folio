@@ -27,6 +27,7 @@ import {
   postSignIn,
   postSignOut,
   postStop,
+  streamCardAnswer,
   streamThreadMessage,
   streamThreadRetry,
   updateBot,
@@ -35,10 +36,13 @@ import {
   type ApiMessage,
   type Bot,
   type BotPatch,
+  type StreamResult,
   type Thread,
   type ThreadMessage,
   type ThreadWithMessages,
 } from "../lib/api";
+import dynamic from "next/dynamic";
+import type { Values } from "../lib/a2ui/card";
 import {
   completeEmailLink,
   currentIdToken,
@@ -142,6 +146,8 @@ function toolStatus(name: string): string {
       return "Saving a schedule";
     case "delete_schedule":
       return "Deleting a schedule";
+    case "show_research_plan":
+      return "Preparing the plan";
     case "start_research":
       return "Starting research";
     case "cancel_research":
@@ -336,6 +342,12 @@ function ReplyBubble({
 
 // Answers at least this long are shown as a reading card.
 const READING_MIN = 600;
+
+// The plan card code loads only when a thread holds a card. The plain text shows meanwhile.
+const PlanCard = dynamic(() => import("./a2ui/plan-card"), {
+  ssr: false,
+  loading: () => <p className="plan-plain">Loading the plan</p>,
+});
 
 const EVENT_KINDS = new Set(["handoff_in", "handoff_out", "heartbeat"]);
 
@@ -1073,7 +1085,39 @@ export function FolioApp() {
       sentFiles.length === 0
         ? typed
         : `${typed.trim() === "" ? "" : `${typed.trimEnd()}\n\n`}${referenceLine(sentFiles)}`;
+    // Show the message and the working dots now. They are undone if the server refuses the send.
     const threadId = openId;
+    setDraft("");
+    attach.clear();
+    await sendTurn(threadId, text, (signal, onOpen, onText, onTool) =>
+      streamThreadMessage(threadId, text, signal, onOpen, onText, onTool),
+    () => {
+      setDraft((current) => (current === "" ? typed : current));
+      attach.restore(sentFiles);
+    });
+  }
+
+  // The person confirms a plan card. The server turns the answer into a message and runs a turn.
+  async function answerCard(messageId: string, values: Values) {
+    if (openId === null || acting.current || pending || streaming) return;
+    if (!bots.some((bot) => bot.currentThreadId === openId)) return;
+    const threadId = openId;
+    await sendTurn(threadId, "Confirmed the plan.", (signal, onOpen, onText, onTool) =>
+      streamCardAnswer(threadId, messageId, values, signal, onOpen, onText, onTool),
+    undefined);
+  }
+
+  async function sendTurn(
+    threadId: string,
+    text: string,
+    stream: (
+      signal: AbortSignal,
+      onOpen: () => void,
+      onText: (chunk: string) => void,
+      onTool: (name: string) => void,
+    ) => Promise<StreamResult>,
+    onRefused: (() => void) | undefined,
+  ) {
     acting.current = true;
     const generation = ++requestGeneration.current;
     actingFor.current = generation;
@@ -1083,9 +1127,6 @@ export function FolioApp() {
     const personId = crypto.randomUUID();
     const assistantId = crypto.randomUUID();
     let opened = false;
-    // Show the message and the working dots now. They are undone if the server refuses the send.
-    setDraft("");
-    attach.clear();
     setMessages((current) => [
       ...current,
       {
@@ -1098,9 +1139,7 @@ export function FolioApp() {
     ]);
     setWorking(true);
     try {
-      const result = await streamThreadMessage(
-        threadId,
-        text,
+      const result = await stream(
         controller.signal,
         () => {
           if (requestGeneration.current !== generation) return;
@@ -1160,8 +1199,7 @@ export function FolioApp() {
       if (!opened) {
         // The server refused the send, so nothing was stored. Take the message back out.
         setMessages((current) => current.filter((message) => message.id !== personId));
-        setDraft((current) => (current === "" ? typed : current));
-        attach.restore(sentFiles);
+        onRefused?.();
       }
       setWorking(false);
       setToolLine(null);
@@ -1742,6 +1780,19 @@ export function FolioApp() {
                               botTone={toneFor(openBot?.id ?? speaker)}
                               toneOf={toneOfName}
                             />
+                          ) : message.card !== undefined ? (
+                            <div className="message reply plan" key={message.id}>
+                              <BotAvatar name={speaker} tone={speakerTone} size="sm" />
+                              <PlanCard
+                                card={message.card.card}
+                                state={message.card.state}
+                                answered={message.card.values}
+                                body={message.body}
+                                speaker={speaker}
+                                busy={pending || streaming}
+                                onSubmit={(values) => void answerCard(message.id, values)}
+                              />
+                            </div>
                           ) : message.kind === "failure" ? (
                             <div className="failure-row" key={message.id}>
                               <p className="failure-line">{message.body}</p>

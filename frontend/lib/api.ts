@@ -1,3 +1,8 @@
+import type { Values } from "./a2ui/card.ts";
+import { messageFrom, type ThreadMessage } from "./message";
+
+export type { ThreadMessage };
+
 export type Account = {
   email: string;
   display_name: string | null;
@@ -27,18 +32,6 @@ export type Bot = {
   currentThreadId: string;
   // True while a run of this bot is queued or working.
   working: boolean;
-};
-
-// Besides chat, failure and the other kinds, a thread holds inline lines: "handoff_in" (a
-// message from another bot), "handoff_out" (a message sent to another bot) and "heartbeat".
-export type ThreadMessage = {
-  id: string;
-  role: string;
-  kind: string;
-  body: string;
-  created_at: string;
-  // The other bot's name at the time, on a handoff line.
-  peerName?: string | null;
 };
 
 export type ThreadWithMessages = Thread & {
@@ -230,35 +223,6 @@ function threadFrom(body: unknown): Thread | null {
     latest_message_at:
       typeof body.latest_message_at === "string" ? body.latest_message_at : null,
     botId,
-  };
-}
-
-function messageFrom(body: unknown): ThreadMessage | null {
-  if (!isRecord(body)) return null;
-  const id = textField(body, "id");
-  const role = textField(body, "role");
-  const kind = textField(body, "kind");
-  const messageBody = textField(body, "body");
-  const createdAt = textField(body, "created_at");
-  if (
-    id === null ||
-    id === "" ||
-    role === null ||
-    kind === null ||
-    messageBody === null ||
-    createdAt === null
-  ) {
-    return null;
-  }
-  const peerName = body.peer_name;
-  if (peerName !== undefined && peerName !== null && typeof peerName !== "string") return null;
-  return {
-    id,
-    role,
-    kind,
-    body: messageBody,
-    created_at: createdAt,
-    ...(peerName === undefined ? {} : { peerName }),
   };
 }
 
@@ -547,7 +511,7 @@ function browserTimeZone(): string | null {
   }
 }
 
-function timeZoneBody(extra: Record<string, string>): string {
+function timeZoneBody(extra: Record<string, unknown>): string {
   const zone = browserTimeZone();
   return JSON.stringify(zone === null ? extra : { ...extra, time_zone: zone });
 }
@@ -563,6 +527,27 @@ export async function streamThreadMessage(
   return streamPost(
     `/threads/${encodeURIComponent(id)}/messages`,
     timeZoneBody({ text }),
+    signal,
+    onOpen,
+    onText,
+    onTool,
+  );
+}
+
+// The person confirms a plan card. The answer travels as the card's values; the server checks
+// them against the stored card and answers with the same stream as a message.
+export async function streamCardAnswer(
+  id: string,
+  messageId: string,
+  values: Values,
+  signal: AbortSignal,
+  onOpen: () => void,
+  onText: (chunk: string) => void,
+  onTool?: (name: string) => void,
+): Promise<StreamResult> {
+  return streamPost(
+    `/threads/${encodeURIComponent(id)}/cards/${encodeURIComponent(messageId)}/answer`,
+    timeZoneBody({ values }),
     signal,
     onOpen,
     onText,
