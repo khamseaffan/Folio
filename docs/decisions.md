@@ -65,9 +65,9 @@ The colors are a cherry blossom morning in front of Mount Fuji.
 
 A bot's other threads stay as older conversations, readable and deletable, because they hold real history. They are not writable. `schedule.thread_id` is an optional column that a thread's deletion clears, because a schedule fires into the bot's current thread. `run.bot_id`, `report.bot_id` and `usage.bot_id` are nullable, because deleting a bot clears the tag and keeps those rows.
 
-### Deploying bots
+### Deploying
 
-The order, and the short windows during a rolling deploy, are in `infra/README.md` under "Deploying bots".
+The order, and the short windows during a rolling deploy, are in `infra/README.md` under "Deploying".
 
 ### Open question
 

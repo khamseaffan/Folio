@@ -14,11 +14,11 @@ Read the plan before applying. CI only runs `terraform fmt -check` and `terrafor
 
 ## Schedules
 
-Three things run schedules. All of them are in `worker.tf`.
+Three things run schedules, handoffs, and heartbeats. All of them are in `worker.tf`.
 
 - `folio-worker` is a second Cloud Run service. It uses the same image as the API but starts `app.worker:app`. It is not public. Only the `folio-invoker` account may call it. A call can last up to 30 minutes.
-- `folio-runs` is a Cloud Tasks queue. The worker puts one task on it for each run. It tries a task up to 4 times and runs at most 3 at once.
-- `folio-tick` is a Cloud Scheduler job. It calls the worker's `/tick` route every minute.
+- `folio-runs` is a Cloud Tasks queue. The worker and the API put one task on it for each schedule, handoff, or heartbeat run. It tries a task up to 4 times and runs at most 3 at once.
+- `folio-tick` is a Cloud Scheduler job. It calls the worker's `/tick` route every minute. The tick fires due schedules, frees stuck runs, puts unqueued runs on the queue, and wakes due bots.
 
 `folio-invoker` is the account that Cloud Tasks and Cloud Scheduler call the worker as. It can do one thing: call the worker. The worker's own account, `folio-worker`, has the same secrets as the API, may put tasks on the queue, and may act as the invoker.
 
@@ -41,7 +41,7 @@ The AssemblyAI key (voice) is added the same way. Do it before the API deploys, 
 grep '^ASSEMBLYAI_API_KEY=' ../.env | cut -d= -f2- | gcloud secrets versions add assemblyai-api-key --data-file=-
 ```
 
-The Anthropic and Grok keys are added once by hand, in the same way. Do this before the next apply, because the api, worker, and research services bind both secrets and will fail to start while a secret has no version. The existing services are live, so the order matters:
+The Anthropic and Grok keys are added once by hand, in the same way. The api, worker, and research services bind both secrets and fail to start while a secret has no version, so on a project with live services the order matters:
 
 1. Make the secrets first: `terraform apply -target=google_secret_manager_secret.anthropic_api_key -target=google_secret_manager_secret.grok_ai_api_key`. A secret has to exist before it can get a value.
 2. Add a value to each, with the commands below.
@@ -77,15 +77,13 @@ The Tavily key is added once by hand, in the same way as the OpenAI key, so it n
 grep '^TAVILY_API_KEY=' ../.env | cut -d= -f2- | gcloud secrets versions add tavily-api-key --data-file=-
 ```
 
-## Deploying bots
+## Deploying
 
-The bots change added tables and columns and swapped some constraints. Nothing in `infra/` changes for it. The migration job runs `python -m app.migrate`, which holds the final table definitions and constraints and is safe to run again, on a new database or on one that already ran it. It has no backfill: every thread and schedule needs its bot, and the migration makes `thread.bot_id` and `schedule.bot_id` required, so it fails on a database where a row still lacks one.
+Nothing in `infra/` is specific to bots. The migration job runs `python -m app.migrate`, which holds the final table definitions and constraints and is safe to run again, on a new database or on one that already ran it. It has no backfill: every thread and schedule needs its bot, and the migration makes `thread.bot_id` and `schedule.bot_id` required, so it fails on a database where a row lacks one.
 
-The rollout used two steps, backend first and frontend after, and the compatibility code for it was removed once it was live. A deploy is now the ordinary one: merge to `main`, and the workflow runs the migration job and then deploys the worker, the API, and the research service, in that order. Keep that order.
+A deploy is a merge to `main`. The workflow runs the migration job and then deploys the worker, the API, and the research service, in that order. Keep that order.
 
-Things that still hold:
-
-1. **Worker before API.** The workflow deploys the worker before the API, so an old worker never runs a `handoff` run queued by the new API (it would run it without the "not from the person" label). While the worker rolls out, a new instance's tick can queue a `heartbeat` or `handoff` run that an old instance, still draining, picks up and runs without the rule. This ends when the old instances stop.
+1. **Worker before API.** The API queues `handoff` runs, so a worker that runs them must be live first. An old worker would run a handoff without the "not from the person" label. While the worker rolls out, a new instance's tick can queue a `heartbeat` or `handoff` run that an old instance, still draining, picks up and runs without the rule. That ends when the old instances stop.
 2. **The tick.** The heartbeat check has no timeout of its own on the light model client. The tick stops starting new wakes 40 seconds after the tick itself started, so the schedules and the recovery count toward the 40 seconds. The `folio-tick` job in `worker.tf` has `attempt_deadline = "120s"`, the 40 second budget plus one slow call.
 3. **Locks.** A migration that changes a constraint on `message`, `run`, or `usage` takes brief table locks. That is fine at the current size.
 
