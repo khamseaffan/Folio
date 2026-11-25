@@ -7,7 +7,7 @@
 - The product is for ongoing personal use. The submission checklist is the floor.
 - Chat with memory, research reports, scheduled runs, and files plus Drive are all required.
 - The two original features are long-term memory and the scheduled run.
-- This version and the later version are listed in `docs/product/mvp-mlp.md`.
+- What is built (the MVP) and what is not (the MLP) are listed in `docs/product/mvp-mlp.md`.
 
 ## Color
 
@@ -77,7 +77,7 @@ Whether to withhold the destructive operations from runs is for the person to de
 
 - A `handoff` run and a `heartbeat` run are not offered, and are refused as unknown, `delete_profile`, `delete_knowledge`, `delete_ability`, `delete_thread`, `share_note`, `make_note_private`, `share_ability`, and `make_ability_private`.
 - In those runs `write_knowledge`, `append_knowledge`, `edit_knowledge`, and `write_ability` change only the bot's own notes and abilities. A shared write, or a change to a shared note or ability, is refused. Shared notes can still be read.
-- A scheduled run is unchanged: the person set its task in the chat.
+- A scheduled run keeps every operation: the person set its task in the chat.
 - The prompts say it too: the handoff rule says never to copy the bot's own notes into a message to another bot unless the person asked, a received message is shown between begin and end markers on one JSON line in the run and in later turns, and a heartbeat task says it came from an automatic check over text that can include web pages and other bots' messages.
 
 To revert it, set `LIMIT_AUTONOMOUS_RUNS = False` in `backend/app/operations.py`. Handoff and heartbeat runs then get exactly what a scheduled run gets. The prompt wording stays.
