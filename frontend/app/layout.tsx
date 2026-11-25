@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
-import { Figtree } from "next/font/google";
+import { Figtree, Newsreader } from "next/font/google";
 import "./globals.css";
 import { THEME_SCRIPT } from "./theme-script";
 
@@ -11,6 +11,13 @@ const sans = Figtree({
   display: "swap",
 });
 
+const serif = Newsreader({
+  subsets: ["latin"],
+  weight: ["400", "500", "600"],
+  variable: "--font-serif",
+  display: "swap",
+});
+
 export const metadata: Metadata = {
   title: "Folio",
   description: "An assistant that keeps a record of your work.",
@@ -18,7 +25,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className={`${sans.variable} h-full`} data-theme="light" suppressHydrationWarning>
+    <html lang="en" className={`${sans.variable} ${serif.variable} h-full`} data-theme="light" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
       </head>
