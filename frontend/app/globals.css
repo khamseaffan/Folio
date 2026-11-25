@@ -2548,6 +2548,12 @@ to {
   text-underline-offset: 3px;
 }
 
+.integration-heading {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
 .integration-actions {
   display: flex;
   flex-wrap: wrap;

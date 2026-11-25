@@ -1,10 +1,6 @@
 "use client";
 
-import {
-  ArrowDownTrayIcon,
-  ArrowUpTrayIcon,
-  CloudArrowDownIcon,
-} from "@heroicons/react/24/outline";
+import { ArrowDownTrayIcon, ArrowUpTrayIcon } from "@heroicons/react/24/outline";
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type DragEvent } from "react";
 import {
   completeUpload,
@@ -19,6 +15,7 @@ import {
   type FileList,
   type ImportedFile,
 } from "../lib/api";
+import { DriveIcon } from "./drive-icon";
 import { startDriveConnect, useDriveImport } from "./drive-import";
 import { ACCEPT, refusal } from "./file-rules";
 import { formatBytes } from "./file-size";
@@ -286,7 +283,7 @@ export function Files({ onSignedOut, onDown, reloadKey, driveReturned = null }: 
             disabled={importer.busy}
             aria-busy={importer.busy}
           >
-            <CloudArrowDownIcon aria-hidden="true" />
+            <DriveIcon />
             {importer.busy ? "Importing" : "Import from Google Drive"}
           </button>
         </div>

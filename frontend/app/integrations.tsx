@@ -9,6 +9,7 @@ import {
   type DriveIntegration,
 } from "../lib/api";
 import { ConfirmDialog } from "./confirm-dialog";
+import { DriveIcon } from "./drive-icon";
 import { startDriveConnect } from "./drive-import";
 
 export type DriveReturn = "connected" | "failed";
@@ -108,7 +109,10 @@ export function Integrations({ returned, onSignedOut, onDown, onOpenFiles }: Pro
       </div>
 
       <section className="settings-section" aria-labelledby="integrations-drive">
-        <h3 id="integrations-drive">Google Drive</h3>
+        <h3 id="integrations-drive" className="integration-heading">
+          <DriveIcon size={20} />
+          Google Drive
+        </h3>
         {drive === null && loadError === null ? <p className="settings-note">One moment.</p> : null}
         {drive !== null && !drive.connected ? (
           <>
@@ -123,6 +127,7 @@ export function Integrations({ returned, onSignedOut, onDown, onOpenFiles }: Pro
                 className="settings-button"
                 onClick={() => startDriveConnect("integrations")}
               >
+                <DriveIcon />
                 Connect Google Drive
               </button>
             </div>
