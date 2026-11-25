@@ -1,6 +1,8 @@
 # MVP and MLP
 
-## MVP
+## MVP (built)
+
+Each item below exists in the code, except where an item says it is not built.
 
 1. A person has a private account.
 2. An account is created for khamseaffan@gmail.com or an address at sakana.ai. Any other email is refused at sign-in.
@@ -8,8 +10,8 @@
 4. The person sets a display name of 1 to 40 characters.
 5. The person can end a session. A session also ends after 24 hours of silence from the person and the assistant, and an account has at most two sessions.
 6. Deleting an account is immediate and cannot be restored. The usage rows, the token cap, and the stop for that email stay.
-7. Folio uses three model tiers, strong, standard, and light, that the admin maps to a model catalog in configuration. The person cannot choose a model. The defaults are OpenAI `gpt-6.1-sol`, `gpt-6.1-terra`, and `gpt-6-luna`. The call goes through a LangChain chat model. LangGraph is the loop. Tools, memory, and the graph stay the same.
-8. The person has bots, each one continuous conversation. A bot is created, renamed, and deleted by a control or by the agent when told. Older conversations can be read and deleted. Detail is in `docs/product/bots.md`.
+7. Folio uses three model tiers, strong, standard, and light, that the admin maps to a model catalog of OpenAI, Anthropic, and xAI models in configuration. The person cannot choose a model and sees only the running model in the research banner. The defaults are OpenAI `gpt-6.1-sol`, `gpt-6.1-terra`, and `gpt-6-luna`. The call goes through a LangChain chat model. LangGraph is the loop, and research is a graph of plan, research, and write.
+8. The person has bots, each one continuous conversation, with its own notes, abilities, schedules, an optional heartbeat, and `message_bot` handoff to the other bots. A bot is created, renamed, and deleted by a control or by the agent when told. Older conversations can be read and deleted. Detail is in `docs/product/bots.md`.
 9. A message has no length limit, and a call includes the newest blocks that fit, including the latest 10 person blocks and the latest 10 assistant blocks.
 10. A reply streams, the person can stop it, and the partial reply is kept.
 11. Knowledge is English Markdown files, a bot's own profile.md and the shared profile.md are included in every model call, and a search opens at most five other files.
@@ -24,21 +26,24 @@
 20. Uploads and task files stop at 5 GB, and knowledge files and Drive copies sit outside that count.
 21. The assistant writes the file the task needs, as Markdown, PDF, or another type, and the person can download it.
 22. A Drive import is one file the person picks, stored as a private read-only copy.
-23. Chrome on the worker reads pages, and a send on a website runs only after the person confirms that exact send. The card expires 24 hours after it appears.
+23. Chrome in the research service reads public pages. The send on a website, which runs only after the person confirms that exact send on a card that expires 24 hours after it appears, is not built.
 24. Speech is transcribed into the composer by the provider and model selected for that call. The starting model is AssemblyAI assemblyai-stt-3-7. The audio is discarded.
-25. The person sees token totals and the file byte count. The email stops at 10 million recorded tokens unless that cap is raised. The cap and the stop stay with the email.
+25. The person sees token totals and the file byte count. The email stops at 10 million recorded tokens unless the owner raises that cap in the database. The cap and the stop stay with the email. A screen for the owner to read usage, raise a cap, and stop an email is not built.
 26. The site opens on one public page. Sign-in opens chat, reports, files, a profile panel, and settings. The interface is English.
 27. A working or waiting run shows on the bot's row, a question or a failed run appears in that conversation, and two runs may write in that thread at the same time.
 28. When Postgres is unavailable, the app stops and says the system is down.
-29. A queued run is its own row and its id is the job id. A second delivery does not write a second result. A dead provider is retried three times, then the failed run stays on a dead letter queue for the developers.
+29. A queued run is its own row and its id is the job id. A second delivery does not write a second result. A dead provider is retried three times, then the failed run stays in the `run` table as the record for the developers.
 
-## MLP
+## MLP (not built)
 
-1. A later version lets one account have several named bots.
-2. A later version adds avatars, the Activity and Library panel, and A2UI (project 3).
-3. A later version searches threads and edits an earlier message.
-4. A later version lets the model write new code and run it in a sandbox.
-5. A later version runs a repeated form when code matches the site, the form, the allowed fields, and an expiry.
+Nothing below exists yet.
+
+1. Bot avatars, the Activity and Library panel, and A2UI (project 3).
+2. A bot that creates bots, a model chosen for each bot, and bots shared between people.
+3. Searching threads and editing an earlier message.
+4. The model writing new code and running it in a sandbox.
+5. A repeated form that runs when code matches the site, the form, the allowed fields, and an expiry.
 6. A later integration is another row: a connection on the account, a secret in Cloud KMS, and one or more tools.
-7. A later version exports an account's data.
-8. A later version groups accounts in an organization.
+7. Exporting an account's data.
+8. Grouping accounts in an organization.
+9. The browser task, the send on a website, and the owner screen named in the MVP items 23 and 25.

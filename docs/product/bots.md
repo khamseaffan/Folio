@@ -20,7 +20,7 @@ Deleting a bot asks first. It deletes the bot's threads and messages, its schedu
 
 ## Notes and abilities
 
-A bot has its own notes and abilities, and the account has shared ones. A bot sees its own and the shared ones. It never sees another bot's own. Shared is the pool the account had before bots: every note and ability from then is shared.
+A bot has its own notes and abilities, and the account has shared ones. A bot sees its own and the shared ones. It never sees another bot's own. Shared is the pool of the account: a note or ability with no bot belongs to every bot of the account.
 
 - A bot's `profile.md` and the shared `profile.md` are both included in every call of that bot. The shared one holds at most 20,000 characters. A bot's own holds at most 8,000.
 - A note or ability is made in the bot's own set unless the person says it is for everyone.
@@ -65,7 +65,7 @@ The heartbeat is checked on the once-a-minute tick that also fires schedules. De
 
 A run started by a schedule, a handoff, or a heartbeat never stops to ask a question. A send on a website waits for the person's confirmation, as the rule in `docs/product/confirmations.md` says; that send is not built yet.
 
-A handoff run and a heartbeat run are started by no person, so they cannot delete or share: `delete_profile`, `delete_knowledge`, `delete_ability`, `delete_thread`, `share_note`, `make_note_private`, `share_ability`, and `make_ability_private` are not offered to them. They write only the bot's own notes and abilities, never shared ones, and can still read the shared ones. A scheduled run keeps what it had. This is a default the person has not decided yet; `docs/decisions.md` says how to turn it off.
+A handoff run and a heartbeat run are started by no person, so they cannot delete or share: `delete_profile`, `delete_knowledge`, `delete_ability`, `delete_thread`, `share_note`, `make_note_private`, `share_ability`, and `make_ability_private` are not offered to them. They write only the bot's own notes and abilities, never shared ones, and can still read the shared ones. A scheduled run keeps what it had. Whether to withhold these operations from every kind of run is an open question for the person; `docs/decisions.md` holds it and says how to turn the rule off.
 
 ## What a bot remembers of its own work
 

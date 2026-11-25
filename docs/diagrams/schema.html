@@ -116,7 +116,7 @@
 <body>
   <main>
     <h1>Database schema</h1>
-    <p class="lede">Proposal, not approved. Crow's foot schema. Each box is an entity, and the rows inside it are its attributes. Click one for the rule on each attribute. No tables have been created.</p>
+    <p class="lede">Crow's foot schema of the tables in <code>backend/migrations</code>. Each box is an entity, and the rows inside it are its attributes. Click one for the rule on each attribute.</p>
     <p class="note">Every row carries account_id. Deleting the account removes the rows and the stored bytes. A source can also point at a file or a knowledge file, and a run can point at a message. Those keys are in the foreign key table.</p>
     <div class="stage">
       <svg id="map" class="map" role="img" aria-label="Crow's foot entity relationship diagram. Each box lists the entity and its attributes."></svg>
@@ -158,7 +158,7 @@
       <tbody id="key-rows"></tbody>
     </table>
     <p class="meta">On delete, set null clears the parent id and leaves account_id. account_id on a usage row is cleared only when the account is deleted.</p>
-    <p class="meta">A stored path is <code>accounts/{account_id}/.../{row id}/...</code>. A report file is <code>accounts/{account_id}/reports/{report_id}/{filename}</code>. The knowledge text is the row. The report text is the row, and the file at its path is the download. Report bytes sit outside the 5 GB upload and task-file count. On this machine the prefix is a directory, not Cloud Storage.</p>
+    <p class="meta">A stored path is <code>accounts/{account_id}/.../{row id}/...</code>. A report file is <code>accounts/{account_id}/reports/{report_id}/{filename}</code>. The knowledge text is the row. The report text is the row, and the file at its path is the download. Report bytes sit outside the 5 GB upload and task-file count. In local development the prefix is a directory, not Cloud Storage.</p>
     <h2>All attributes</h2>
     <div id="catalog"></div>
   </main>
@@ -191,7 +191,7 @@
         attrs: [
           attr("email", "text", "yes", "PK", "Stored in lowercase."),
           attr("token_cap", "bigint", "yes", "", "Default 10000000. Does not reset. A new account for this email keeps it."),
-          attr("stopped", "boolean", "yes", "", "Default false. Set by khamseaffan@gmail.com. A new account for this email keeps it.")
+          attr("stopped", "boolean", "yes", "", "Default false. Set by the owner in the database. A new account for this email keeps it.")
         ]
       },
       {
@@ -220,32 +220,36 @@
         ]
       },
       {
-        id: "browser_cookie", name: "browser_cookie", x: 250, y: 212, pk: "account_id, site", group: "Identity",
-        blurb: "Cookies kept between browser tasks for one account and one site.",
-        indexes: "Primary key is account_id and site.",
+        id: "bot", name: "bot", x: 24, y: 420, pk: "id", group: "Conversation",
+        blurb: "A member of the person's team: a name, a job, one continuous conversation, and an optional heartbeat. Deleting it deletes its threads, schedules, own notes, and own abilities, and clears the tag on its runs, reports, and usage. The last bot of an account cannot be deleted.",
+        indexes: "Unique on id and account_id. Unique on account_id and lower(name). Index on account_id and created_at. Index on heartbeat_next_at where a heartbeat is set.",
         attrs: [
-          attr("account_id", "uuid", "yes", "PK, FK"),
-          attr("site", "text", "yes", "PK"),
-          attr("cookies_wrapped", "bytea", "yes"),
-          attr("key_version", "text", "yes", "", "local on this machine."),
-          attr("updated_at", "timestamptz", "yes")
+          attr("id", "uuid", "yes", "PK"),
+          attr("account_id", "uuid", "yes", "FK"),
+          attr("name", "text", "yes", "", "1 to 40 characters, unique in the account when case is ignored."),
+          attr("job", "text", "yes", "", "At most 2,000 characters. May be empty."),
+          attr("heartbeat_every_minutes", "integer", "no", "", "Null means the heartbeat is off. 30, 60, 180, 360, 720, or 1440."),
+          attr("heartbeat_next_at", "timestamptz", "no", "", "When the tick next wakes this bot."),
+          attr("current_thread_id", "uuid", "no", "FK", "The bot's one continuous conversation. Cleared when that thread is deleted."),
+          attr("created_at", "timestamptz", "yes")
         ]
       },
       {
         id: "thread", name: "thread", x: 250, y: 276, pk: "id", group: "Conversation",
-        blurb: "A new thread is named New thread. Deleting it removes its messages, summary, and schedules.",
-        indexes: "Unique on id and account_id. Index on account_id and created_at.",
+        blurb: "One conversation of a bot. The bot's current thread is its one continuous conversation, and its other threads are older conversations. Deleting a thread removes its messages and summary and leaves the schedules.",
+        indexes: "Unique on id and account_id. Index on account_id and created_at. Index on bot_id.",
         attrs: [
           attr("id", "uuid", "yes", "PK"),
           attr("account_id", "uuid", "yes", "FK"),
-          attr("name", "text", "yes", "", "Default New thread."),
+          attr("bot_id", "uuid", "yes", "FK", "The bot this thread belongs to. Deleting the bot deletes the thread."),
+          attr("name", "text", "yes", "", "Default New thread. The current thread carries the bot's name."),
           attr("summary", "text", "no", "", "The person cannot see or edit it."),
           attr("created_at", "timestamptz", "yes")
         ]
       },
       {
         id: "message", name: "message", x: 490, y: 148, pk: "id", group: "Conversation",
-        blurb: "One Enter from the person, or one reply from the assistant. A run may also leave a question, a result, or a failure line.",
+        blurb: "One Enter from the person, or one reply from the assistant. A run may also leave a question, a result, or a failure line. A handoff and a heartbeat wake are plain lines.",
         indexes: "Unique on id and account_id. Index on thread_id and created_at. One question, one result, and one failure message per run.",
         attrs: [
           attr("id", "uuid", "yes", "PK"),
@@ -253,7 +257,8 @@
           attr("thread_id", "uuid", "yes", "FK"),
           attr("run_id", "uuid", "no", "FK", "Set when this block belongs to a run."),
           attr("role", "text", "yes", "", "person or assistant."),
-          attr("kind", "text", "yes", "", "chat, question, result, or failure."),
+          attr("kind", "text", "yes", "", "chat, question, result, failure, handoff_in, handoff_out, or heartbeat."),
+          attr("peer_name", "text", "no", "", "The other bot's name at the time of a handoff line, so it survives a rename or a delete."),
           attr("body", "text", "yes", "", "No length limit."),
           attr("created_at", "timestamptz", "yes")
         ]
@@ -261,11 +266,12 @@
       {
         id: "schedule", name: "schedule", x: 490, y: 276, pk: "id", group: "Work",
         blurb: "The task, the person's words for when, and the next time the agent set. Code fires at that time and does not parse the words.",
-        indexes: "Unique on id and account_id. Index on next_run_at where it is set. Deleting the thread deletes the schedule.",
+        indexes: "Unique on id and account_id. Index on next_run_at where it is set. Index on bot_id. Deleting the bot deletes the schedule. Deleting the thread clears thread_id and keeps the schedule.",
         attrs: [
           attr("id", "uuid", "yes", "PK"),
           attr("account_id", "uuid", "yes", "FK"),
-          attr("thread_id", "uuid", "yes", "FK"),
+          attr("bot_id", "uuid", "yes", "FK", "The bot that owns the schedule. It fires into that bot's current thread."),
+          attr("thread_id", "uuid", "no", "FK", "Cleared when the thread is deleted."),
           attr("task", "text", "yes"),
           attr("when_text", "text", "yes", "", "What the person said."),
           attr("next_run_at", "timestamptz", "no", "", "Null means it does not fire."),
@@ -274,35 +280,21 @@
         ]
       },
       {
-        id: "confirmation", name: "confirmation", x: 490, y: 404, pk: "id", group: "Work",
-        blurb: "One card for one send on a website. The person's words are stored as the reason. Those words do not authorize the send.",
-        indexes: "Index on account_id where used_at is null.",
-        attrs: [
-          attr("id", "uuid", "yes", "PK"),
-          attr("account_id", "uuid", "yes", "FK"),
-          attr("thread_id", "uuid", "yes", "FK", "The card stays in the thread."),
-          attr("run_id", "uuid", "no", "FK"),
-          attr("site", "text", "yes"),
-          attr("fields", "jsonb", "yes", "", "Field names and values."),
-          attr("involves_money_or_personal", "boolean", "yes", "", "The model sets this. Code does not read the field text to decide it."),
-          attr("reason", "text", "yes", "", "The person's words."),
-          attr("created_at", "timestamptz", "yes"),
-          attr("expires_at", "timestamptz", "yes", "", "24 hours after the card appears."),
-          attr("used_at", "timestamptz", "no", "", "Set when that submit runs.")
-        ]
-      },
-      {
         id: "run", name: "run", x: 730, y: 212, pk: "id", group: "Work",
         blurb: "The job. Its id is the job id. delivered_at is set in the same transaction as the one result, so a second delivery writes nothing.",
-        indexes: "Unique on id and account_id. Index on status where queued. One queued, working, or waiting run per schedule.",
+        indexes: "Unique on id and account_id. Index on status where queued. Index on bot_id. One queued, working, or waiting run per schedule. Partial indexes on bot_id and created_at for handoff and heartbeat runs.",
         attrs: [
           attr("id", "uuid", "yes", "PK", "Also the queue job id."),
           attr("account_id", "uuid", "yes", "FK"),
           attr("thread_id", "uuid", "no", "FK", "Cleared when the thread is deleted. The run is cancelled if it was still in flight."),
           attr("schedule_id", "uuid", "no", "FK", "Cleared when the schedule is deleted."),
-          attr("kind", "text", "yes", "", "research, schedule, browser, or web."),
+          attr("bot_id", "uuid", "no", "FK", "The bot the run belongs to. Cleared when the bot is deleted."),
+          attr("from_bot_id", "uuid", "no", "FK", "The bot that handed the run over. Cleared when that bot is deleted."),
+          attr("depth", "integer", "yes", "", "Default 0. The number of handoffs the run came through."),
+          attr("kind", "text", "yes", "", "research, schedule, browser, web, handoff, or heartbeat."),
           attr("status", "text", "yes", "", "queued, working, waiting, ready, failed, cancelled, or dead."),
           attr("task", "text", "yes"),
+          attr("plan", "text", "no", "", "The confirmed plan of a research run."),
           attr("question", "text", "no", "", "Set while the run is waiting."),
           attr("work_ms", "integer", "yes", "", "Default 0. Time spent waiting is not included."),
           attr("attempt_count", "integer", "yes", "", "Default 0. A dead provider is tried once, then three more times."),
@@ -330,7 +322,8 @@
           attr("estimated", "boolean", "yes", "", "True when a reply was stopped and Folio counted the tokens itself. Never true together with usage_missing."),
           attr("message_id", "uuid", "no", "FK", "The assistant message, when the call is a chat turn."),
           attr("run_id", "uuid", "no", "FK"),
-          attr("operation", "text", "yes", "", "chat, research, schedule, transcription, or browser.")
+          attr("bot_id", "uuid", "no", "FK", "The bot whose call this is. Cleared when the bot is deleted."),
+          attr("operation", "text", "yes", "", "chat, research, schedule, transcription, browser, or heartbeat.")
         ]
       },
       {
@@ -341,6 +334,7 @@
           attr("id", "uuid", "yes", "PK"),
           attr("account_id", "uuid", "yes", "FK"),
           attr("thread_id", "uuid", "no", "FK", "Cleared when the thread is deleted. The report stays."),
+          attr("bot_id", "uuid", "no", "FK", "The bot that started the run. Cleared when the bot is deleted. The report stays."),
           attr("run_id", "uuid", "yes", "FK, unique", "One report for that run."),
           attr("name", "text", "yes"),
           attr("question", "text", "yes", "", "The question the run answered."),
@@ -369,12 +363,13 @@
       },
       {
         id: "knowledge_file", name: "knowledge_file", x: 250, y: 340, pk: "id", group: "Memory",
-        blurb: "Markdown memory. profile.md is one of these and is included in every model call. Deleting the profile deletes these rows and leaves abilities.",
-        indexes: "Unique on id and account_id. Unique account_id and name. English full-text index on body.",
+        blurb: "Markdown memory. A note belongs to one bot, or to no bot, which means it is shared by every bot of the account. A bot's own profile.md and the shared profile.md are included in every model call of that bot. Deleting the profile deletes the bot's own notes and the shared notes and leaves abilities.",
+        indexes: "Unique on id and account_id. Unique on account_id, bot_id (a null bot counts as one owner), and name. English full-text index on body.",
         attrs: [
           attr("id", "uuid", "yes", "PK"),
           attr("account_id", "uuid", "yes", "FK"),
-          attr("name", "text", "yes", "", "Unique per account. profile.md is the manner file."),
+          attr("bot_id", "uuid", "no", "FK", "Null means shared. Deleting the bot deletes its own notes."),
+          attr("name", "text", "yes", "", "Unique for one owner. profile.md is the manner file."),
           attr("body", "text", "yes", "", "Word search uses this text. The model reads the opened text."),
           attr("byte_size", "bigint", "yes"),
           attr("created_at", "timestamptz", "yes"),
@@ -383,11 +378,12 @@
       },
       {
         id: "ability", name: "ability", x: 250, y: 404, pk: "id", group: "Memory",
-        blurb: "A way of working the agent remembers. Deleting the profile does not remove it. Deleting the account does.",
-        indexes: "Index on account_id.",
+        blurb: "A way of working the agent remembers. It belongs to one bot, or to no bot, which means it is shared. Deleting the profile does not remove it. Deleting the bot removes its own abilities. Deleting the account removes all.",
+        indexes: "Index on account_id. Index on account_id and bot_id.",
         attrs: [
           attr("id", "uuid", "yes", "PK"),
           attr("account_id", "uuid", "yes", "FK"),
+          attr("bot_id", "uuid", "no", "FK", "Null means shared. Deleting the bot deletes its own abilities."),
           attr("name", "text", "yes"),
           attr("body", "text", "yes"),
           attr("created_at", "timestamptz", "yes"),
@@ -420,7 +416,8 @@
           attr("at", "timestamptz", "yes"),
           attr("kind", "text", "yes", "", "search, read, or skipped."),
           attr("text", "text", "yes", "", "What the run searched or read."),
-          attr("url", "text", "no", "", "The page address, when the line is about a page.")
+          attr("url", "text", "no", "", "The page address, when the line is about a page."),
+          attr("model", "text", "no", "", "The model that did this step, shown in the research banner.")
         ]
       }
     ];
@@ -429,28 +426,33 @@
       { from: "email_limit", to: "account", column: "email", card: "one", onDelete: "restrict", draw: "fan" },
       { from: "account", to: "session", column: "account_id", card: "many", onDelete: "cascade", draw: "fan" },
       { from: "account", to: "integration", column: "account_id", card: "many", onDelete: "cascade", draw: "fan" },
-      { from: "account", to: "browser_cookie", column: "account_id", card: "many", onDelete: "cascade", draw: "fan" },
       { from: "account", to: "thread", column: "account_id", card: "many", onDelete: "cascade", draw: "fan" },
       { from: "account", to: "knowledge_file", column: "account_id", card: "many", onDelete: "cascade", draw: "fan" },
       { from: "account", to: "ability", column: "account_id", card: "many", onDelete: "cascade", draw: "fan" },
       { from: "account", to: "file", column: "account_id", card: "many", onDelete: "cascade", draw: "fan" },
       { from: "account", to: "message", column: "account_id", card: "many", onDelete: "cascade", draw: "none" },
       { from: "account", to: "schedule", column: "account_id", card: "many", onDelete: "cascade", draw: "none" },
-      { from: "account", to: "confirmation", column: "account_id", card: "many", onDelete: "cascade", draw: "none" },
       { from: "account", to: "run", column: "account_id", card: "many", onDelete: "cascade", draw: "none" },
       { from: "account", to: "usage", column: "account_id", card: "many", onDelete: "set null", draw: "none" },
       { from: "account", to: "report", column: "account_id", card: "many", onDelete: "cascade", draw: "none" },
       { from: "account", to: "report_source", column: "account_id", card: "many", onDelete: "cascade", draw: "none" },
       { from: "account", to: "run_activity", column: "account_id", card: "many", onDelete: "cascade", draw: "none" },
+      { from: "account", to: "bot", column: "account_id", card: "many", onDelete: "cascade", draw: "fan" },
+      { from: "bot", to: "thread", column: "bot_id", card: "many", onDelete: "cascade", draw: "fan" },
+      { from: "bot", to: "schedule", column: "bot_id, account_id", card: "many", onDelete: "cascade", draw: "none" },
+      { from: "bot", to: "knowledge_file", column: "bot_id, account_id", card: "many", onDelete: "cascade", draw: "none" },
+      { from: "bot", to: "ability", column: "bot_id, account_id", card: "many", onDelete: "cascade", draw: "none" },
+      { from: "bot", to: "run", column: "bot_id, account_id", card: "many", onDelete: "set null", draw: "none" },
+      { from: "bot", to: "run", column: "from_bot_id, account_id", card: "many", onDelete: "set null", draw: "none" },
+      { from: "bot", to: "report", column: "bot_id, account_id", card: "many", onDelete: "set null", draw: "none" },
+      { from: "bot", to: "usage", column: "bot_id, account_id", card: "many", onDelete: "set null", draw: "none" },
       { from: "thread", to: "message", column: "thread_id, account_id", card: "many", onDelete: "cascade", draw: "fan" },
-      { from: "thread", to: "schedule", column: "thread_id, account_id", card: "many", onDelete: "cascade", draw: "fan" },
-      { from: "thread", to: "confirmation", column: "thread_id, account_id", card: "many", onDelete: "cascade", draw: "fan" },
+      { from: "thread", to: "schedule", column: "thread_id, account_id", card: "many", onDelete: "set null", draw: "fan" },
       { from: "thread", to: "run", column: "thread_id, account_id", card: "many", onDelete: "set null", draw: "none" },
       { from: "thread", to: "report", column: "thread_id, account_id", card: "many", onDelete: "set null", draw: "none" },
       { from: "schedule", to: "run", column: "schedule_id, account_id", card: "many", onDelete: "set null", draw: "fan" },
       { from: "run", to: "report", column: "run_id, account_id", card: "one", onDelete: "restrict", draw: "fan" },
       { from: "run", to: "message", column: "run_id, account_id", card: "many", onDelete: "set null", draw: "fan" },
-      { from: "run", to: "confirmation", column: "run_id, account_id", card: "many", onDelete: "set null", draw: "fan" },
       { from: "run", to: "usage", column: "run_id, account_id", card: "many", onDelete: "set null", draw: "fan" },
       { from: "run", to: "run_activity", column: "run_id, account_id", card: "many", onDelete: "cascade", draw: "fan" },
       { from: "message", to: "usage", column: "message_id, account_id", card: "many", onDelete: "set null", draw: "fan" },
@@ -498,14 +500,12 @@
       { from: "email_limit", to: "account", card: "01", axis: "h" },
       { from: "account", to: "session", card: "n", axis: "h" },
       { from: "account", to: "integration", card: "n", axis: "h" },
-      { from: "account", to: "browser_cookie", card: "n", axis: "h" },
       { from: "account", to: "thread", card: "n", axis: "h" },
       { from: "account", to: "knowledge_file", card: "n", axis: "h" },
       { from: "account", to: "ability", card: "n", axis: "h" },
       { from: "account", to: "file", card: "n", axis: "h" },
       { from: "thread", to: "message", card: "n", axis: "h" },
       { from: "thread", to: "schedule", card: "n", axis: "h" },
-      { from: "thread", to: "confirmation", card: "n", axis: "h" },
       { from: "schedule", to: "run", card: "n", axis: "h" },
       { from: "run", to: "report", card: "01", axis: "h" },
       { from: "run", to: "usage", card: "n", axis: "v" },
@@ -530,7 +530,7 @@
       }
 
       placeColumn(
-        ["email_limit", "session", "integration", "browser_cookie", "thread", "knowledge_file", "ability", "file"],
+        ["email_limit", "session", "integration", "bot", "thread", "knowledge_file", "ability", "file"],
         360,
         20
       );
@@ -542,7 +542,7 @@
       account.y = 20 + (columnBottom - 20 - account.h) / 2;
 
       const thread = byId("thread");
-      ["message", "schedule", "confirmation"].forEach(function (id) {
+      ["message", "schedule"].forEach(function (id) {
         const entity = byId(id);
         entity.w = BOX_W;
         entity.h = boxHeight(entity);
@@ -550,10 +550,8 @@
       });
       const schedule = byId("schedule");
       const message = byId("message");
-      const confirmation = byId("confirmation");
       schedule.y = thread.y + thread.h / 2 - schedule.h / 2;
       message.y = schedule.y - 16 - message.h;
-      confirmation.y = schedule.y + schedule.h + 16;
 
       ["run", "usage"].forEach(function (id) {
         const entity = byId(id);

@@ -2,7 +2,7 @@
 
 The site opens on one public page. The person signs in from that page.
 
-Day one has chat, reports, files, a profile panel, integrations, and settings. The sidebar lists Chat, Reports, Files, Profile, Integrations, and Settings.
+The app has chat, reports, files, a profile panel, integrations, and settings. The sidebar lists Chat, Reports, Files, Profile, Integrations, and Settings.
 
 Chat is the bot list and the open bot's conversation. The sidebar lists the bots, each with a status mark while a run of that bot is working or waiting, and a "+" that asks for a name and a job. Choosing a bot opens its one conversation. A bot's settings, from its row or the conversation header, hold its name, its job (at most 2,000 characters), its heartbeat (off, every 30 minutes, hourly, every 3, 6 or 12 hours, or daily), and delete, which asks first and says what goes. The last bot cannot be deleted. A bot that has older conversations lists them under its row. An older conversation opens read-only, with the message box off and a way back, and can be deleted. In a conversation, a message from another bot, a message sent to another bot, and a heartbeat wake are plain lines between the chat messages. A waiting question appears in that thread. Inside the thread the person sees the assistant's messages. While research runs, a banner above the message box shows the status and the current step. The message box has a paperclip. A file attached there is uploaded to Files, and the message names it so the assistant can open exactly that file. At most 5 files go with one message.
 
@@ -14,7 +14,7 @@ The profile panel opens from the top of the chat. It shows the selected bot's ow
 
 Integrations is its own page, directly below Profile. It holds Google Drive. The person can connect it, import one file, and disconnect it.
 
-Settings holds the display name, the sessions, and deleting the account. The token totals are shown there. `khamseaffan@gmail.com` also selects the platform provider and model there. Another account does not see that control.
+Settings holds the display name, the sessions, and deleting the account. The token totals are shown there. No account selects the provider or the model.
 
 In a wide window the thread and the profile panel sit side by side. A narrow window remains usable.
 

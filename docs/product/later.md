@@ -1,6 +1,10 @@
 # Later
 
-A later version adds bot avatars, the Activity and Library panel, and A2UI (project 3). Later versions may let a bot create bots, choose a model for each bot, and share bots between people. One email still holds one account.
+Nothing in this file is built. What exists is described in the other files of `docs/product/`.
+
+A later version builds the browser task, the send on a website with its confirmation card, and cookies kept between browser tasks (`docs/product/browser.md`, `docs/product/confirmations.md`). A later version adds an admin screen that reads usage, raises a cap, and stops an email.
+
+A later version adds bot avatars, the Activity and Library panel, and A2UI (project 3). Later versions may let a bot create bots, choose a model for each bot, and share bots between people. One email holds one account.
 
 A later version searches threads and edits an earlier message.
 

@@ -1,15 +1,17 @@
 # Browser
 
-Chrome runs on the Cloud Run worker. The browser kit is unnamed until the first browser task is built. The worker drives the browser.
+## Built
 
-Cookies are kept between tasks for the same account. They are envelope-encrypted with Cloud KMS and deleted with the account.
+Chrome runs in the research service (`folio-research`), whose image is the API image plus Chrome. Each page opens in a new empty context, so no cookie or sign-in carries from one page to the next. A research run opens public pages only, reads them, and never sends data. A page read needs no confirmation. Detail is in `docs/product/research.md`.
 
-The person can sign the browser into a site. A send on that site still requires the confirmation in `docs/product/confirmations.md`.
+The scheduled-run worker has no browser. It fetches a page with a plain request through the proxy that refuses private and metadata addresses. Detail is in `docs/product/schedules.md`.
 
-The person can watch a browser task they started. A schedule runs without them watching. When they are not watching, they see which pages were opened and the final message or report.
+The person watches a research run in the progress banner, and sees the searches and pages it read. A run has no time limit beyond the 30 minutes in `docs/product/research.md`. Page text goes to the model, and those calls count toward the token cap in `docs/product/models.md`.
 
-There is no list of sites the browser may not open, and no list of sites that skip a confirmation. A page read needs no confirmation.
+## Not built
 
-A browser task has no time limit of its own. Page text and screenshots go to the model, and those calls count toward the token cap in `docs/product/models.md`. The task stops when the person tells the agent to stop it, or when the account reaches that cap. A worker crash during a browser task is told in the thread. Detail is in `docs/product/failure.md`.
-
-An account may run more than one browser task at a time. Two tasks may open different sites together. Two tasks may not drive the same signed-in site at the same time. The second task waits.
+- A browser task that drives a site for the person.
+- Cookies kept between tasks, encrypted with Cloud KMS.
+- Signing the browser into a site, and more than one browser task per account at a time.
+- A send on a website. The rule that governs it is in `docs/product/confirmations.md`.
+- A list of sites the browser may not open, or a list that skips a confirmation. Neither list is planned.

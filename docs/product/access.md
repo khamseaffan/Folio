@@ -18,4 +18,4 @@ Ending a session does not stop a running reply. The reply continues on the serve
 
 Deleting the account is immediate and cannot be restored. It removes the Firebase sign-in. Detail is in `docs/product/failure.md`.
 
-Accounts are personal. `khamseaffan@gmail.com` can open the usage tool, raise one email's token cap, and stop an email. The cap and the stop stay with that email after the account is deleted. That account cannot read another account's threads, files, or knowledge.
+Accounts are personal. The token cap and the stop belong to the email, in its `email_limit` row, and stay with that email after the account is deleted. The owner changes that row in the database. No screen or route raises a cap or stops an email. No account can read another account's threads, files, or knowledge.

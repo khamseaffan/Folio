@@ -12,10 +12,12 @@ flowchart LR
   sql["Cloud SQL"]
   storage["Cloud Storage"]
   kms["Cloud KMS"]
-  tasks["Cloud Tasks"]
-  scheduler["Cloud Scheduler"]
+  runs["Cloud Tasks folio-runs"]
+  researchq["Cloud Tasks folio-research"]
+  scheduler["Cloud Scheduler tick"]
   worker["Cloud Run worker"]
-  model["Model provider"]
+  research["Cloud Run research service"]
+  model["Model providers"]
   publicweb["Public web"]
 
   person -->|HTTPS| webapp
@@ -26,22 +28,30 @@ flowchart LR
   api -->|"read and write"| sql
   api -->|"file bytes"| storage
   api -->|"wrap key"| kms
-  api -->|enqueue| tasks
-  scheduler -->|"when due"| tasks
-  tasks -->|retry| worker
-  tasks -->|after three retries| dead["Dead letter queue"]
+  api -->|"handoff runs"| runs
+  api -->|"research runs"| researchq
+  scheduler -->|"every minute"| worker
+  worker -->|"schedule, handoff and heartbeat runs"| runs
+  worker -->|"research runs"| researchq
+  runs -->|"deliver, retry"| worker
+  researchq -->|"deliver, retry"| research
+  api -->|"chat turn"| model
   worker -->|model| model
-  worker -->|"when the task needs it"| publicweb
+  research -->|model| model
+  worker -->|"search and page fetch"| publicweb
+  research -->|"search and Chrome"| publicweb
   worker -->|"save result"| sql
+  research -->|"save report"| sql
 ```
 
 - Chat returns on the API request.
-- Research and scheduled runs go through the queue. A dead provider is retried three times after the first attempt. The failed run then stays on the dead letter queue.
-- Research and a scheduled run may read the public web when the task needs it.
+- Three services put runs on Cloud Tasks. The API puts handoff runs on `folio-runs` and research runs on `folio-research`. The worker puts the runs that the tick starts (schedules, heartbeat acts, recovered runs) and the handoffs that a run sends on `folio-runs`, and research runs on `folio-research`. The research service takes its runs from `folio-research`. Each queue tries a task up to four times and runs at most three at once.
+- A dead provider is retried three times after the first attempt. The failed run then stays in the `run` table with its status and attempt count. Cloud Tasks has no dead letter queue.
+- A scheduled run reads the public web with a plain request through the proxy. A research run reads it with Chrome in the research service.
 - A file prefix belongs to one account. The platform holds the model keys.
 - Vercel hosts the web app. Google Cloud holds data, jobs, keys, and the API. Terraform describes the Google Cloud resources. The website is the piece hosted outside Google Cloud.
 - Firebase Authentication holds the sign-in. Postgres holds the account. The database major is PostgreSQL 18. The API runs on Python 3.13.
-- GitHub Actions runs the checks and deploys the API to Cloud Run after each merge to main. Vercel builds the website from its GitHub connection. The browser calls one origin, and the website forwards `/api/*` to the API. The API reaches Cloud SQL on a private IP over Direct VPC egress, and verifies Firebase sign-ins with its own Google identity. Terraform in `infra/` describes Google Cloud and is applied by a person.
+- GitHub Actions runs the checks and deploys the worker, the API, and the research service to Cloud Run after each merge to main, in that order, after the migration job. Vercel builds the website from its GitHub connection. The browser calls one origin, and the website forwards `/api/*` to the API. The API reaches Cloud SQL on a private IP over Direct VPC egress, and verifies Firebase sign-ins with its own Google identity. Terraform in `infra/` describes Google Cloud and is applied by a person.
 
 ## Harness
 
@@ -67,9 +77,9 @@ flowchart LR
 ```
 
 - A gate is identity, authorization, the account, allowed ids, the schema, a repeated delivery, the source of a fact, and the caps and confirmations already written.
-- The tools are file read, file write, Drive-copy read, public web read, browser read, a send on a website, and knowledge search.
+- The tools are file list, read, write and delete, Drive-copy read, web search, public page read, knowledge search and edit, abilities, schedules, research and reports, bot management, and `message_bot`. A send on a website is not built.
 - Research is its own LangGraph graph of three nodes: plan, research, and write. The strong tier plans (for a scheduled run, and for a chat run whose model left out the optional plan) and writes the report, the standard tier searches and decides, and the light tier writes page digests. Each model call writes a usage record with its own provider and model.
-- Memory is the knowledge files, the abilities, and the thread. Knowledge search matches words and opens at most five files. A bot's own `profile.md` and the shared one are included in every call.
+- Memory is the knowledge files, the abilities, and the bot's conversation. Knowledge search matches words and opens at most five files. A bot's own `profile.md` and the shared one are included in every call.
 
 ## Bots
 
@@ -79,6 +89,6 @@ flowchart LR
 - The heartbeat is on the existing every-minute tick. The tick fires due schedules, frees stuck runs, requeues unqueued runs, and then wakes due bots one at a time until 40 seconds after the tick started. A wake is a light-tier call. An act is a `heartbeat` run on the queue.
 - A run's kind decides its tools. A `handoff` or `heartbeat` run is not offered the operations that delete or share, and writes only its bot's own notes and abilities (`LIMIT_AUTONOMOUS_RUNS` in `operations.py`). A schedule run has every operation a run has.
 - A chat turn's history holds the chat lines, the handoff lines, and the `result` and `heartbeat` lines, within the same token budget.
-- `GET /bots` is a plain read. Only a bot without a current thread (its thread was deleted) takes the repair path that locks rows.
+- `GET /bots` is a plain read. Only a bot without a current thread (its thread has been deleted) takes the repair path that locks rows.
 - Privacy between bots is enforced by the queries. A read of notes or abilities takes the bot id and returns only that bot's own rows and the shared ones.
-- Every thread and every schedule has a bot (`bot_id` is NOT NULL), and every module function that reads or writes notes, abilities or schedules takes the bot. A run, report or usage row keeps a null `bot_id` only after its bot was deleted. A bot is created at sign-up only, and the last bot of an account cannot be deleted, so an account always has one. The routes for notes, abilities and schedules need `?bot=`. The migration holds table definitions and constraints only, no backfill, and is safe to run again. The order of a deploy is in `infra/README.md`.
+- Every thread and every schedule has a bot (`bot_id` is NOT NULL), and every module function that reads or writes notes, abilities or schedules takes the bot. A run, report or usage row keeps a null `bot_id` only after its bot is deleted. The sign-up creates the bot "Folio", `POST /bots` creates others, and the last bot of an account cannot be deleted, so an account always has one. The routes for notes, abilities and schedules need `?bot=`. The migration holds table definitions and constraints only, with no backfill, and is safe to run again. The order of a deploy is in `infra/README.md`.

@@ -1,7 +1,7 @@
 # Agent rules
 
 - `Goal.md` is the requirement list.
-- `docs/decisions.md` holds the product decisions added after that list.
+- `docs/decisions.md` holds the product decisions beyond that list.
 - `docs/architecture.md` is the system diagram.
 - `docs/conventions.md` is how docs are written.
 
