@@ -408,14 +408,49 @@ function ActivityLineText({ line }: { line: ActivityLine }) {
 const TITLE_WAIT_MS = 3000;
 const ACTIVITY_POLL_MS = 5000;
 
+const DETAIL_MAX = 140;
+
+function shorten(text: string): string {
+  const flat = text.replace(/\s+/g, " ").trim();
+  return flat.length > DETAIL_MAX ? `${flat.slice(0, DETAIL_MAX - 1)}\u2026` : flat;
+}
+
+// What a run that writes no progress lines is doing, from the messages already in the thread.
+function workDetail(kind: string | null, messages: ThreadMessage[]): WorkDetail {
+  const last = (wanted: string) => {
+    for (let index = messages.length - 1; index >= 0; index -= 1) {
+      const message = messages[index];
+      if (message !== undefined && message.kind === wanted) return message;
+    }
+    return null;
+  };
+  if (kind === "handoff") {
+    const request = last("handoff_in");
+    const peer = request?.peerName ?? "another bot";
+    return {
+      title: `Working on a request from ${peer}`,
+      line: request === null ? null : shorten(request.body),
+    };
+  }
+  if (kind === "heartbeat") {
+    const wake = last("heartbeat");
+    return { title: "Working on its own task", line: wake === null ? null : shorten(wake.body) };
+  }
+  if (kind === "schedule") return { title: "Running a scheduled task", line: null };
+  if (kind === "research") return { title: "Research in progress", line: null };
+  return { title: "Working in the background", line: null };
+}
+
+type WorkDetail = { title: string; line: string | null };
+
 function WorkBanner({
   threadId,
   since,
-  kind,
+  detail,
 }: {
   threadId: string;
   since: string | null;
-  kind: string | null;
+  detail: WorkDetail;
 }) {
   const [now, setNow] = useState(() => Date.now());
   const [lines, setLines] = useState<ActivityLine[]>([]);
@@ -437,7 +472,7 @@ function WorkBanner({
       window.clearInterval(timer);
     };
   }, [threadId]);
-  const title = kind === "research" ? "Research in progress" : "Working in the background";
+  const title = detail.title;
   const latest = lines.length > 0 ? lines[lines.length - 1] : null;
   return (
     <div className="work-banner">
@@ -451,6 +486,9 @@ function WorkBanner({
           <p className="work-now">
             <ActivityText line={latest} />
           </p>
+        ) : null}
+        {!latest && detail.line !== null && open ? (
+          <p className="work-now">{detail.line}</p>
         ) : null}
       </div>
       <button
@@ -1686,7 +1724,7 @@ export function FolioApp() {
                       <WorkBanner
                         threadId={openThread.id}
                         since={openThread.working_since}
-                        kind={openThread.working_kind}
+                        detail={workDetail(openThread.working_kind, messages)}
                       />
                     ) : null}
                     {readOnly ? (
