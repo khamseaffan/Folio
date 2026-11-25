@@ -25,6 +25,7 @@ flowchart LR
   webapp -->|sign in| firebase
   webapp -->|calls| api
   drive -->|"read-only import"| api
+  api -->|"report saved by the person"| drive
   api -->|"read and write"| sql
   api -->|"file bytes"| storage
   api -->|"wrap key"| kms
