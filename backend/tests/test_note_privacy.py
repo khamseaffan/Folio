@@ -109,7 +109,7 @@ def _not_found(result) -> None:
 def ann_note(connection, account, bots) -> list[tuple[str, uuid.UUID | None, str]]:
     ann, _ = bots
     put_file(connection, account, "diet.md", "Ann eats plums every day.", ann)
-    put_file(connection, account, "shared.md", "Everyone knows this.")
+    put_file(connection, account, "shared.md", "Everyone knows this.", owner=None)
     return _notes(connection, account)
 
 
@@ -192,13 +192,13 @@ def test_delete_profile_deletes_the_callers_own_and_all_shared_notes(
     connection, account, bots
 ) -> None:
     ann, ben = bots
-    put_file(connection, account, PROFILE, "Shared profile.")
-    put_file(connection, account, "shared.md", "Shared note.")
+    put_file(connection, account, PROFILE, "Shared profile.", owner=None)
+    put_file(connection, account, "shared.md", "Shared note.", owner=None)
     put_file(connection, account, PROFILE, "Ann's profile.", ann)
     put_file(connection, account, "diet.md", "Ann eats plums.", ann)
     put_file(connection, account, PROFILE, "Ben's profile.", ben)
     put_file(connection, account, "ben.md", "Ben's note.", ben)
-    create_ability(connection, account, "Shared", "kind")
+    create_ability(connection, account, "Shared", "kind", owner=None)
     create_ability(connection, account, "AnnOnly", "brief", ann)
     create_ability(connection, account, "BenOnly", "loud", ben)
     abilities = _abilities(connection, account)
@@ -217,7 +217,7 @@ def test_delete_profile_deletes_the_callers_own_and_all_shared_notes(
 
 def test_a_vanished_thread_does_not_turn_writes_shared(connection, account, bots) -> None:
     ann, ben = bots
-    put_file(connection, account, "shared.md", "Shared note.")
+    put_file(connection, account, "shared.md", "Shared note.", owner=None)
     thread_id = connection.execute(
         "SELECT current_thread_id FROM bot WHERE id = %s", (ann,)
     ).fetchone()[0]
@@ -244,7 +244,7 @@ def test_research_memory_keeps_its_bot_after_the_thread_is_gone(connection, acco
     thread_id = connection.execute(
         "SELECT current_thread_id FROM bot WHERE id = %s", (ann,)
     ).fetchone()[0]
-    memory = research._memory_for(account, thread_id)
+    memory = research._memory_for(account, thread_id, ann)
     connection.execute("DELETE FROM thread WHERE id = %s", (thread_id,))
     listed = json.loads(memory(ToolCall("c", "list_knowledge", {})))
     assert [(item["name"], item["owner"]) for item in listed["files"]] == [("diet.md", "own")]
@@ -264,37 +264,12 @@ def test_make_private_as_another_bot_is_not_found(connection, account, bots, ann
     assert _notes(connection, account) == ann_note
 
 
-def test_route_style_calls_without_a_bot_never_see_a_private_note(
-    connection, account, bots, ann_note
-) -> None:
-    listed = _call(connection, account, None, "list_knowledge", {})
-    assert [(item["name"], item["owner"]) for item in listed["files"]] == [("shared.md", "shared")]
-    assert _call(connection, account, None, "search_knowledge", {"query": "plums"})["matches"] == []
-    _not_found(_call(connection, account, None, "read_knowledge", {"name": "diet.md"}))
-    _not_found(
-        _call(
-            connection,
-            account,
-            None,
-            "edit_knowledge",
-            {"name": "diet.md", "find": "plums", "replace": "x"},
-        )
-    )
-    _not_found(_call(connection, account, None, "delete_knowledge", {"name": "diet.md"}))
-    assert _call(connection, account, None, "delete_profile", {}) == {"ok": True, "deleted": 1}
-    assert _notes(connection, account) == [n for n in ann_note if n[1] is not None]
-    for name in ("share_note", "make_note_private"):
-        refused = _call(connection, account, None, name, {"name": "diet.md"})
-        assert refused["ok"] is False
-    assert _notes(connection, account) == [n for n in ann_note if n[1] is not None]
-
-
 # Notes: sharing, same names, and the profile limits.
 
 
 def test_a_shared_note_can_be_edited_by_any_bot(connection, account, bots) -> None:
     ann, ben = bots
-    put_file(connection, account, "trip.md", "Going to Kyoto.")
+    put_file(connection, account, "trip.md", "Going to Kyoto.", owner=None)
     edited = _call(
         connection,
         account,
@@ -343,7 +318,7 @@ def test_own_and_shared_notes_of_one_name_are_both_listed_and_own_wins(
     connection, account, bots
 ) -> None:
     ann, ben = bots
-    put_file(connection, account, "diet.md", "Shared diet.")
+    put_file(connection, account, "diet.md", "Shared diet.", owner=None)
     put_file(connection, account, "diet.md", "Ann's diet.", ann)
     listed = _call(connection, account, ann, "list_knowledge", {})["files"]
     assert sorted((item["name"], item["owner"]) for item in listed) == [
@@ -395,7 +370,7 @@ def test_share_and_make_private_move_a_note(connection, account, bots) -> None:
 
 def test_a_share_or_make_private_onto_a_taken_name_is_refused(connection, account, bots) -> None:
     ann, _ = bots
-    put_file(connection, account, "diet.md", "Shared.")
+    put_file(connection, account, "diet.md", "Shared.", owner=None)
     put_file(connection, account, "diet.md", "Ann's.", ann)
     before = _notes(connection, account)
     for name in ("share_note", "make_note_private"):
@@ -467,7 +442,7 @@ def test_shared_profile_keeps_its_20000_limit(connection, account, bots) -> None
 def ann_ability(connection, account, bots) -> uuid.UUID:
     ann, _ = bots
     made = create_ability(connection, account, "Tone", "Ann is brief.", ann)
-    create_ability(connection, account, "Shared", "Everyone is kind.")
+    create_ability(connection, account, "Shared", "Everyone is kind.", owner=None)
     return made[0]
 
 
@@ -552,7 +527,7 @@ def test_a_new_ability_is_private_unless_shared_is_true(connection, account, bot
 
 def test_a_shared_ability_can_be_changed_by_any_bot(connection, account, bots) -> None:
     ann, ben = bots
-    shared = create_ability(connection, account, "Tone", "Brief.")
+    shared = create_ability(connection, account, "Tone", "Brief.", owner=None)
     changed = _call(
         connection,
         account,
@@ -614,19 +589,8 @@ def test_a_thread_context_belongs_to_the_threads_bot(connection, account, bots) 
     assert [item["name"] for item in listed] == ["diet.md"]
 
 
-def test_a_thread_without_a_bot_falls_back_to_the_default_bot(connection, account, bots) -> None:
-    ann, _ = bots
-    folio = default_bot(connection, account)
-    thread_id = connection.execute(
-        "SELECT current_thread_id FROM bot WHERE id = %s", (ann,)
-    ).fetchone()[0]
-    connection.execute("UPDATE thread SET bot_id = NULL WHERE id = %s", (thread_id,))
-    assert thread_context(connection, account, thread_id).bot_id == folio[0]
-
-
-def test_a_missing_thread_reads_shared_notes_only(connection, account, bots) -> None:
-    assert thread_context(connection, account, uuid.uuid4()).bot_id is None
-    assert thread_context(connection, account, None).bot_id is None
+def test_a_missing_thread_has_no_context(connection, account, bots) -> None:
+    assert thread_context(connection, account, uuid.uuid4()) is None
 
 
 # Routes.
@@ -678,13 +642,13 @@ def signed_in(monkeypatch: pytest.MonkeyPatch) -> Iterator[dict[str, object]]:
             ann = create_bot(connection, account_id, "Ann")[0]
             ben = create_bot(connection, account_id, "Ben")[0]
             stranger_bot = create_bot(connection, other_id, "Ann")[0]
-            shared = put_file(connection, account_id, "a.md", "shared")
+            shared = put_file(connection, account_id, "a.md", "shared", owner=None)
             ann_note = put_file(connection, account_id, "diet.md", "Ann's diet.", ann)
             ben_note = put_file(connection, account_id, "ben.md", "Ben's note.", ben)
             folio = default_bot(connection, account_id)[0]
             folio_note = put_file(connection, account_id, "folio.md", "Folio's note.", folio)
-            stranger_note = put_file(connection, other_id, "stranger.md", "Not yours.")
-            create_ability(connection, account_id, "Shared", "kind")
+            stranger_note = put_file(connection, other_id, "stranger.md", "Not yours.", owner=None)
+            create_ability(connection, account_id, "Shared", "kind", owner=None)
             create_ability(connection, account_id, "AnnOnly", "brief", ann)
             create_ability(connection, account_id, "BenOnly", "loud", ben)
             create_ability(connection, account_id, "FolioOnly", "calm", folio)
@@ -748,40 +712,6 @@ def test_knowledge_route_with_another_accounts_bot_is_404(signed_in) -> None:
             refused = client.get(path)
             assert refused.status_code == 404, path
             assert refused.json() == {"error": "Not found"}
-
-
-def test_knowledge_route_with_no_bot_lists_the_default_bots_and_shared(signed_in) -> None:
-    client = signed_in["client"]
-    listed = client.get("/knowledge")
-    assert listed.status_code == 200
-    # Exactly these: Ann's and Ben's own notes and the other account's note never show.
-    assert [(item["name"], item["owner"]) for item in listed.json()] == [
-        ("a.md", "shared"),
-        ("folio.md", "Folio"),
-    ]
-    abilities = client.get("/abilities")
-    assert sorted((item["name"], item["owner"]) for item in abilities.json()) == [
-        ("FolioOnly", "Folio"),
-        ("Shared", "shared"),
-    ]
-    opened = client.get(f"/knowledge/{signed_in['shared']}")
-    assert opened.status_code == 200
-    assert opened.json()["owner"] == "shared"
-    own = client.get(f"/knowledge/{signed_in['folio_note']}")
-    assert own.status_code == 200
-    assert (own.json()["body"], own.json()["owner"]) == ("Folio's note.", "Folio")
-
-
-def test_a_non_default_bots_note_never_shows_without_a_bot(signed_in) -> None:
-    client = signed_in["client"]
-    names = {item["name"] for item in client.get("/knowledge").json()}
-    assert "diet.md" not in names and "ben.md" not in names and "stranger.md" not in names
-    abilities = {item["name"] for item in client.get("/abilities").json()}
-    assert "AnnOnly" not in abilities and "BenOnly" not in abilities
-    for note in (signed_in["ann_note"], signed_in["ben_note"], signed_in["stranger_note"]):
-        refused = client.get(f"/knowledge/{note}")
-        assert refused.status_code == 404
-        assert refused.json() == {"error": "Not found"}
 
 
 def test_a_bot_named_shared_is_told_apart_from_the_shared_pool(signed_in) -> None:

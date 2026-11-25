@@ -5,6 +5,7 @@ from collections.abc import Iterator
 import psycopg
 import pytest
 from app.account import delete_account, ensure_account
+from app.bot import bot_for_thread, default_bot
 from app.db import connect
 from app.knowledge_file import delete_file, put_file
 from app.report import apply as apply_report
@@ -54,8 +55,18 @@ def connection() -> Iterator[psycopg.Connection]:
 
 
 def _run(connection, account_id):
-    thread = create_thread(connection, account_id)
-    run = create_run(connection, account_id, thread[0], None, "research", "a question")
+    thread = create_thread(
+        connection, account_id, name=None, bot_id=default_bot(connection, account_id)[0]
+    )
+    run = create_run(
+        connection,
+        account_id,
+        thread[0],
+        None,
+        "research",
+        "a question",
+        bot_id=bot_for_thread(connection, account_id, thread[0])[0],
+    )
     assert run is not None
     return thread[0], run[0]
 
@@ -68,7 +79,7 @@ def _report(connection, account_id, name="Heat pumps", sources=(PAGE, OTHER)):
     thread_id, run_id = _run(connection, account_id)
     report = create_report(
         connection, account_id, run_id, thread_id, name, "Which is better?", "The body.",
-        "It stopped.", sources,
+        "It stopped.", sources, bot_id=default_bot(connection, account_id)[0],
     )  # fmt: skip
     assert report is not None
     return thread_id, run_id, report
@@ -124,7 +135,18 @@ def test_a_second_report_for_the_same_run_is_not_stored(connection, account):
     account_id, _ = account
     thread_id, run_id, report = _report(connection, account_id)
 
-    again = create_report(connection, account_id, run_id, thread_id, "Other", "q", "b", "n", [PAGE])
+    again = create_report(
+        connection,
+        account_id,
+        run_id,
+        thread_id,
+        "Other",
+        "q",
+        "b",
+        "n",
+        [PAGE],
+        bot_id=default_bot(connection, account_id)[0],
+    )
 
     assert again is None
     assert [row[0] for row in list_reports(connection, account_id)] == [report[0]]
@@ -158,7 +180,18 @@ def test_a_run_of_another_account_cannot_get_a_report(connection, account):
     try:
         _, run_id = _run(connection, account_id)
         with pytest.raises(psycopg.errors.ForeignKeyViolation):
-            create_report(connection, other_id, run_id, None, "n", "q", "b", "s", [PAGE])
+            create_report(
+                connection,
+                other_id,
+                run_id,
+                None,
+                "n",
+                "q",
+                "b",
+                "s",
+                [PAGE],
+                bot_id=default_bot(connection, other_id)[0],
+            )
     finally:
         _remove(other_id, other_email)
 
@@ -175,12 +208,12 @@ def test_deleting_the_thread_keeps_the_report(connection, account):
 
 def test_deleting_a_knowledge_file_keeps_the_source(connection, account):
     account_id, _ = account
-    stored = put_file(connection, account_id, "notes.md", "text")
+    stored = put_file(connection, account_id, "notes.md", "text", owner=None)
     file_source = NewSource("file", "notes.md", None, "background", stored[0])
     _, _, report = _report(connection, account_id, sources=[file_source])
     assert list_sources(connection, account_id, report[0])[0][5] == stored[0]
 
-    assert delete_file(connection, account_id, "notes.md") is True
+    assert delete_file(connection, account_id, "notes.md", owner=None) is True
 
     kept = list_sources(connection, account_id, report[0])
     assert kept == [(1, "file", "notes.md", None, "background", None)]
@@ -306,16 +339,25 @@ def test_a_report_is_tagged_with_the_bot_that_wrote_it(connection, account):
     assert tagged is not None
     _, other_run = _run(connection, account_id)
     plain = create_report(
-        connection, account_id, other_run, None, "Plain", "Which?", "Body.", "Stopped.", (PAGE,)
+        connection,
+        account_id,
+        other_run,
+        None,
+        "Plain",
+        "Which?",
+        "Body.",
+        "Stopped.",
+        (PAGE,),
+        bot_id=default_bot(connection, account_id)[0],
     )
     assert plain is not None
 
     assert tagged[12] == ann[0]
-    assert plain[12] is None
+    assert plain[12] == folio[0]
     assert get_report(connection, account_id, tagged[0])[12] == ann[0]
     assert {row[0]: row[12] for row in list_reports(connection, account_id)} == {
         tagged[0]: ann[0],
-        plain[0]: None,
+        plain[0]: folio[0],
     }
     assert folio[0] != ann[0]
 

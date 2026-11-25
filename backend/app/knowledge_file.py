@@ -43,12 +43,10 @@ def apply(connection: psycopg.Connection, force: bool = False) -> None:
 def list_files(
     connection: psycopg.Connection,
     account_id: uuid.UUID,
-    # COMPAT(bots): the default means no bot was given and reads the shared pool only; the
-    # cleanup change makes the viewer required.
-    viewer: uuid.UUID | None = None,
+    viewer: uuid.UUID,
 ) -> list[KnowledgeRow]:
     apply(connection)
-    # The viewer's own notes and the shared ones. A null viewer matches nothing private.
+    # The viewer's own notes and the shared ones.
     rows = connection.execute(
         f"""
         SELECT {_COLUMNS}
@@ -74,9 +72,7 @@ def get_file(
     connection: psycopg.Connection,
     account_id: uuid.UUID,
     name: str,
-    # COMPAT(bots): the default means no bot was given and reads the shared note only; the
-    # cleanup change makes the viewer required.
-    viewer: uuid.UUID | None = None,
+    viewer: uuid.UUID,
     lock: bool = False,
 ) -> KnowledgeRow | None:
     apply(connection)
@@ -98,13 +94,28 @@ def get_file(
     ).fetchone()
 
 
+def get_shared_file(
+    connection: psycopg.Connection, account_id: uuid.UUID, name: str
+) -> KnowledgeRow | None:
+    """The shared note of that name, which every bot of the account can read."""
+    apply(connection)
+    return connection.execute(
+        f"""
+        SELECT {_COLUMNS}
+        FROM knowledge_file
+        WHERE account_id = %s
+          AND name = %s
+          AND bot_id IS NULL
+        """,  # noqa: S608
+        (account_id, name),
+    ).fetchone()
+
+
 def get_file_by_id(
     connection: psycopg.Connection,
     account_id: uuid.UUID,
     file_id: uuid.UUID,
-    # COMPAT(bots): the default means no bot was given and reads the shared note only; the
-    # cleanup change makes the viewer required.
-    viewer: uuid.UUID | None = None,
+    viewer: uuid.UUID,
 ) -> KnowledgeRow | None:
     apply(connection)
     return connection.execute(
@@ -124,9 +135,7 @@ def put_file(
     account_id: uuid.UUID,
     name: str,
     body: str,
-    # COMPAT(bots): the default means no bot was given and writes the shared note; the cleanup
-    # change makes the owner required.
-    owner: uuid.UUID | None = None,
+    owner: uuid.UUID | None,
 ) -> KnowledgeRow:
     apply(connection)
     stored = connection.execute(
@@ -148,9 +157,7 @@ def delete_file(
     connection: psycopg.Connection,
     account_id: uuid.UUID,
     name: str,
-    # COMPAT(bots): the default means no bot was given and deletes the shared note; the cleanup
-    # change makes the owner required.
-    owner: uuid.UUID | None = None,
+    owner: uuid.UUID | None,
 ) -> bool:
     apply(connection)
     # Only the owner's own note goes, never another owner's note of the same name.
@@ -256,9 +263,7 @@ def search_files(
     connection: psycopg.Connection,
     account_id: uuid.UUID,
     query: str,
-    # COMPAT(bots): the default means no bot was given and searches the shared notes only; the
-    # cleanup change makes the viewer required.
-    viewer: uuid.UUID | None = None,
+    viewer: uuid.UUID,
     limit: int = 5,
 ) -> list[tuple[str, str]]:
     return [
@@ -271,9 +276,7 @@ def search_with_owner(
     connection: psycopg.Connection,
     account_id: uuid.UUID,
     query: str,
-    # COMPAT(bots): the default means no bot was given and searches the shared notes only; the
-    # cleanup change makes the viewer required.
-    viewer: uuid.UUID | None = None,
+    viewer: uuid.UUID,
     limit: int = 5,
 ) -> list[tuple[str, str, uuid.UUID | None]]:
     """Like search_files, with the owner of each match (None means shared)."""

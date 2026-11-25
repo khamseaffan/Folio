@@ -7,6 +7,7 @@ from datetime import UTC, datetime, timedelta
 import psycopg
 import pytest
 from app.account import ensure_account
+from app.bot import bot_for_thread, default_bot
 from app.browser import FakePageOpener, Link, OpenedPage, PageError
 from app.db import connect
 from app.http_page import HttpPageOpener
@@ -67,12 +68,28 @@ def no_real_web(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def _run(connection, account_id, task=TASK):
-    thread = create_thread(connection, account_id)
+    thread = create_thread(
+        connection, account_id, name=None, bot_id=default_bot(connection, account_id)[0]
+    )
     made = create_schedule(
-        connection, account_id, thread[0], task, "hourly, UTC", datetime.now(UTC) + timedelta(2)
+        connection,
+        account_id,
+        thread[0],
+        task,
+        "hourly, UTC",
+        datetime.now(UTC) + timedelta(2),
+        bot_id=default_bot(connection, account_id)[0],
     )
     assert made is not None
-    run = create_run(connection, account_id, thread[0], made[0], "schedule", task)
+    run = create_run(
+        connection,
+        account_id,
+        thread[0],
+        made[0],
+        "schedule",
+        task,
+        bot_id=bot_for_thread(connection, account_id, thread[0])[0],
+    )
     assert run is not None
     return thread[0], run[0]
 
@@ -425,7 +442,7 @@ def test_a_task_that_never_uses_the_web_starts_nothing_and_bills_no_search(conne
 def test_the_run_line_allows_the_web_and_keeps_the_research_text(connection, account):
     account_id, _ = account
     _, run_id = _run(connection, account_id)
-    put_file(connection, account_id, PROFILE, "Prefers remote backend roles, Rust.")
+    put_file(connection, account_id, PROFILE, "Prefers remote backend roles, Rust.", owner=None)
 
     class Prompts(FakeModel):
         prompts: list[str] = []

@@ -4,6 +4,7 @@ from collections.abc import Iterator
 import psycopg
 import pytest
 from app.account import ensure_account
+from app.bot import bot_for_thread, default_bot
 from app.db import connect
 from app.run import create_run
 from app.run_activity import MAX_TEXT_CHARS, list_activity, record_activity
@@ -37,8 +38,18 @@ def connection() -> Iterator[psycopg.Connection]:
 
 
 def _run(connection, account_id):
-    thread = create_thread(connection, account_id)
-    run = create_run(connection, account_id, thread[0], None, "research", "question")
+    thread = create_thread(
+        connection, account_id, name=None, bot_id=default_bot(connection, account_id)[0]
+    )
+    run = create_run(
+        connection,
+        account_id,
+        thread[0],
+        None,
+        "research",
+        "question",
+        bot_id=bot_for_thread(connection, account_id, thread[0])[0],
+    )
     assert run is not None
     return run[0]
 

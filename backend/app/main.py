@@ -32,10 +32,9 @@ from app.bot import (
     HEARTBEAT_CHOICES,
     BotError,
     BotRow,
+    bot_for_thread,
     create_bot,
-    default_bot_or_repair,
     delete_bot,
-    ensure_default_bot,
     get_bot,
     list_bots,
     rename_bot,
@@ -97,7 +96,7 @@ from app.sign_in_proof import (
     verify_allowed_sign_in,
 )
 from app.storage import open_storage
-from app.thread import ThreadRow, get_thread, list_threads, list_threads_with_latest
+from app.thread import ThreadRow, get_thread, list_threads_with_latest
 from app.transcribe import open_transcriber
 from app.turn import NO_FAILURE, OLDER, start_reply, start_retry
 from app.usage import token_totals_for_email
@@ -521,32 +520,32 @@ def _thread_view(
     messages = list_messages(connection, account_id, thread_id)
     if messages is None:
         return None
+    owner = bot_for_thread(connection, account_id, thread_id)
+    if owner is None:
+        return None
     item = _thread_item(thread)
     return {
         "id": item["id"],
         "name": item["name"],
         "created_at": item["created_at"],
+        "bot_id": str(owner[0]),
         "messages": [_message_item(message) for message in messages],
     }
 
 
 def _operate(
     account_id: uuid.UUID,
+    thread_id: uuid.UUID,
     name: str,
     arguments: dict[str, object],
 ) -> dict[str, object] | JSONResponse:
+    """Run an operation for the route, acting as the bot the thread belongs to."""
     try:
         with connect() as connection:
-            # COMPAT(bots): a route call names no bot, so it acts as the account's default bot;
-            # the cleanup change passes the bot.
-            folio = default_bot_or_repair(connection, account_id)
-            result = operations.call(
-                connection,
-                account_id,
-                operations.Context(None, bot_id=folio[0]),
-                name,
-                arguments,
-            )
+            context = operations.thread_context(connection, account_id, thread_id)
+            if context is None:
+                return _error(404, _NOT_FOUND)
+            result = operations.call(connection, account_id, context, name, arguments)
     except Exception:
         return _down()
     if result.get("ok") is True:
@@ -566,13 +565,7 @@ def _viewer(
     connection: psycopg.Connection, account_id: uuid.UUID, raw: str | None
 ) -> tuple[uuid.UUID, str]:
     """The bot named by ?bot= and its name. A bot of another account is no bot at all."""
-    if raw is None:
-        # COMPAT(bots): the website passes ?bot= from Task 9; an old website still open during
-        # the rollout sends none and sees the default bot's notes and the shared ones. The
-        # cleanup change makes ?bot= required.
-        folio = default_bot_or_repair(connection, account_id)
-        return folio[0], folio[2]
-    parsed = _parse_uuid(raw)
+    parsed = _parse_uuid(raw) if raw is not None else None
     found = get_bot(connection, account_id, parsed) if parsed is not None else None
     if found is None:
         raise _NoSuchBot
@@ -711,17 +704,14 @@ def get_bots(request: Request) -> Response:
     _, account_id = opened
     try:
         with connect() as connection:
-            # Every tab polls this, so the usual answer is a plain read with no row lock. Only an
-            # account with no bot, or a bot without a current thread, takes the repair path,
-            # which locks rows and writes, and this connection commits it.
+            # Every tab polls this, so the usual answer is a plain read with no row lock. Only a
+            # bot without a current thread (its thread was deleted) takes the repair path, which
+            # locks rows and writes, and this connection commits it.
             rows = list_bots(connection, account_id)
-            if not rows or any(row[6] is None for row in rows):
-                ensure_default_bot(connection, account_id)
+            if any(row[6] is None for row in rows):
+                for row in rows:
+                    bot_current_thread(connection, account_id, row[0])
                 rows = list_bots(connection, account_id)
-                if any(row[6] is None for row in rows):
-                    for row in rows:
-                        bot_current_thread(connection, account_id, row[0])
-                    rows = list_bots(connection, account_id)
             working = run.bots_in_flight(connection, account_id)
     except Exception:
         return _down()
@@ -840,9 +830,7 @@ def get_threads(request: Request) -> Response:
                 "id": str(row[0]),
                 "name": row[1],
                 "created_at": row[2].isoformat(),
-                # The bot this thread belongs to; null for a thread made before bots, which is
-                # an older conversation of the default bot.
-                "bot_id": str(row[4]) if row[4] is not None else None,
+                "bot_id": str(row[4]),
                 "working": row[0] in working,
                 "working_since": working[row[0]][0].isoformat() if row[0] in working else None,
                 "working_kind": working[row[0]][1] if row[0] in working else None,
@@ -854,30 +842,17 @@ def get_threads(request: Request) -> Response:
 
 
 @app.get("/schedules")
-def get_schedules(request: Request) -> Response:
+def get_schedules(request: Request, bot: str | None = None) -> Response:
     opened = _open_account(request)
     if isinstance(opened, JSONResponse):
         return opened
     _, account_id = opened
     try:
         with connect() as connection:
-            # COMPAT(bots): the panel lists every bot's schedules until the interface is per bot.
-            rows = schedule.list_schedules(connection, account_id)
-            names = {row[0]: row[2] for row in list_threads(connection, account_id)}
-            # COMPAT(bots): the UI shows a schedule by bot from Task 9. Until then the panel needs
-            # a thread that is a string: the schedule's own while it exists, else its bot's
-            # current thread (which can be made again here), else an empty string.
-            shown: dict[uuid.UUID, tuple[str, str]] = {}
-            for row in rows:
-                if row[2] is not None:
-                    shown[row[0]] = (str(row[2]), names.get(row[2], ""))
-                    continue
-                current = (
-                    bot_current_thread(connection, account_id, row[8])
-                    if row[8] is not None
-                    else None
-                )
-                shown[row[0]] = (str(current[0]), current[2]) if current is not None else ("", "")
+            viewer, _ = _viewer(connection, account_id, bot)
+            rows = schedule.list_schedules(connection, account_id, viewer)
+    except _NoSuchBot:
+        return _error(404, _NOT_FOUND)
     except Exception:
         return _down()
     return JSONResponse(
@@ -887,8 +862,6 @@ def get_schedules(request: Request) -> Response:
                 "task": row[3],
                 "when_text": row[4],
                 "next_run_at": row[5].isoformat() if row[5] is not None else None,
-                "thread_id": shown[row[0]][0],
-                "thread_name": shown[row[0]][1],
             }
             for row in rows
         ]
@@ -1103,9 +1076,10 @@ def delete_thread(request: Request, thread_id: str) -> Response:
     if isinstance(opened, JSONResponse):
         return opened
     _, account_id = opened
-    if _parse_uuid(thread_id) is None:
+    parsed_thread = _parse_uuid(thread_id)
+    if parsed_thread is None:
         return _error(404, _NOT_FOUND)
-    result = _operate(account_id, "delete_thread", {"thread_id": thread_id})
+    result = _operate(account_id, parsed_thread, "delete_thread", {"thread_id": thread_id})
     if isinstance(result, JSONResponse):
         return result
     return Response(status_code=204)

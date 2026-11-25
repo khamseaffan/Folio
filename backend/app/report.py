@@ -61,8 +61,7 @@ def create_report(
     body: str,
     stop_note: str,
     sources: Sequence[NewSource],
-    # COMPAT(bots): None leaves the report untagged; the cleanup change requires a bot.
-    bot_id: uuid.UUID | None = None,
+    bot_id: uuid.UUID,
 ) -> ReportRow | None:
     # The caller holds the transaction, so the report and its sources commit together.
     apply_report_source(connection)

@@ -3,6 +3,7 @@ from collections.abc import Iterator
 
 import pytest
 from app.account import ensure_account
+from app.bot import bot_for_thread, default_bot
 from app.db import connect
 from app.main import app as public_app
 from app.run import create_run, finish_run
@@ -52,8 +53,18 @@ def test_a_thread_with_a_run_going_lists_what_it_has_done(account, monkeypatch) 
     account_id, email = account
     client = _signed_in(monkeypatch, email)
     with connect() as connection:
-        thread = create_thread(connection, account_id, "Heat pumps")
-        run = create_run(connection, account_id, thread[0], None, "research", "question")
+        thread = create_thread(
+            connection, account_id, "Heat pumps", bot_id=default_bot(connection, account_id)[0]
+        )
+        run = create_run(
+            connection,
+            account_id,
+            thread[0],
+            None,
+            "research",
+            "question",
+            bot_id=bot_for_thread(connection, account_id, thread[0])[0],
+        )
         assert run is not None
         record_activity(connection, account_id, run[0], "search", "heat pumps")
         record_activity(connection, account_id, run[0], "read", "Title A", "https://a.example/x")
@@ -77,7 +88,9 @@ def test_a_thread_with_nothing_running_lists_nothing(account, monkeypatch) -> No
     account_id, email = account
     client = _signed_in(monkeypatch, email)
     with connect() as connection:
-        thread = create_thread(connection, account_id, "Quiet")
+        thread = create_thread(
+            connection, account_id, "Quiet", bot_id=default_bot(connection, account_id)[0]
+        )
 
     response = client.get(f"/threads/{thread[0]}/activity")
 
@@ -89,8 +102,18 @@ def test_a_finished_run_no_longer_shows_its_lines(account, monkeypatch) -> None:
     account_id, email = account
     client = _signed_in(monkeypatch, email)
     with connect() as connection:
-        thread = create_thread(connection, account_id, "Done")
-        run = create_run(connection, account_id, thread[0], None, "research", "question")
+        thread = create_thread(
+            connection, account_id, "Done", bot_id=default_bot(connection, account_id)[0]
+        )
+        run = create_run(
+            connection,
+            account_id,
+            thread[0],
+            None,
+            "research",
+            "question",
+            bot_id=bot_for_thread(connection, account_id, thread[0])[0],
+        )
         assert run is not None
         record_activity(connection, account_id, run[0], "search", "old words")
         finish_run(connection, run[0], "ready", 1, True)
@@ -106,8 +129,18 @@ def test_another_accounts_thread_or_a_bad_id_is_not_found(account, monkeypatch) 
     try:
         client = _signed_in(monkeypatch, email)
         with connect() as connection:
-            theirs = create_thread(connection, other_id, "Theirs")
-            run = create_run(connection, other_id, theirs[0], None, "research", "q")
+            theirs = create_thread(
+                connection, other_id, "Theirs", bot_id=default_bot(connection, other_id)[0]
+            )
+            run = create_run(
+                connection,
+                other_id,
+                theirs[0],
+                None,
+                "research",
+                "q",
+                bot_id=bot_for_thread(connection, other_id, theirs[0])[0],
+            )
             assert run is not None
             record_activity(connection, other_id, run[0], "search", "private words")
 
@@ -125,8 +158,18 @@ def test_items_carry_the_model(account, monkeypatch) -> None:
     account_id, email = account
     client = _signed_in(monkeypatch, email)
     with connect() as connection:
-        thread = create_thread(connection, account_id, "Models")
-        run = create_run(connection, account_id, thread[0], None, "research", "question")
+        thread = create_thread(
+            connection, account_id, "Models", bot_id=default_bot(connection, account_id)[0]
+        )
+        run = create_run(
+            connection,
+            account_id,
+            thread[0],
+            None,
+            "research",
+            "question",
+            bot_id=bot_for_thread(connection, account_id, thread[0])[0],
+        )
         assert run is not None
         record_activity(connection, account_id, run[0], "search", "words")
         record_activity(connection, account_id, run[0], "read", "Title", None, "Haiku")
@@ -140,8 +183,18 @@ def test_plan_and_write_lines_are_listed_with_their_model(account, monkeypatch) 
     account_id, email = account
     client = _signed_in(monkeypatch, email)
     with connect() as connection:
-        thread = create_thread(connection, account_id, "Planning")
-        run = create_run(connection, account_id, thread[0], None, "research", "question")
+        thread = create_thread(
+            connection, account_id, "Planning", bot_id=default_bot(connection, account_id)[0]
+        )
+        run = create_run(
+            connection,
+            account_id,
+            thread[0],
+            None,
+            "research",
+            "question",
+            bot_id=bot_for_thread(connection, account_id, thread[0])[0],
+        )
         assert run is not None
         for kind, text in (("plan", "Planning the research"), ("write", "Writing the report")):
             record_activity(connection, account_id, run[0], kind, text, None, "Sol")

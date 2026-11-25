@@ -229,7 +229,7 @@ def send(
     if not body or len(body) > TEXT_LIMIT or not _storable(body):
         return BAD_TEXT
     # The account row is held first, the way every other account-wide write takes it (creating,
-    # renaming, deleting a bot, ensure_default_bot), and before any bot row, so two handoffs of
+    # renaming, deleting a bot), and before any bot row, so two handoffs of
     # one account are counted one after the other and the lock order is always account, then
     # bots. Both bots are then held in id order, so two bots messaging each other cannot deadlock.
     connection.execute("SELECT id FROM account WHERE id = %s FOR UPDATE", (account_id,))

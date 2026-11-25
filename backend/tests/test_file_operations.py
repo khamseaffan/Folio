@@ -6,6 +6,7 @@ import psycopg
 import pytest
 from app import operations
 from app.account import ensure_account
+from app.bot import default_bot
 from app.db import connect
 from app.file import begin_upload, complete_upload, get_file
 from app.file_reader import PART_CHARS
@@ -62,7 +63,14 @@ def _upload(connection, storage, account_id, name: str, data: bytes) -> uuid.UUI
 
 
 def _call(connection, account_id, name, arguments, in_run=False):
-    return call(connection, account_id, Context(None), name, arguments, in_run=in_run)
+    return call(
+        connection,
+        account_id,
+        Context(None, bot_id=default_bot(connection, account_id)[0]),
+        name,
+        arguments,
+        in_run=in_run,
+    )
 
 
 def test_the_three_tools_exist_and_scheduled_runs_cannot_delete() -> None:
@@ -217,7 +225,9 @@ def test_deleting_a_file_leaves_the_messages_that_mentioned_it(
     from app.thread import create_thread
 
     account_id, _ = account
-    thread = create_thread(connection, account_id, "t")
+    thread = create_thread(
+        connection, account_id, "t", bot_id=default_bot(connection, account_id)[0]
+    )
     file_id = _upload(connection, storage, account_id, "a.txt", b"hi")
     insert_message(connection, account_id, thread[0], "person", "chat", f"see file {file_id}")
     _call(connection, account_id, "delete_file", {"file_id": str(file_id)})

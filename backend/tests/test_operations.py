@@ -62,9 +62,15 @@ def connection() -> Iterator[psycopg.Connection]:
 
 def test_another_accounts_thread_is_not_found(connection, account, other) -> None:
     account_id, _ = account
-    theirs = create_thread(connection, other[0])
+    theirs = create_thread(
+        connection, other[0], name=None, bot_id=default_bot(connection, other[0])[0]
+    )
     deleted = call(
-        connection, account_id, Context(None), "delete_thread", {"thread_id": str(theirs[0])}
+        connection,
+        account_id,
+        Context(None, bot_id=default_bot(connection, account_id)[0]),
+        "delete_thread",
+        {"thread_id": str(theirs[0])},
     )
     assert deleted == {"ok": False, "code": "not_found", "error": NOT_FOUND}
     assert get_thread(connection, other[0], theirs[0])[2] == "New thread"
@@ -73,23 +79,45 @@ def test_another_accounts_thread_is_not_found(connection, account, other) -> Non
 def test_missing_thread_id_uses_the_context_thread(connection, account) -> None:
     account_id, _ = account
     # A thread with no bot is an older conversation, so it can be deleted.
-    thread = create_thread(connection, account_id)
-    result = call(connection, account_id, Context(thread[0]), "delete_thread", {})
+    thread = create_thread(
+        connection, account_id, name=None, bot_id=default_bot(connection, account_id)[0]
+    )
+    result = call(
+        connection,
+        account_id,
+        Context(thread[0], bot_id=default_bot(connection, account_id)[0]),
+        "delete_thread",
+        {},
+    )
     assert result == {"ok": True, "thread_id": str(thread[0])}
     assert get_thread(connection, account_id, thread[0]) is None
 
 
 def test_no_thread_id_and_no_context_is_not_found(connection, account) -> None:
     account_id, _ = account
-    deleted = call(connection, account_id, Context(None), "delete_thread", {})
+    deleted = call(
+        connection,
+        account_id,
+        Context(None, bot_id=default_bot(connection, account_id)[0]),
+        "delete_thread",
+        {},
+    )
     assert deleted["code"] == "not_found"
 
 
 def test_list_returns_only_this_accounts_threads(connection, account, other) -> None:
     account_id, _ = account
-    mine = create_thread(connection, account_id)
-    create_thread(connection, other[0])
-    result = call(connection, account_id, Context(None), "list_threads", {})
+    mine = create_thread(
+        connection, account_id, name=None, bot_id=default_bot(connection, account_id)[0]
+    )
+    create_thread(connection, other[0], name=None, bot_id=default_bot(connection, other[0])[0])
+    result = call(
+        connection,
+        account_id,
+        Context(None, bot_id=default_bot(connection, account_id)[0]),
+        "list_threads",
+        {},
+    )
     assert result["ok"] is True
     # Every account starts with Folio's own thread.
     own_folio = str(default_bot(connection, account_id)[6])
@@ -99,12 +127,18 @@ def test_list_returns_only_this_accounts_threads(connection, account, other) -> 
 
 def test_delete_removes_messages_and_keeps_usage(connection, account) -> None:
     account_id, email = account
-    thread = create_thread(connection, account_id)
+    thread = create_thread(
+        connection, account_id, name=None, bot_id=default_bot(connection, account_id)[0]
+    )
     message = insert_message(connection, account_id, thread[0], "assistant", "chat", "hi")
     assert message is not None
     usage = record_usage(connection, account_id, email, "chat", "openai", "m", 1, 2, 3, message[0])
     result = call(
-        connection, account_id, Context(None), "delete_thread", {"thread_id": str(thread[0])}
+        connection,
+        account_id,
+        Context(None, bot_id=default_bot(connection, account_id)[0]),
+        "delete_thread",
+        {"thread_id": str(thread[0])},
     )
     assert result == {"ok": True, "thread_id": str(thread[0])}
     assert get_thread(connection, account_id, thread[0]) is None
@@ -118,18 +152,44 @@ def test_delete_removes_messages_and_keeps_usage(connection, account) -> None:
 
 def test_delete_stops_a_reply_streaming_in_that_thread(connection, account, monkeypatch) -> None:
     account_id, _ = account
-    thread = create_thread(connection, account_id)
+    thread = create_thread(
+        connection, account_id, name=None, bot_id=default_bot(connection, account_id)[0]
+    )
     stopped: list[tuple[uuid.UUID, uuid.UUID]] = []
     monkeypatch.setattr(live, "stop_reply", lambda a, t: stopped.append((a, t)))
-    call(connection, account_id, Context(None), "delete_thread", {"thread_id": str(thread[0])})
+    call(
+        connection,
+        account_id,
+        Context(None, bot_id=default_bot(connection, account_id)[0]),
+        "delete_thread",
+        {"thread_id": str(thread[0])},
+    )
     assert stopped == [(account_id, thread[0])]
 
 
 def test_unknown_operation_and_bad_arguments(connection, account) -> None:
     account_id, _ = account
-    unknown = call(connection, account_id, Context(None), "drop_tables", {})
-    invalid = call(connection, account_id, Context(None), "delete_thread", {"thread_id": "nope"})
-    missing = call(connection, account_id, Context(None), "rename_bot", {})
+    unknown = call(
+        connection,
+        account_id,
+        Context(None, bot_id=default_bot(connection, account_id)[0]),
+        "drop_tables",
+        {},
+    )
+    invalid = call(
+        connection,
+        account_id,
+        Context(None, bot_id=default_bot(connection, account_id)[0]),
+        "delete_thread",
+        {"thread_id": "nope"},
+    )
+    missing = call(
+        connection,
+        account_id,
+        Context(None, bot_id=default_bot(connection, account_id)[0]),
+        "rename_bot",
+        {},
+    )
     assert unknown == {"ok": False, "code": "unknown", "error": UNKNOWN}
     assert invalid == {"ok": False, "code": "invalid", "error": BAD_INPUT}
     assert missing == {"ok": False, "code": "invalid", "error": BAD_INPUT}
@@ -202,14 +262,33 @@ def test_a_name_with_a_null_character_is_refused(connection, account) -> None:
     from app.run import create_run
 
     account_id, _ = account
-    run = create_run(connection, account_id, None, None, "research", "q")
+    run = create_run(
+        connection,
+        account_id,
+        None,
+        None,
+        "research",
+        "q",
+        bot_id=default_bot(connection, account_id)[0],
+    )
     assert run is not None
-    made = create_report(connection, account_id, run[0], None, "Tax", "Q?", "B.", "", [])
+    made = create_report(
+        connection,
+        account_id,
+        run[0],
+        None,
+        "Tax",
+        "Q?",
+        "B.",
+        "",
+        [],
+        bot_id=default_bot(connection, account_id)[0],
+    )
     assert made is not None
     renamed = call(
         connection,
         account_id,
-        Context(None),
+        Context(None, bot_id=default_bot(connection, account_id)[0]),
         "rename_report",
         {"report_id": str(made[0]), "name": "Tax\x00es"},
     )
@@ -226,8 +305,20 @@ def test_create_thread_and_rename_thread_are_not_agent_tools(connection, account
     before = connection.execute(
         "SELECT id, name FROM thread WHERE account_id = %s", (account_id,)
     ).fetchall()
-    created = call(connection, account_id, Context(current), "create_thread", {"name": "Trip"})
-    renamed = call(connection, account_id, Context(current), "rename_thread", {"name": "Trip"})
+    created = call(
+        connection,
+        account_id,
+        Context(current, bot_id=default_bot(connection, account_id)[0]),
+        "create_thread",
+        {"name": "Trip"},
+    )
+    renamed = call(
+        connection,
+        account_id,
+        Context(current, bot_id=default_bot(connection, account_id)[0]),
+        "rename_thread",
+        {"name": "Trip"},
+    )
     assert created == {"ok": False, "code": "unknown", "error": UNKNOWN}
     assert renamed == {"ok": False, "code": "unknown", "error": UNKNOWN}
     after = connection.execute(

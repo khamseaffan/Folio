@@ -11,6 +11,7 @@ from app.ability import (
     update_ability,
 )
 from app.account import ensure_account
+from app.bot import default_bot
 from app.db import connect
 
 
@@ -48,32 +49,74 @@ def connection() -> Iterator[psycopg.Connection]:
 
 def test_create_list_update_delete(connection, account) -> None:
     account_id, _ = account
-    first = create_ability(connection, account_id, "Summaries", "Give three bullets.")
-    second = create_ability(connection, account_id, "Tone", "Be brief.")
-    assert [row[0] for row in list_abilities(connection, account_id)] == [first[0], second[0]]
-    changed = update_ability(connection, account_id, first[0], "Summaries", "Give two bullets.")
+    first = create_ability(connection, account_id, "Summaries", "Give three bullets.", owner=None)
+    second = create_ability(connection, account_id, "Tone", "Be brief.", owner=None)
+    assert [
+        row[0]
+        for row in list_abilities(
+            connection, account_id, viewer=default_bot(connection, account_id)[0]
+        )
+    ] == [first[0], second[0]]
+    changed = update_ability(
+        connection,
+        account_id,
+        first[0],
+        "Summaries",
+        "Give two bullets.",
+        viewer=default_bot(connection, account_id)[0],
+    )
     assert changed is not None
     assert changed[0] == first[0]
     assert changed[3] == "Give two bullets."
     assert changed[5] >= first[5]
-    assert delete_ability(connection, account_id, first[0]) is True
-    assert delete_ability(connection, account_id, first[0]) is False
-    assert [row[0] for row in list_abilities(connection, account_id)] == [second[0]]
+    assert (
+        delete_ability(
+            connection, account_id, first[0], viewer=default_bot(connection, account_id)[0]
+        )
+        is True
+    )
+    assert (
+        delete_ability(
+            connection, account_id, first[0], viewer=default_bot(connection, account_id)[0]
+        )
+        is False
+    )
+    assert [
+        row[0]
+        for row in list_abilities(
+            connection, account_id, viewer=default_bot(connection, account_id)[0]
+        )
+    ] == [second[0]]
 
 
 def test_another_account_cannot_update_or_delete(connection, account, other) -> None:
     account_id, _ = account
-    mine = create_ability(connection, account_id, "Tone", "Be brief.")
-    assert update_ability(connection, other[0], mine[0], "Tone", "Be long.") is None
-    assert delete_ability(connection, other[0], mine[0]) is False
-    assert list_abilities(connection, other[0]) == []
-    assert list_abilities(connection, account_id) == [mine]
+    mine = create_ability(connection, account_id, "Tone", "Be brief.", owner=None)
+    assert (
+        update_ability(
+            connection,
+            other[0],
+            mine[0],
+            "Tone",
+            "Be long.",
+            viewer=default_bot(connection, other[0])[0],
+        )
+        is None
+    )
+    assert (
+        delete_ability(connection, other[0], mine[0], viewer=default_bot(connection, other[0])[0])
+        is False
+    )
+    assert list_abilities(connection, other[0], viewer=default_bot(connection, other[0])[0]) == []
+    assert list_abilities(
+        connection, account_id, viewer=default_bot(connection, account_id)[0]
+    ) == [mine]
 
 
 def test_deleting_the_account_removes_its_abilities(connection) -> None:
     account_id, email = _new_account()
     try:
-        create_ability(connection, account_id, "Tone", "Be brief.")
+        create_ability(connection, account_id, "Tone", "Be brief.", owner=None)
         connection.execute("DELETE FROM account WHERE id = %s", (account_id,))
         left = connection.execute(
             "SELECT count(*) FROM ability WHERE account_id = %s", (account_id,)

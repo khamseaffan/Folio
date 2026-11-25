@@ -71,11 +71,10 @@ def create_run(
     kind: str,
     task: str,
     plan: str | None = None,
-    # COMPAT(bots): None means no bot was named; the run then acts as its thread's bot, and the
-    # cleanup change makes the bot required.
-    bot_id: uuid.UUID | None = None,
     from_bot_id: uuid.UUID | None = None,
     depth: int = 0,
+    *,
+    bot_id: uuid.UUID,
 ) -> RunRow | None:
     apply(connection)
     # The unique index decides, so two ticks at once cannot both insert.
@@ -195,10 +194,8 @@ def cancel_bot_runs(
 ) -> int:
     """Cancel every queued or working run of a bot, of any kind, before the bot is deleted.
 
-    A run belongs to the bot it is tagged with, or, when it has no tag, to the bot of its thread.
+    A run belongs to the bot it is tagged with.
     """
-    # COMPAT(bots): the thread fallback serves runs made by old code with no tag; the cleanup
-    # change that makes run.bot_id required removes it.
     apply(connection)
     cancelled = connection.execute(
         """
@@ -206,11 +203,7 @@ def cancel_bot_runs(
         SET status = 'cancelled'
         WHERE account_id = %(account)s
           AND status IN ('queued', 'working')
-          AND COALESCE(
-                bot_id,
-                (SELECT t.bot_id FROM thread t
-                 WHERE t.id = run.thread_id AND t.account_id = run.account_id)
-              ) = %(bot)s
+          AND bot_id = %(bot)s
         RETURNING id
         """,
         {"account": account_id, "bot": bot_id},
@@ -220,16 +213,13 @@ def cancel_bot_runs(
 
 def bots_in_flight(connection: psycopg.Connection, account_id: uuid.UUID) -> set[uuid.UUID]:
     """The bots of the account that have a queued or working run, found in one query."""
-    # COMPAT(bots): the thread join serves runs made by old code with no tag; the cleanup change
-    # that makes run.bot_id required removes it.
     apply(connection)
     rows = connection.execute(
         """
-        SELECT DISTINCT COALESCE(ru.bot_id, t.bot_id)
-        FROM run ru
-        LEFT JOIN thread t ON t.id = ru.thread_id AND t.account_id = ru.account_id
-        WHERE ru.account_id = %s
-          AND ru.status IN ('queued', 'working')
+        SELECT DISTINCT bot_id
+        FROM run
+        WHERE account_id = %s
+          AND status IN ('queued', 'working')
         """,
         (account_id,),
     ).fetchall()

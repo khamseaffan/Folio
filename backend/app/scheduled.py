@@ -11,7 +11,7 @@ from app import handoff, heartbeat, operations
 from app.bot import BotContext, current_thread
 from app.browser import PageOpener
 from app.db import connect
-from app.knowledge_file import PROFILE, get_file
+from app.knowledge_file import PROFILE, get_shared_file
 from app.loop import stream_turn
 from app.message import insert_message
 from app.model import Block, Model, ModelSet, Reply, ToolCall, ToolOutput, open_model, open_models
@@ -31,7 +31,7 @@ from app.run import (
     start_attempt,
     stuck_runs,
 )
-from app.schedule import ScheduleRow, due_schedules, park_schedule, set_next_run
+from app.schedule import ScheduleRow, due_schedules, set_next_run
 from app.scheduled_web import MAX_PAGES, MAX_SEARCHES, ScheduledWeb
 from app.search import Search
 from app.thread import get_thread
@@ -148,18 +148,9 @@ def _record(
 
 
 def _fire(model: Model, schedule: ScheduleRow, counts: dict[str, int]) -> None:
-    schedule_id, account_id, thread_id, task, when_text, due_at = schedule[:6]
+    schedule_id, account_id, _, task, when_text, due_at = schedule[:6]
     bot_id = schedule[8]
     if due_at is None:
-        return
-    if bot_id is None and thread_id is None:
-        # COMPAT(bots): only a row made by old code after the migration can lack both; there is
-        # nowhere to run it, so it is parked (no next time) and counted as skipped once.
-        with connect() as connection:
-            parked = park_schedule(connection, schedule_id)
-        if parked:
-            counts["skipped"] += 1
-            _log.error("schedule %s has no bot and no thread, so it was parked", schedule_id)
         return
     with connect() as connection:
         state = _blocked(connection, account_id)
@@ -186,14 +177,12 @@ def _fire(model: Model, schedule: ScheduleRow, counts: dict[str, int]) -> None:
         if not set_next_run(connection, account_id, schedule_id, due_at, following):
             # Another tick took this occurrence.
             return
-        if bot_id is not None:
-            # A schedule fires into its bot's conversation as it is now. This can write, when
-            # the bot has lost its thread and gets a new one, so it runs in this transaction.
-            current = current_thread(connection, account_id, bot_id)
-            if current is not None:
-                thread_id = current[0]
-        # COMPAT(bots): a schedule with no bot (made by old code during a rollout) fires into
-        # its own thread; the cleanup change makes the bot required.
+        # A schedule fires into its bot's conversation as it is now. This can write, when the
+        # bot has lost its thread and gets a new one, so it runs in this transaction.
+        current = current_thread(connection, account_id, bot_id)
+        if current is None:
+            return
+        thread_id = current[0]
         new_run = create_run(
             connection, account_id, thread_id, schedule_id, "schedule", task, bot_id=bot_id
         )
@@ -308,7 +297,7 @@ def _answer(
     search: Search | None = None,
     opener: PageOpener | None = None,
     *,
-    bot_id: uuid.UUID | None,
+    bot_id: uuid.UUID,
     bot: BotContext | None,
     peer: str | None = None,
 ) -> tuple[str, list[Reply], bool]:
@@ -475,8 +464,9 @@ def _execute(
                     connection, account_id, thread_id, "person", "handoff_in", run[6], run_id,
                     peer_name=peer,
                 )  # fmt: skip
-        if blocked or thread is None:
-            # A stopped or capped account, or a thread that is gone, is not worth another try.
+        if blocked or thread is None or run[13] is None:
+            # A stopped or capped account, a thread that is gone, or a run whose bot was deleted
+            # is not worth another try.
             finish_run(connection, run_id, "cancelled", 0, False)
             if run[4] == "research" and thread is not None:
                 # A person who asked for research is told why it did not start.
@@ -484,11 +474,10 @@ def _execute(
                 _write_line(connection, account_id, thread_id, line, run_id)
             return "cancelled"
         display_name = profile = summary = bot = None
-        # COMPAT(bots): a run made by old code has no bot and acts as its thread's bot.
-        bot_id = run[13] or operations.thread_context(connection, account_id, thread_id).bot_id
+        bot_id = run[13]
         if run[4] != "research":
             display_name = _account(connection, account_id)[1]
-            profile_file = get_file(connection, account_id, PROFILE)
+            profile_file = get_shared_file(connection, account_id, PROFILE)
             profile = profile_file[3] if profile_file is not None else None
             bot = _bot_context(connection, account_id, bot_id)
             summary = thread[3]

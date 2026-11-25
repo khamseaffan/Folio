@@ -31,12 +31,10 @@ def apply(connection: psycopg.Connection, force: bool = False) -> None:
 def list_abilities(
     connection: psycopg.Connection,
     account_id: uuid.UUID,
-    # COMPAT(bots): the default means no bot was given and reads the shared pool only; the
-    # cleanup change makes the viewer required.
-    viewer: uuid.UUID | None = None,
+    viewer: uuid.UUID,
 ) -> list[AbilityRow]:
     apply(connection)
-    # The viewer's own abilities and the shared ones. A null viewer matches nothing private.
+    # The viewer's own abilities and the shared ones.
     rows = connection.execute(
         f"""
         SELECT {_COLUMNS}
@@ -55,9 +53,7 @@ def create_ability(
     account_id: uuid.UUID,
     name: str,
     body: str,
-    # COMPAT(bots): the default means no bot was given and writes a shared ability; the cleanup
-    # change makes the owner required.
-    owner: uuid.UUID | None = None,
+    owner: uuid.UUID | None,
 ) -> AbilityRow:
     apply(connection)
     created = connection.execute(
@@ -79,9 +75,7 @@ def update_ability(
     ability_id: uuid.UUID,
     name: str,
     body: str,
-    # COMPAT(bots): the default means no bot was given, so only a shared ability can change;
-    # the cleanup change makes the viewer required.
-    viewer: uuid.UUID | None = None,
+    viewer: uuid.UUID,
     *,
     # True when only the viewer's own ability may change, never a shared one.
     own_only: bool = False,
@@ -115,9 +109,7 @@ def delete_ability(
     connection: psycopg.Connection,
     account_id: uuid.UUID,
     ability_id: uuid.UUID,
-    # COMPAT(bots): the default means no bot was given, so only a shared ability can go; the
-    # cleanup change makes the viewer required.
-    viewer: uuid.UUID | None = None,
+    viewer: uuid.UUID,
 ) -> bool:
     apply(connection)
     deleted = connection.execute(

@@ -539,23 +539,6 @@ def test_a_finished_run_does_not_skip_a_wake(connection, account, enqueued):
     assert counts["heartbeat_slept"] == 1 and counts["heartbeat_skipped"] == 0
 
 
-def test_an_untagged_run_in_the_bots_thread_skips_its_wake(connection, account, enqueued):
-    # COMPAT(bots): a run made by old code has no bot and belongs to its thread's bot.
-    account_id, _ = account
-    folio = default_bot(connection, account_id)
-    thread = current_thread(connection, account_id, folio[0])
-    busy = create_run(connection, account_id, thread[0], None, "schedule", "old")
-    assert busy is not None
-    connection.execute("UPDATE run SET bot_id = NULL WHERE id = %s", (busy[0],))
-    _due(connection, account_id, folio[0])
-    light = _light(_act())
-
-    counts = _wake_all(light)
-
-    assert counts["heartbeat_skipped"] == 1
-    assert light.seen == []
-
-
 @pytest.mark.parametrize("limit", ["capped", "stopped"])
 def test_a_wake_is_skipped_for_a_capped_or_stopped_account(
     connection, account, other, enqueued, limit

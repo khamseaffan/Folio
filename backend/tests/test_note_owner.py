@@ -12,7 +12,7 @@ from app.ability import (
     update_ability,
 )
 from app.account import ensure_account
-from app.bot import create_bot
+from app.bot import create_bot, default_bot
 from app.db import connect
 from app.knowledge_file import (
     NoteConflict,
@@ -117,9 +117,19 @@ def test_viewer_none_sees_shared_only(connection, account, bots) -> None:
     ann, _ = bots
     shared = put_file(connection, account_id, "s.md", "shared words", None)
     put_file(connection, account_id, "p.md", "private words", ann)
-    assert list_files(connection, account_id) == [shared]
-    assert get_file(connection, account_id, "p.md") is None
-    assert [name for name, _ in search_files(connection, account_id, "words")] == ["s.md"]
+    assert list_files(connection, account_id, viewer=default_bot(connection, account_id)[0]) == [
+        shared
+    ]
+    assert (
+        get_file(connection, account_id, "p.md", viewer=default_bot(connection, account_id)[0])
+        is None
+    )
+    assert [
+        name
+        for name, _ in search_files(
+            connection, account_id, "words", viewer=default_bot(connection, account_id)[0]
+        )
+    ] == ["s.md"]
 
 
 def test_share_moves_a_private_note_to_shared(connection, account, bots) -> None:
@@ -184,7 +194,9 @@ def test_deleting_a_bot_deletes_its_private_notes_and_keeps_shared_ones(
     create_ability(connection, account_id, "Tone", "Brief.", ann)
     shared = put_file(connection, account_id, "s.md", "shared", None)
     connection.execute("DELETE FROM bot WHERE id = %s", (ann,))
-    assert list_files(connection, account_id) == [shared]
+    assert list_files(connection, account_id, viewer=default_bot(connection, account_id)[0]) == [
+        shared
+    ]
     left = connection.execute(
         "SELECT count(*) FROM ability WHERE account_id = %s", (account_id,)
     ).fetchone()
@@ -212,7 +224,12 @@ def test_an_ability_is_private_unless_shared(connection, account, bots) -> None:
     assert common[6] is None
     assert [row[0] for row in list_abilities(connection, account_id, ann)] == [mine[0], common[0]]
     assert [row[0] for row in list_abilities(connection, account_id, ben)] == [common[0]]
-    assert [row[0] for row in list_abilities(connection, account_id)] == [common[0]]
+    assert [
+        row[0]
+        for row in list_abilities(
+            connection, account_id, viewer=default_bot(connection, account_id)[0]
+        )
+    ] == [common[0]]
     assert share_ability(connection, account_id, mine[0], ben) is False
     assert share_ability(connection, account_id, mine[0], ann) is True
     assert [row[0] for row in list_abilities(connection, account_id, ben)] == [mine[0], common[0]]

@@ -33,18 +33,21 @@ def ensure_account(firebase_uid: str, email: str) -> uuid.UUID:
                 """,
                 (stored_email, firebase_uid),
             ).fetchone()
-            if created is None:
-                created = connection.execute(
+            if created is not None:
+                account_id = created[0]
+                # Imported here because bot imports thread, which imports this module.
+                from app.bot import DEFAULT_NAME, create_bot
+
+                # Every account has a bot from its first moment: Folio, with its own conversation.
+                create_bot(connection, account_id, DEFAULT_NAME)
+            else:
+                existing = connection.execute(
                     "SELECT id FROM account WHERE email = %s",
                     (stored_email,),
                 ).fetchone()
-            if created is None:
-                raise RuntimeError("account was not stored")
-            account_id = created[0]
-            # Imported here because bot imports thread, which imports this module.
-            from app.bot import ensure_default_bot
-
-            ensure_default_bot(connection, account_id)
+                if existing is None:
+                    raise RuntimeError("account was not stored")
+                account_id = existing[0]
     return account_id
 
 
