@@ -147,4 +147,4 @@ What comparable products do, from the sources read for this effort. Product clai
 
 `directions.html` answers findings 1 to 9 in three ways. Each direction has a designed light and dark theme with a wider surface step, edges at 3.3 to 1 or more for inputs, a work card that shows the bot, the person who asked, the step and the elapsed time, a bot list that shows state in words, and a phone layout that keeps the current bot and activity in view. Each settings panel includes the Light, Dark, System control that Settings lacks today.
 
-The conversation reserves a card slot for richer work-in-progress and confirmation cards. The separate a2ui-spike session decides whether those cards are built with A2UI or with plain React components.
+The conversation reserves a card slot for richer work-in-progress and confirmation cards. Cards that code builds (progress, confirmation) are plain React components. A2UI is used only for the research plan card that a model composes, in `docs/design/a2ui.md`.

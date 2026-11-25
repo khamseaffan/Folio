@@ -9,12 +9,12 @@
 ## Merge order and rollout (the owner follows this)
 
 1. `stack/a2ui-1-frontend`. Ships first. The frontend knows the `plan_card` kind and renders a card when a message carries a valid one, and shows the plain body otherwise. Nothing writes the kind yet.
-2. `stack/a2ui-2-backend`. Adds the validator, the `plan_card` table, the kind in the check constraint, the answer route, and the `show_research_plan` operation. The operation is not yet told to the model, so nothing is written in production until the next branch.
-3. Run the migration job (`python -m app.migrate`, the same job the deploy already runs) before branch 3 is deployed. If it is missed, the card write fails, the tool says no card was shown, and chat falls back to text.
+2. Run the migration job (`python -m app.migrate`, the job the deploy already runs before the services) before the backend that writes cards is live. If it is missed, the card write fails, the tool says no card was shown, and chat falls back to text.
+3. `stack/a2ui-2-backend`. Adds the validator, the `plan_card` table, the kind in the check constraint, the answer route, and the `show_research_plan` operation. Every operation is an agent tool, so the model is offered it here, but only the prompt in branch 4 tells it when to use it.
 4. `stack/a2ui-3-research`. Adds the prompt and flow, so the agent uses the card.
 5. `stack/a2ui-4-docs`. Docs only.
 
-Branch 1 must be deployed before branch 3 is deployed. The live frontend already shows an unknown kind as plain text (see the spec), so even a short gap degrades to text.
+Branch 1 must be deployed before branches 2 and 3 are deployed. The live frontend already shows an unknown kind as plain text (see the spec), so even a short gap degrades to text.
 
 ## Branch 1: `stack/a2ui-1-frontend`
 

@@ -35,6 +35,7 @@ Folio is an assistant for one person at a time. Each account is private. You sig
 | Older conversations of a bot stay readable and cannot take new messages | Tested only |
 | Memory: a profile and knowledge notes in Markdown, and "abilities" (ways of working the assistant remembers) | Live |
 | Deep research: a graph that plans, reads and writes, a report with a numbered source list, and a banner showing what it is reading and which model is working | Live (the banner is in Appendix A) |
+| The research plan as a card the person edits and confirms, made from an allow-listed A2UI catalog, with a plain text fallback | Tested with fake models only (the check is in Appendix A) |
 | Model tiers (strong, standard, light) that an administrator maps to OpenAI, Anthropic or xAI models | OpenAI defaults live. Anthropic and xAI mappings tested only |
 | Schedules: you say when, in the chat, and a worker runs the task | Live |
 | A scheduled task can start a research run (one at a time per bot conversation) | Tested only |
@@ -416,6 +417,7 @@ The design I would add in Terraform:
 | Scheduled task that uses the web | Schedule a task such as "every morning, find news on a topic". Confirm the result cites pages and the usage rows show the searches. | to fill in |
 | A schedule that starts a research run | Schedule a task that asks for a report. Confirm one run starts and a second is not started while it works. | to fill in |
 | Research progress banner | Start research and confirm the banner shows what is being read and which model is working. | to fill in |
+| Research plan card | Ask for a report. Confirm a card appears with the plan and questions, change a line and press Confirm, and confirm the run starts with the plan you confirmed and the card then shows as answered. Reply in the chat instead and confirm the card shows as replaced. | to fill in |
 | Delete an account that has files | Create an account, upload a file, delete the account, confirm the bucket folder is empty. | to fill in |
 | The privacy page | Open `/privacy` while signed out. | to fill in |
 
