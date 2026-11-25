@@ -1432,6 +1432,7 @@ export function FolioApp() {
     <>
       <div className="app" inert={down}>
         {landing ? (
+          <div className="landing-page">
           <div className="landing">
             <div className="landing-side">
               <span className="wordmark">
@@ -1439,10 +1440,11 @@ export function FolioApp() {
                 Folio
               </span>
               <div className="landing-body">
-                <h1>An assistant that keeps a record of your work.</h1>
+                <h1>A private assistant that works as a team of bots.</h1>
                 <p className="landing-lead">
-                  Ask questions, run research that cites its sources, and let Folio remember how you
-                  like things done. Everything stays in your own account.
+                  Folio is an invite-only AI assistant. You make named bots, give each one a job,
+                  and let them research, keep notes, hand work to each other and work on a schedule.
+                  Everything stays in your own account.
                 </p>
                 {notice ? (
                   <p role="alert" className="notice">
@@ -1495,6 +1497,9 @@ export function FolioApp() {
                   </button>
                 ) : null}
                 <p className="fine">Folio is invite only. Only approved email addresses can sign in.</p>
+                <p className="fine">
+                  <a href="#what-folio-does">See what Folio does</a>
+                </p>
               </div>
               <p className="landing-foot">
                 Your conversations are private to your account. <a href="/privacy">Privacy policy</a>
@@ -1532,6 +1537,70 @@ export function FolioApp() {
                 </ol>
               </article>
             </div>
+          </div>
+          <div className="landing-more">
+            <section id="what-folio-does" aria-labelledby="more-h">
+              <h2 id="more-h">What Folio does</h2>
+              <p className="more-lead">
+                Folio is built for one person at a time. It reads, remembers, researches and
+                schedules for you. You see which model is running, and Folio picks it.
+              </p>
+              <ul className="features">
+                <li>
+                  <h3>Bots with a job</h3>
+                  <p>Your account starts with one bot named Folio. Add more, up to 20. Each has a name, a job you write, one continuous conversation and its own notes.</p>
+                </li>
+                <li>
+                  <h3>Bots that work together</h3>
+                  <p>A bot can send a message to another bot to pass work on. Both conversations show it. Notes can be shared with every bot or kept private to one, and a bot never sees another bot&apos;s private notes.</p>
+                </li>
+                <li>
+                  <h3>Heartbeat</h3>
+                  <p>Turn it on for a bot and it wakes every 30 minutes, hourly, or up to once a day. It checks its notes and conversation and decides to sleep or to work, so it can work while you are away. It is off by default.</p>
+                </li>
+                <li>
+                  <h3>Deep research</h3>
+                  <p>Ask for a report. Folio agrees a short plan with you, searches the web, reads up to 20 sources and writes a report with a numbered source list. You can download it as a Markdown file.</p>
+                </li>
+                <li>
+                  <h3>Schedules</h3>
+                  <p>Say in the chat when something should happen. The bot does it on time and leaves the result in its conversation or as a report.</p>
+                </li>
+                <li>
+                  <h3>Notes that last</h3>
+                  <p>Each bot keeps notes about you and your work as plain Markdown. You read them on the Profile page and change them by telling a bot.</p>
+                </li>
+                <li>
+                  <h3>Files and Google Drive</h3>
+                  <p>Upload PDFs, text, spreadsheets and images. Pick a file in Google Drive and Folio keeps a private read-only copy. Folio never writes to Drive.</p>
+                </li>
+                <li>
+                  <h3>Voice</h3>
+                  <p>Speak instead of typing. The words appear in the message box for you to check before you send. The audio is not kept.</p>
+                </li>
+                <li>
+                  <h3>Reads the web, sends nothing</h3>
+                  <p>Research opens pages in a real browser, so pages that need scripts still read. Folio does not fill in or send forms on websites for you.</p>
+                </li>
+              </ul>
+            </section>
+            <section aria-labelledby="who-h">
+              <h2 id="who-h">Who it is for</h2>
+              <p className="more-lead">
+                People who want one assistant for ongoing work, such as a research bot, a planning
+                bot and a bot that watches a topic each morning. Accounts are personal. No one else
+                can read your conversations, files or notes.
+              </p>
+            </section>
+            <section aria-labelledby="open-h">
+              <h2 id="open-h">Invite only</h2>
+              <p className="more-lead">
+                Only approved email addresses can sign in, with Google or a link sent to your email.
+                Folio has no passwords. Each account has a usage limit, and deleting your account
+                removes your data at once.
+              </p>
+            </section>
+          </div>
           </div>
         ) : named && displayName !== null ? (
           <div className="desk" data-rail={railOpen ? "open" : "closed"}>
