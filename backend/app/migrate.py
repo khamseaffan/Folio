@@ -1,6 +1,7 @@
 from app import (
     ability,
     bot,
+    card_store,
     file,
     integration,
     knowledge_file,
@@ -30,6 +31,7 @@ def run() -> None:
         file.apply(connection, force=True)
         run_activity.apply(connection, force=True)
         integration.apply(connection, force=True)
+        card_store.apply(connection, force=True)
 
 
 if __name__ == "__main__":

@@ -118,8 +118,9 @@ HANDOFF_SENTENCE = (
 )
 # The lines a model sees again in a later turn. A handoff line is shown as a labeled note. The
 # result of a run (schedule, handoff, heartbeat, research) and a heartbeat line are the bot's own
-# words, so it knows what it already did on its own. Failure and question lines stay out.
-_HISTORY_KINDS = ("chat", "handoff_in", "handoff_out", "result", "heartbeat")
+# words, so it knows what it already did on its own. A plan card is shown as its plain text, the
+# plan the bot offered. Failure and question lines stay out.
+_HISTORY_KINDS = ("chat", "handoff_in", "handoff_out", "result", "heartbeat", "plan_card")
 
 
 def _bot_context(

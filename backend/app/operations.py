@@ -238,6 +238,12 @@ class _StartResearch(_Input):
     plan: str | None = None
 
 
+class _ShowResearchPlan(_Input):
+    question: str
+    plan: str
+    clarifying: list[str] = Field(default_factory=list, max_length=4)
+
+
 class _CancelResearch(_Input):
     run_id: uuid.UUID
 
@@ -864,6 +870,91 @@ def _delete_schedule(
     return {"ok": True, "schedule_id": str(given.schedule_id)}
 
 
+CARD_SHOWN = (
+    "The person now sees the plan as a card in the chat. They change it there, or reply in the "
+    "chat, and the card is replaced by what they write. Say one short sentence that the plan "
+    "is below and stop. Do not call start_research until they answer."
+)
+CARD_NOT_SHOWN = (
+    "No card could be shown. Write the plan to the person as plain text: the numbered "
+    "sub-questions and the one-line outline. Ask your clarifying questions, and ask whether to "
+    "go ahead or change it. Call start_research only after they say go."
+)
+
+
+def _show_research_plan(
+    connection: psycopg.Connection,
+    account_id: uuid.UUID,
+    context: Context,
+    given: _ShowResearchPlan,
+) -> Result:
+    """Show the plan as a card the person edits and confirms. Never blocks research: whatever goes
+    wrong (the model, the rules, the database), the result says to write the plan as text."""
+    # Imported here because turn imports this module.
+    from app import card_compose, card_store, turn
+    from app.model import open_models
+    from app.plan_card import render_fallback
+    from app.usage import record_usage
+
+    question = given.question.strip()
+    plan = given.plan.strip()
+    clarifying = [item.strip() for item in given.clarifying if item.strip() != ""]
+    if len(question) < 1 or len(question) > _QUESTION_LIMIT or not _clean(question):
+        return _refused("invalid", BAD_QUESTION)
+    if len(plan) < 1 or len(plan) > _PLAN_LIMIT or not _clean(plan):
+        return _refused("invalid", BAD_PLAN)
+    if any(len(item) > 200 or not _clean(item) for item in clarifying):
+        return _refused("invalid", BAD_INPUT)
+    if context.thread_id is None:
+        return _refused("not_found", NOT_FOUND)
+    if thread.get_thread(connection, account_id, context.thread_id) is None:
+        return _refused("not_found", NOT_FOUND)
+    shown: Result = {"ok": True, "shown": False, "note": CARD_NOT_SHOWN}
+    try:
+        email, _ = turn._account(connection, account_id)
+        cap, stopped = turn._limit(connection, email)
+        if stopped or turn.tokens_for_email(connection, email) >= cap:
+            return shown
+        # The standard tier, like the chat itself. The call counts against the usage cap.
+        model = open_models().standard
+        composed = card_compose.compose(model.complete, question, plan, clarifying)
+        for reply in composed.replies:
+            record_usage(
+                connection,
+                account_id,
+                email,
+                "chat",
+                *turn._who(model),
+                reply.input_tokens,
+                reply.output_tokens,
+                reply.total_tokens,
+                None,
+                None,
+                reply.estimated,
+                context.bot_id,
+            )
+        if composed.card is None or composed.payload is None:
+            _log.warning(
+                "plan card was not made in thread %s: %s", context.thread_id, composed.reason
+            )
+            return shown
+        # A savepoint, so a failed write cannot abort the usage rows written above.
+        with connection.transaction():
+            stored = card_store.insert_card(
+                connection,
+                account_id,
+                context.thread_id,
+                render_fallback(composed.card),
+                composed.payload,
+            )
+        if stored is None:
+            return shown
+    except Exception as error:
+        _log.warning("plan card failed in thread %s: %s", context.thread_id, type(error).__name__)
+        return shown
+    return {"ok": True, "shown": True, "note": CARD_SHOWN}
+
+
 def _start_research(
     connection: psycopg.Connection,
     account_id: uuid.UUID,
@@ -1348,6 +1439,17 @@ OPERATIONS: dict[str, Operation] = {
             "Delete one schedule by its id. It cannot be restored.",
             _DeleteSchedule,
             _delete_schedule,
+            True,
+            True,
+        ),
+        Operation(
+            "show_research_plan",
+            "Show the person your draft research plan as a card they edit and confirm, instead of "
+            "as text. Pass the question written out in full, the plan as plain text (3 to 6 "
+            "numbered sub-questions and a one-line outline), and up to four short questions you "
+            "need the person to answer first. Only in a conversation with the person.",
+            _ShowResearchPlan,
+            _show_research_plan,
             True,
             True,
         ),
