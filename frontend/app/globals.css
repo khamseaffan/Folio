@@ -2548,6 +2548,12 @@ to {
   text-underline-offset: 3px;
 }
 
+.integration-heading {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
 .integration-actions {
   display: flex;
   flex-wrap: wrap;
@@ -2580,6 +2586,20 @@ to {
   flex-wrap: wrap;
   align-items: center;
   gap: 0.6rem 1rem;
+}
+
+.files-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+.files-drive-status {
+  flex-basis: 100%;
+}
+
+.files-drive-status:empty {
+  display: none;
 }
 
 .files-usage {

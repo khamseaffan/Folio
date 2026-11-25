@@ -6,6 +6,8 @@ Plain text is read as text, a spreadsheet as cells, a PDF as a document, and an 
 
 The assistant writes a task file when the person's task needs that file as its result. That file is Markdown, PDF, or another type the task needs. A reply that stays in the thread writes no task file. Knowledge files are specified in `docs/product/profile.md`.
 
+A person can also import one file from Google Drive on the Files page. The copy is listed there as "Imported from Drive". See `docs/product/drive.md`.
+
 A person can also attach a file in the chat with the paperclip beside the message box. It is stored like any other upload, so it is counted, listed on the Files page, and available to every thread. The message names the file by its id, and the page shows the message without the id.
 
 The person can download one uploaded file, one task file, or one report. The person tells the agent to delete one file, and the agent deletes it. Deleting a file leaves the messages that mentioned it.
