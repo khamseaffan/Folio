@@ -1,0 +1,3 @@
+DejaVu Sans and DejaVu Sans Bold. Fonts derived from Bitstream Vera, released under a free
+license that allows use, copying and redistribution with the fonts, including embedding in
+documents. See https://dejavu-fonts.github.io/License.html

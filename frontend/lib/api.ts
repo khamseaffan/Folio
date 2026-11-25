@@ -59,6 +59,8 @@ export type ApiMessage = {
   message: string;
   unauthorized: boolean;
   refused: boolean;
+  // The server said the request conflicts with the account's state, such as Drive not connected.
+  conflict?: boolean;
 };
 
 export type ApiResult<T> = ApiValue<T> | ApiDown | ApiMessage;
@@ -167,6 +169,7 @@ function classify<T>(
     message: errorSentence(http.payload) ?? FALLBACK,
     unauthorized: http.status === 401,
     refused: true,
+    conflict: http.status === 409,
   };
 }
 
@@ -909,9 +912,56 @@ export async function getReport(id: string): Promise<ApiResult<ReportDetail>> {
   return classify(result, reportDetailFrom);
 }
 
+export type ReportFormat = "md" | "pdf" | "docx";
+
 // A plain link, not a fetch: the browser saves the file the API names.
-export function reportDownloadUrl(id: string): string {
-  return `${apiBase()}/reports/${encodeURIComponent(id)}/download`;
+export function reportDownloadUrl(id: string, format: ReportFormat = "md"): string {
+  return `${apiBase()}/reports/${encodeURIComponent(id)}/download?format=${format}`;
+}
+
+export type SavedReport = {
+  file_id: string;
+  name: string;
+  url: string;
+  folder: string;
+};
+
+// The link is shown to the person, so only a Google address is accepted.
+function googleAddress(value: string): boolean {
+  try {
+    const parsed = new URL(value);
+    return (
+      parsed.protocol === "https:" &&
+      (parsed.hostname === "google.com" || parsed.hostname.endsWith(".google.com"))
+    );
+  } catch {
+    return false;
+  }
+}
+
+function savedReportFrom(body: unknown): SavedReport | null {
+  if (!isRecord(body)) return null;
+  const fileId = textField(body, "file_id");
+  const name = textField(body, "name");
+  const url = textField(body, "url");
+  const folder = textField(body, "folder");
+  if (fileId === null || fileId === "" || name === null || folder === null) return null;
+  if (url === null || !googleAddress(url)) return null;
+  return { file_id: fileId, name, url, folder };
+}
+
+// Only the person's own click may call this: it writes to their Google Drive.
+export async function saveReportToDrive(
+  id: string,
+  format: "docx" | "pdf",
+): Promise<ApiResult<SavedReport>> {
+  const result = await call(
+    `/reports/${encodeURIComponent(id)}/drive`,
+    "POST",
+    JSON.stringify({ format }),
+  );
+  if ("kind" in result) return result;
+  return classify(result, savedReportFrom);
 }
 
 export type DriveIntegration = {

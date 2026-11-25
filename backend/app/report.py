@@ -197,6 +197,6 @@ def render_download(report: ReportRow, sources: Sequence[SourceRow]) -> str:
     return "\n".join(lines) + "\n"
 
 
-def download_filename(name: str) -> str:
+def download_filename(name: str, extension: str = "md") -> str:
     stem = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:_FILENAME_LIMIT].strip("-")
-    return f"{stem or 'report'}.md"
+    return f"{stem or 'report'}.{extension}"

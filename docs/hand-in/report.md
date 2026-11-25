@@ -41,6 +41,7 @@ Folio is an assistant for one person at a time. Each account is private. You sig
 | Files: upload, download, and the model reads them | Tested only |
 | Voice input: microphone to text | Tested only |
 | Google Drive import: one file you pick, stored as a read-only copy | Tested only |
+| Report export: download as PDF or DOCX, and save to a Folio folder in Drive | Tested only |
 | The web for scheduled tasks, with a small budget | Tested only |
 | An Integrations page and a Files page | Tested only |
 | A privacy page | Live |

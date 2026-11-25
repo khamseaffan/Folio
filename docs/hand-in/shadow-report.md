@@ -169,7 +169,7 @@ Not built, and not required by the assignment. One email stays one private accou
 
 **Narrower than the assignment might sound**
 
-- Drive is one file, imported as a private copy. Folio does not write back to Drive.
+- Drive is one file, imported as a private copy. Folio writes to Drive only when you save a report to your Folio folder with a button.
 - Voice is dictation. The words land in the composer, you send them as a chat message, and the recording is discarded. The assistant does not speak.
 
 ## Quality assurance

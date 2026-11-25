@@ -16,7 +16,7 @@ A usage record is its own table, one row per model call. The row points at the c
 
 Deleting an account removes its threads, reports, file rows, integrations, schedules, runs, and run activity by a foreign key. It leaves the usage rows. Deleting a run does not delete its report. Deleting the account removes the report before the run. The same request deletes the stored bytes, the Firebase sign-in, the integration secrets, and the browser cookies.
 
-A stored file's path is `accounts/{account_id}/.../{row id}/...`. The knowledge text is the row. A report keeps its text in the row, and the file at its path is the download.
+A stored file's path is `accounts/{account_id}/.../{row id}/...`. The knowledge text is the row. A report keeps its text in the row, and the file at its path is the download. A PDF or DOCX of a report is built from the row when it is asked for and is not stored.
 
 Deleting a thread removes its messages and its summary. Schedules, knowledge files, and other files stay. A schedule, a thread, a run, a report, a usage row, an ability, and a knowledge file carry the id of the bot that owns them. Deleting a bot removes its threads, schedules, own notes, and own abilities. Its reports, runs, and usage rows stay with the tag cleared. A note or ability with no bot is shared. Detail is in `docs/product/bots.md`.
 

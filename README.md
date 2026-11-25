@@ -13,6 +13,7 @@ The agent is built for this project: its own chat loop, tools, memory, and limit
 
 - **Bots.** A team of bots, each with a name, a job, and one continuous conversation. A bot has its own notes and abilities and the account shares some. A bot can message another bot, and can wake on a heartbeat to do work on its own. Work a bot starts on its own cannot delete or share notes, and the bot sees its own results in later turns.
 - **Chat.** One continuous conversation per bot, replies that stream as they are written, a stop button, and no limit on message length.
+- **Reports.** A report downloads as Markdown, PDF, or DOCX, and you can save it to a Folio folder in your Google Drive, where the DOCX opens as a Google Doc.
 - **Deep research.** Ask for a report. A graph of three steps, plan, research, and write, searches the web, opens up to 20 pages in its own browser, and writes a report with a numbered source list. A banner in the thread shows what it is doing while it works.
 - **Models.** Each step uses one of three tiers, strong, standard, or light, so a small job does not use the most expensive model. A tier maps to an OpenAI, Anthropic, or xAI model. You see which model runs and you do not choose it.
 - **Memory.** Each bot keeps notes about you as Markdown and reads its profile and the shared profile on every message. You read them on the Profile page and change them by telling Folio.
@@ -31,6 +32,7 @@ The agent is built for this project: its own chat loop, tools, memory, and limit
 | Files: upload, read by the model, written by the assistant, download | Built and tested. Not yet tried live. |
 | Voice input | Built and tested. Not yet tried live. |
 | Google Drive import | Built and tested. Not yet tried live. |
+| Report export: PDF, DOCX, and save to Drive | Built and tested. Not yet tried live. |
 | Web access for scheduled tasks | Built and tested. Not yet tried live. |
 | Anthropic and Grok models | In the catalog. Not yet run against the real APIs. |
 | Confirmed website sends, choosing the model from settings, alerts | Not built |

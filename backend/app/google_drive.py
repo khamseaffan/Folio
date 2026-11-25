@@ -1,5 +1,7 @@
+import json
 import os
 import re
+import uuid
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
@@ -30,11 +32,21 @@ EXPORTS = {
 }
 _EXTENSION_OF_TYPE = {content_type: extension for extension, content_type in TYPES.items()}
 
+# The one place that decides where a saved report goes. A later choice of folder changes this.
+REPORT_FOLDER = "Folio"
+FOLDER_TYPE = "application/vnd.google-apps.folder"
+GOOGLE_DOC = "application/vnd.google-apps.document"
+# Google's multipart upload takes at most 5 MB. A larger file needs a resumable upload.
+MAX_SAVE_BYTES = 5 * 1024 * 1024
+_UPLOAD_URL = "https://www.googleapis.com/upload/drive/v3/files"
+
 _ID = re.compile(r"^[A-Za-z0-9_-]{5,128}$")
 
 NOT_CONNECTED = "Connect Google Drive first."
 CANNOT_OPEN = "Folio cannot open that file. Pick it again in Google Drive."
 DRIVE_DOWN = "Google Drive did not answer. Try again."
+RECONNECT = "Folio can no longer reach your Google Drive. Connect it again, then save once more."
+DRIVE_FULL = "Your Google Drive has no space left for this file."
 
 
 class DriveError(Exception):
@@ -53,6 +65,10 @@ class DriveTooBig(DriveError):
     """The file passed the size limit."""
 
 
+class DriveFull(DriveError):
+    """Google refused the file because the person's storage is full."""
+
+
 @dataclass(frozen=True)
 class Granted:
     refresh_token: str
@@ -65,6 +81,13 @@ class DriveFile:
     name: str
     mime_type: str
     size: int | None
+
+
+@dataclass(frozen=True)
+class SavedFile:
+    id: str
+    name: str
+    url: str
 
 
 class GoogleDrive(Protocol):
@@ -81,6 +104,37 @@ class GoogleDrive(Protocol):
     ) -> bytes: ...
 
     def revoke(self, token: str) -> None: ...
+
+    def ensure_folder(self, access_token: str, name: str) -> str: ...
+
+    def create_file(
+        self,
+        access_token: str,
+        name: str,
+        content_type: str,
+        data: bytes,
+        parent_id: str,
+        convert_to: str | None,
+    ) -> SavedFile: ...
+
+
+def save_in_folder(
+    drive: GoogleDrive,
+    access_token: str,
+    name: str,
+    content_type: str,
+    data: bytes,
+    convert_to: str | None,
+) -> SavedFile:
+    """Put a file in the Folio folder, which is made the first time and reused after."""
+    folder = drive.ensure_folder(access_token, REPORT_FOLDER)
+    return drive.create_file(access_token, name, content_type, data, folder, convert_to)
+
+
+def file_link(file_id: str, convert_to: str | None) -> str:
+    if convert_to == GOOGLE_DOC:
+        return f"https://docs.google.com/document/d/{file_id}/edit"
+    return f"https://drive.google.com/file/d/{file_id}/view"
 
 
 def valid_file_id(file_id: str) -> bool:
@@ -128,6 +182,10 @@ class FakeDrive:
         self.revoke_ok = True
         self.revoked: list[str] = []
         self.refreshed: list[str] = []
+        self.folders: dict[str, dict] = {}
+        self.uploads: list[dict] = []
+        # Raised by the next write, to play a refused token or a Google outage.
+        self.write_error: Exception | None = None
 
     def add(self, file_id: str, name: str, mime_type: str, data: bytes) -> None:
         self.files[file_id] = (DriveFile(file_id, name, mime_type, len(data)), data)
@@ -164,6 +222,40 @@ class FakeDrive:
         if not self.revoke_ok:
             raise DriveError("revoke failed")
         self.revoked.append(token)
+
+    def ensure_folder(self, access_token: str, name: str) -> str:
+        if self.write_error is not None:
+            raise self.write_error
+        for folder_id, folder in self.folders.items():
+            if folder["name"] == name and not folder["trashed"]:
+                return folder_id
+        folder_id = f"folder-{len(self.folders) + 1}"
+        self.folders[folder_id] = {"name": name, "trashed": False}
+        return folder_id
+
+    def create_file(
+        self,
+        access_token: str,
+        name: str,
+        content_type: str,
+        data: bytes,
+        parent_id: str,
+        convert_to: str | None,
+    ) -> SavedFile:
+        if self.write_error is not None:
+            raise self.write_error
+        file_id = f"file-{len(self.uploads) + 1}"
+        self.uploads.append(
+            {
+                "id": file_id,
+                "name": name,
+                "content_type": content_type,
+                "data": data,
+                "parent": parent_id,
+                "convert_to": convert_to,
+            }
+        )
+        return SavedFile(file_id, name, file_link(file_id, convert_to))
 
 
 class HttpDrive:
@@ -307,6 +399,122 @@ class HttpDrive:
             httpx.post(_REVOKE_URL, data={"token": token}, timeout=_TIMEOUT)
         except httpx.HTTPError as error:
             raise DriveError(type(error).__name__) from None
+
+    def _call(self, method: str, url: str, access_token: str, **kwargs) -> dict:
+        try:
+            response = httpx.request(
+                method, url, headers=self._headers(access_token), timeout=_TIMEOUT, **kwargs
+            )
+        except httpx.HTTPError as error:
+            raise DriveError(type(error).__name__) from None
+        if response.status_code != 200:
+            raise _write_failure(response)
+        body = response.json()
+        if not isinstance(body, dict):
+            raise DriveError("files body")
+        return body
+
+    def ensure_folder(self, access_token: str, name: str) -> str:
+        # Under drive.file the search sees the folders this app made, so a folder with the same
+        # name made by hand is not found and a second one is made next to it.
+        query = (
+            f"name = '{_quoted(name)}' and mimeType = '{FOLDER_TYPE}' "
+            "and trashed = false and 'root' in parents"
+        )
+        found = self._call(
+            "GET",
+            _FILES_URL,
+            access_token,
+            params={"q": query, "fields": "files(id)", "pageSize": "1", "spaces": "drive"},
+        )
+        files = found.get("files")
+        if isinstance(files, list) and files and isinstance(files[0], dict):
+            existing = files[0].get("id")
+            if isinstance(existing, str) and existing != "":
+                return existing
+        created = self._call(
+            "POST",
+            _FILES_URL,
+            access_token,
+            params={"fields": "id"},
+            json={"name": name, "mimeType": FOLDER_TYPE},
+        )
+        folder_id = created.get("id")
+        if not isinstance(folder_id, str) or folder_id == "":
+            raise DriveError("folder body")
+        return folder_id
+
+    def create_file(
+        self,
+        access_token: str,
+        name: str,
+        content_type: str,
+        data: bytes,
+        parent_id: str,
+        convert_to: str | None,
+    ) -> SavedFile:
+        metadata: dict = {"name": name, "parents": [parent_id]}
+        if convert_to is not None:
+            metadata["mimeType"] = convert_to
+        boundary = uuid.uuid4().hex
+        body = b"".join(
+            [
+                f"--{boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n".encode(),
+                json.dumps(metadata).encode("utf-8"),
+                f"\r\n--{boundary}\r\nContent-Type: {content_type}\r\n\r\n".encode(),
+                data,
+                f"\r\n--{boundary}--".encode(),
+            ]
+        )
+        created = self._upload(access_token, boundary, body)
+        file_id = created.get("id")
+        if not isinstance(file_id, str) or file_id == "":
+            raise DriveError("file body")
+        link = created.get("webViewLink")
+        url = link if isinstance(link, str) and link.startswith("https://") else None
+        return SavedFile(file_id, name, url or file_link(file_id, convert_to))
+
+    def _upload(self, access_token: str, boundary: str, body: bytes) -> dict:
+        try:
+            response = httpx.request(
+                "POST",
+                _UPLOAD_URL,
+                params={"uploadType": "multipart", "fields": "id,name,webViewLink"},
+                headers={
+                    **self._headers(access_token),
+                    "Content-Type": f"multipart/related; boundary={boundary}",
+                },
+                content=body,
+                timeout=_TIMEOUT,
+            )
+        except httpx.HTTPError as error:
+            raise DriveError(type(error).__name__) from None
+        if response.status_code != 200:
+            raise _write_failure(response)
+        parsed = response.json()
+        if not isinstance(parsed, dict):
+            raise DriveError("file body")
+        return parsed
+
+
+def _quoted(value: str) -> str:
+    return value.replace("\\", "\\\\").replace("'", "\\'")
+
+
+def _write_failure(response: httpx.Response) -> DriveError:
+    reasons: list[str] = []
+    try:
+        errors = response.json().get("error", {}).get("errors", [])
+        reasons = [str(item.get("reason", "")) for item in errors if isinstance(item, dict)]
+    except (ValueError, AttributeError):
+        pass
+    if response.status_code == 401 or (
+        response.status_code == 403 and {"insufficientPermissions", "authError"} & set(reasons)
+    ):
+        return DriveReconnect(f"write {response.status_code}")
+    if "storageQuotaExceeded" in reasons:
+        return DriveFull("quota")
+    return DriveError(f"write {response.status_code}")
 
 
 def open_drive() -> GoogleDrive:
