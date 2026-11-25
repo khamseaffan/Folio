@@ -176,7 +176,7 @@ Not built, and not required by the assignment. One email stays one private accou
 
 A change reaches the main branch through a pull request. GitHub Actions runs Ruff and pytest against a real PostgreSQL, lint, type check and build for the website, Terraform format and validate, a Docker build, and a Chrome test job. The same checks run before a commit. The main branch is protected. A merge deploys by itself.
 
-1,231 backend tests pass, and 17 are skipped locally because they need Chrome. The website has lint, a type check, and a build, and no unit or end to end tests.
+1,276 backend tests pass in the full local run, and the tests that need Chrome run in the CI browser job. The website has lint, a type check, and a build, and no unit or end to end tests.
 
 **Checks I do not leave to the model**
 

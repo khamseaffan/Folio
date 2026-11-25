@@ -1560,7 +1560,7 @@ export function FolioApp() {
                 </li>
                 <li>
                   <h3>Deep research</h3>
-                  <p>Ask for a report. Folio agrees a short plan with you, searches the web, reads up to 20 sources and writes a report with a numbered source list. You can download it as a Markdown file.</p>
+                  <p>Ask for a report. Folio agrees a short plan with you, searches the web, reads up to 20 sources and writes a report with a numbered source list. You can download it as a Markdown, PDF or DOCX file, or save it to a Folio folder in your Google Drive.</p>
                 </li>
                 <li>
                   <h3>Schedules</h3>
@@ -1572,7 +1572,7 @@ export function FolioApp() {
                 </li>
                 <li>
                   <h3>Files and Google Drive</h3>
-                  <p>Upload PDFs, text, spreadsheets and images. Pick a file in Google Drive and Folio keeps a private read-only copy. Folio never writes to Drive.</p>
+                  <p>Upload PDFs, text, spreadsheets and images. Pick a file in Google Drive and Folio keeps a private read-only copy. Folio writes to Drive only when you save a report there.</p>
                 </li>
                 <li>
                   <h3>Voice</h3>

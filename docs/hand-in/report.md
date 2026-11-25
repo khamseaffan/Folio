@@ -16,7 +16,7 @@ I use three states and no others.
 
 Facts used in this report:
 
-- 1,231 backend tests pass. 17 are skipped in my local run, because they need Chrome, which the CI browser job provides.
+- 1,276 backend tests pass in the full local run. The tests that need Chrome run in the CI browser job.
 - The frontend has lint, a type check and a build, and the type check and lint pass. It has no unit tests and no end to end tests. This is a known gap.
 
 ## 1. Service overview
