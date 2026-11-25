@@ -2827,3 +2827,204 @@ to {
   flex: none;
   border-radius: var(--radius-pill);
 }
+
+/* ---------- Plan card: the research plan a bot shows to be edited and confirmed ---------- */
+.plan-card {
+  display: grid;
+  gap: var(--space-3);
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 36rem;
+  padding: var(--space-4);
+  border: 1.5px solid var(--edge);
+  border-radius: var(--radius-lg);
+  background: var(--raised);
+  box-shadow: var(--shadow-card);
+  font-size: var(--text-ui);
+  line-height: 1.4;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.plan-card[data-state="answered"],
+.plan-card[data-state="stale"] {
+  border-color: var(--line);
+  box-shadow: none;
+}
+
+.plan-card form,
+.plan-col {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.plan-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2) var(--space-3);
+}
+
+.plan-row > * {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.plan-row > .plan-check {
+  flex: 0 0 auto;
+}
+
+.plan-heading {
+  font-size: var(--text-lg);
+  line-height: 1.25;
+}
+
+.plan-line {
+  color: var(--ink);
+}
+
+.plan-caption,
+.plan-plain {
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.plan-plain {
+  white-space: pre-wrap;
+  font-size: var(--text-ui);
+}
+
+.plan-tag {
+  justify-self: start;
+  padding: 2px var(--space-3);
+  border-radius: var(--radius-pill);
+  background: var(--accent-wash);
+  color: var(--ink);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.plan-rule {
+  width: 100%;
+  margin: 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+.plan-choice {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.plan-choice legend,
+.plan-text > span {
+  padding: 0;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.plan-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.plan-option,
+.plan-check {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 2.5rem;
+  cursor: pointer;
+}
+
+.plan-option {
+  padding: 0 var(--space-3);
+  border: 1.5px solid var(--edge);
+  border-radius: var(--radius-pill);
+  background: var(--raised);
+}
+
+.plan-option[data-on="true"] {
+  border-color: var(--accent);
+  background: var(--accent-wash);
+}
+
+.plan-option:has(input:focus-visible),
+.plan-check:has(input:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.plan-option input,
+.plan-check input {
+  width: 1.125rem;
+  height: 1.125rem;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.plan-text {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.plan-text textarea {
+  width: 100%;
+  min-height: 2.5rem;
+  padding: var(--space-2) var(--space-3);
+  resize: vertical;
+  line-height: 1.4;
+  border: 1.5px solid var(--edge);
+  border-radius: var(--radius-sm);
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.plan-card input:disabled,
+.plan-card textarea:disabled,
+.plan-card fieldset:disabled .plan-option {
+  opacity: 0.75;
+  cursor: default;
+}
+
+.plan-confirm {
+  justify-self: start;
+  min-height: 2.75rem;
+  padding: 0 var(--space-5);
+  border: 1.5px solid var(--accent);
+  border-radius: var(--radius-pill);
+  font-weight: 600;
+}
+
+.plan-status {
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+/* Empty, it is still on the page so it can take focus when Confirm is pressed. It takes no room. */
+.plan-status:empty {
+  margin-top: calc(-1 * var(--space-3));
+}
+
+.plan-status:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+@media (max-width: 480px) {
+  .plan-card {
+    padding: var(--space-3);
+  }
+
+  .plan-confirm {
+    justify-self: stretch;
+  }
+}

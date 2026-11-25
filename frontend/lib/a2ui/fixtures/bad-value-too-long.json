@@ -1,0 +1,207 @@
+{
+  "version": "1.0",
+  "createSurface": {
+    "surfaceId": "plan",
+    "catalogId": "https://folio.khamseaffan.com/a2ui/catalogs/plan-v1",
+    "components": [
+      {
+        "id": "root",
+        "component": "Column",
+        "children": [
+          "title",
+          "intro",
+          "depth",
+          "focus",
+          "div1",
+          "q1row",
+          "q2row",
+          "ask1",
+          "length",
+          "notes",
+          "submit"
+        ]
+      },
+      {
+        "id": "title",
+        "component": "Text",
+        "variant": "heading",
+        "text": "Plan for your report on heat pumps"
+      },
+      {
+        "id": "intro",
+        "component": "Text",
+        "variant": "caption",
+        "text": "Change anything, then confirm. Untick a question to drop it."
+      },
+      {
+        "id": "depth",
+        "component": "ChoicePicker",
+        "label": "How deep",
+        "variant": "mutuallyExclusive",
+        "options": [
+          {
+            "label": "Quick look",
+            "value": "quick"
+          },
+          {
+            "label": "Standard",
+            "value": "standard"
+          },
+          {
+            "label": "Deep dive",
+            "value": "deep"
+          }
+        ],
+        "value": {
+          "@path": "/depth"
+        }
+      },
+      {
+        "id": "focus",
+        "component": "ChoicePicker",
+        "label": "Focus areas",
+        "variant": "multipleSelection",
+        "options": [
+          {
+            "label": "Running cost",
+            "value": "cost"
+          },
+          {
+            "label": "Cold climates",
+            "value": "cold"
+          },
+          {
+            "label": "Install effort",
+            "value": "install"
+          }
+        ],
+        "value": {
+          "@path": "/focus"
+        }
+      },
+      {
+        "id": "div1",
+        "component": "Divider"
+      },
+      {
+        "id": "q1row",
+        "component": "Row",
+        "children": [
+          "q1inc",
+          "q1"
+        ]
+      },
+      {
+        "id": "q1inc",
+        "component": "CheckBox",
+        "label": "Include question 1",
+        "value": {
+          "@path": "/q1inc"
+        }
+      },
+      {
+        "id": "q1",
+        "component": "TextField",
+        "label": "Question 1",
+        "value": {
+          "@path": "/q1"
+        }
+      },
+      {
+        "id": "q2row",
+        "component": "Row",
+        "children": [
+          "q2inc",
+          "q2"
+        ]
+      },
+      {
+        "id": "q2inc",
+        "component": "CheckBox",
+        "label": "Include question 2",
+        "value": {
+          "@path": "/q2inc"
+        }
+      },
+      {
+        "id": "q2",
+        "component": "TextField",
+        "label": "Question 2",
+        "value": {
+          "@path": "/q2"
+        }
+      },
+      {
+        "id": "ask1",
+        "component": "TextField",
+        "label": "Which country should the costs be for?",
+        "value": {
+          "@path": "/ask1"
+        }
+      },
+      {
+        "id": "length",
+        "component": "ChoicePicker",
+        "label": "Report length",
+        "variant": "mutuallyExclusive",
+        "options": [
+          {
+            "label": "Short",
+            "value": "short"
+          },
+          {
+            "label": "Medium",
+            "value": "medium"
+          },
+          {
+            "label": "Long",
+            "value": "long"
+          }
+        ],
+        "value": {
+          "@path": "/length"
+        }
+      },
+      {
+        "id": "notes",
+        "component": "TextField",
+        "label": "Add a question or a note",
+        "value": {
+          "@path": "/notes"
+        }
+      },
+      {
+        "id": "submitLabel",
+        "component": "Text",
+        "text": "Confirm plan"
+      },
+      {
+        "id": "submit",
+        "component": "Button",
+        "child": "submitLabel",
+        "action": {
+          "event": {
+            "name": "submit_answers"
+          }
+        }
+      }
+    ],
+    "dataModel": {
+      "depth": [
+        "standard"
+      ],
+      "focus": [
+        "cost"
+      ],
+      "q1inc": true,
+      "q1": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "q2inc": true,
+      "q2": "How well do heat pumps work below minus 10 degrees?",
+      "ask1": "",
+      "length": [
+        "medium"
+      ],
+      "notes": ""
+    }
+  }
+}

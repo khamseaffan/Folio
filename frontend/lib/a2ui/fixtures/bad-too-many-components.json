@@ -1,0 +1,447 @@
+{
+  "version": "1.0",
+  "createSurface": {
+    "surfaceId": "plan",
+    "catalogId": "https://folio.khamseaffan.com/a2ui/catalogs/plan-v1",
+    "components": [
+      {
+        "id": "root",
+        "component": "Column",
+        "children": [
+          "title",
+          "intro",
+          "depth",
+          "focus",
+          "div1",
+          "q1row",
+          "q2row",
+          "ask1",
+          "length",
+          "notes",
+          "submit",
+          "t0",
+          "t1",
+          "t2",
+          "t3",
+          "t4",
+          "t5",
+          "t6",
+          "t7",
+          "t8",
+          "t9",
+          "t10",
+          "t11",
+          "t12",
+          "t13",
+          "t14",
+          "t15",
+          "t16",
+          "t17",
+          "t18",
+          "t19",
+          "t20",
+          "t21",
+          "t22",
+          "t23",
+          "t24",
+          "t25",
+          "t26",
+          "t27",
+          "t28",
+          "t29",
+          "t30",
+          "t31",
+          "t32",
+          "t33",
+          "t34",
+          "t35",
+          "t36",
+          "t37",
+          "t38",
+          "t39"
+        ]
+      },
+      {
+        "id": "title",
+        "component": "Text",
+        "variant": "heading",
+        "text": "Plan for your report on heat pumps"
+      },
+      {
+        "id": "intro",
+        "component": "Text",
+        "variant": "caption",
+        "text": "Change anything, then confirm. Untick a question to drop it."
+      },
+      {
+        "id": "depth",
+        "component": "ChoicePicker",
+        "label": "How deep",
+        "variant": "mutuallyExclusive",
+        "options": [
+          {
+            "label": "Quick look",
+            "value": "quick"
+          },
+          {
+            "label": "Standard",
+            "value": "standard"
+          },
+          {
+            "label": "Deep dive",
+            "value": "deep"
+          }
+        ],
+        "value": {
+          "@path": "/depth"
+        }
+      },
+      {
+        "id": "focus",
+        "component": "ChoicePicker",
+        "label": "Focus areas",
+        "variant": "multipleSelection",
+        "options": [
+          {
+            "label": "Running cost",
+            "value": "cost"
+          },
+          {
+            "label": "Cold climates",
+            "value": "cold"
+          },
+          {
+            "label": "Install effort",
+            "value": "install"
+          }
+        ],
+        "value": {
+          "@path": "/focus"
+        }
+      },
+      {
+        "id": "div1",
+        "component": "Divider"
+      },
+      {
+        "id": "q1row",
+        "component": "Row",
+        "children": [
+          "q1inc",
+          "q1"
+        ]
+      },
+      {
+        "id": "q1inc",
+        "component": "CheckBox",
+        "label": "Include question 1",
+        "value": {
+          "@path": "/q1inc"
+        }
+      },
+      {
+        "id": "q1",
+        "component": "TextField",
+        "label": "Question 1",
+        "value": {
+          "@path": "/q1"
+        }
+      },
+      {
+        "id": "q2row",
+        "component": "Row",
+        "children": [
+          "q2inc",
+          "q2"
+        ]
+      },
+      {
+        "id": "q2inc",
+        "component": "CheckBox",
+        "label": "Include question 2",
+        "value": {
+          "@path": "/q2inc"
+        }
+      },
+      {
+        "id": "q2",
+        "component": "TextField",
+        "label": "Question 2",
+        "value": {
+          "@path": "/q2"
+        }
+      },
+      {
+        "id": "ask1",
+        "component": "TextField",
+        "label": "Which country should the costs be for?",
+        "value": {
+          "@path": "/ask1"
+        }
+      },
+      {
+        "id": "length",
+        "component": "ChoicePicker",
+        "label": "Report length",
+        "variant": "mutuallyExclusive",
+        "options": [
+          {
+            "label": "Short",
+            "value": "short"
+          },
+          {
+            "label": "Medium",
+            "value": "medium"
+          },
+          {
+            "label": "Long",
+            "value": "long"
+          }
+        ],
+        "value": {
+          "@path": "/length"
+        }
+      },
+      {
+        "id": "notes",
+        "component": "TextField",
+        "label": "Add a question or a note",
+        "value": {
+          "@path": "/notes"
+        }
+      },
+      {
+        "id": "submitLabel",
+        "component": "Text",
+        "text": "Confirm plan"
+      },
+      {
+        "id": "submit",
+        "component": "Button",
+        "child": "submitLabel",
+        "action": {
+          "event": {
+            "name": "submit_answers"
+          }
+        }
+      },
+      {
+        "id": "t0",
+        "component": "Text",
+        "text": "line"
+      },
+      {
+        "id": "t1",
+        "component": "Text",
+        "text": "line"
+      },
+      {
+        "id": "t2",
+        "component": "Text",
+        "text": "line"
+      },
+      {
+        "id": "t3",
+        "component": "Text",
+        "text": "line"
+      },
+      {
+        "id": "t4",
+        "component": "Text",
+        "text": "line"
+      },
+      {
+        "id": "t5",
+        "component": "Text",
+        "text": "line"
+      },
+      {
+        "id": "t6",
+        "component": "Text",
+        "text": "line"
+      },
+      {
+        "id": "t7",
+        "component": "Text",
+        "text": "line"
+      },
+      {
+        "id": "t8",
+        "component": "Text",
+        "text": "line"
+      },
+      {
+        "id": "t9",
+        "component": "Text",
+        "text": "line"
+      },
+      {
+        "id": "t10",
+        "component": "Text",
+        "text": "line"
+      },
+      {
+        "id": "t11",
+        "component": "Text",
+        "text": "line"
+      },
+      {
+        "id": "t12",
+        "component": "Text",
+        "text": "line"
+      },
+      {
+        "id": "t13",
+        "component": "Text",
+        "text": "line"
+      },
+      {
+        "id": "t14",
+        "component": "Text",
+        "text": "line"
+      },
+      {
+        "id": "t15",
+        "component": "Text",
+        "text": "line"
+      },
+      {
+        "id": "t16",
+        "component": "Text",
+        "text": "line"
+      },
+      {
+        "id": "t17",
+        "component": "Text",
+        "text": "line"
+      },
+      {
+        "id": "t18",
+        "component": "Text",
+        "text": "line"
+      },
+      {
+        "id": "t19",
+        "component": "Text",
+        "text": "line"
+      },
+      {
+        "id": "t20",
+        "component": "Text",
+        "text": "line"
+      },
+      {
+        "id": "t21",
+        "component": "Text",
+        "text": "line"
+      },
+      {
+        "id": "t22",
+        "component": "Text",
+        "text": "line"
+      },
+      {
+        "id": "t23",
+        "component": "Text",
+        "text": "line"
+      },
+      {
+        "id": "t24",
+        "component": "Text",
+        "text": "line"
+      },
+      {
+        "id": "t25",
+        "component": "Text",
+        "text": "line"
+      },
+      {
+        "id": "t26",
+        "component": "Text",
+        "text": "line"
+      },
+      {
+        "id": "t27",
+        "component": "Text",
+        "text": "line"
+      },
+      {
+        "id": "t28",
+        "component": "Text",
+        "text": "line"
+      },
+      {
+        "id": "t29",
+        "component": "Text",
+        "text": "line"
+      },
+      {
+        "id": "t30",
+        "component": "Text",
+        "text": "line"
+      },
+      {
+        "id": "t31",
+        "component": "Text",
+        "text": "line"
+      },
+      {
+        "id": "t32",
+        "component": "Text",
+        "text": "line"
+      },
+      {
+        "id": "t33",
+        "component": "Text",
+        "text": "line"
+      },
+      {
+        "id": "t34",
+        "component": "Text",
+        "text": "line"
+      },
+      {
+        "id": "t35",
+        "component": "Text",
+        "text": "line"
+      },
+      {
+        "id": "t36",
+        "component": "Text",
+        "text": "line"
+      },
+      {
+        "id": "t37",
+        "component": "Text",
+        "text": "line"
+      },
+      {
+        "id": "t38",
+        "component": "Text",
+        "text": "line"
+      },
+      {
+        "id": "t39",
+        "component": "Text",
+        "text": "line"
+      }
+    ],
+    "dataModel": {
+      "depth": [
+        "standard"
+      ],
+      "focus": [
+        "cost"
+      ],
+      "q1inc": true,
+      "q1": "What does a heat pump cost to run per year compared with gas?",
+      "q2inc": true,
+      "q2": "How well do heat pumps work below minus 10 degrees?",
+      "ask1": "",
+      "length": [
+        "medium"
+      ],
+      "notes": ""
+    }
+  }
+}
