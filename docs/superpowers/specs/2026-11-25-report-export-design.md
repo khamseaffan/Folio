@@ -62,7 +62,7 @@ Pick 1. A pure-Python library with no `lxml` does not exist at this quality.
 1. `fpdf2` with the built-in Helvetica. Latin-1 only, so curly quotes beyond Latin-1 and every non-Latin script become question marks. `text_pdf.py` does this for task files and stays unchanged.
 2. `fpdf2` with an embedded Unicode TrueType font (picked). DejaVu Sans, regular and bold, shipped in `backend/app/fonts/`. It is under a permissive free license. It covers Latin with accents, Greek, Cyrillic, Armenian, Georgian, many symbols and the typographic punctuation that models write. About 1.4 MB in the image.
 
-What a PDF cannot render: Chinese, Japanese and Korean text, Arabic and Hebrew (no right-to-left layout or joining), Indic scripts, Thai, and emoji. A character the font has no glyph for is written as "?" so a box never shows. The DOCX and the Markdown keep every character, because Word and Google Docs choose their own fonts.
+What a PDF cannot render: Chinese, Japanese and Korean text, Indic scripts, Thai, and most emoji (the font has a few). Arabic and Hebrew letters are drawn but in the wrong order and unjoined. A character the font has no glyph for is written as "?" so a box never shows. The DOCX and the Markdown keep every character, because Word and Google Docs choose their own fonts.
 
 ### Where it runs
 
@@ -83,7 +83,7 @@ What a PDF cannot render: Chinese, Japanese and Korean text, Arabic and Hebrew (
 
 ## Left to the implementer
 
-- The exact fonts sizes and spacing, inside the existing look of the app.
+- The exact font sizes and spacing, inside the existing look of the app.
 - How much of inline Markdown beyond links and bold to honor. The rule is: whatever is not understood is kept as plain text, never dropped.
 - The wording of plain error lines, within the rule that they say what happened and what to do.
 
