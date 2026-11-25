@@ -1,17 +1,25 @@
 "use client";
 
-import { ArrowDownTrayIcon, ArrowUpTrayIcon } from "@heroicons/react/24/outline";
+import {
+  ArrowDownTrayIcon,
+  ArrowUpTrayIcon,
+  CloudArrowDownIcon,
+} from "@heroicons/react/24/outline";
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type DragEvent } from "react";
 import {
   completeUpload,
   fileDownloadUrl,
   getFiles,
+  getIntegrations,
   startUpload,
   uploadBytes,
   type ApiDown,
   type ApiMessage,
+  type DriveIntegration,
   type FileList,
+  type ImportedFile,
 } from "../lib/api";
+import { startDriveConnect, useDriveImport } from "./drive-import";
 import { ACCEPT, refusal } from "./file-rules";
 import { formatBytes } from "./file-size";
 
@@ -21,10 +29,12 @@ type Props = {
   onDown: () => void;
   // Raised by the shell each time a chat turn ends or the open thread gets a new message.
   reloadKey: number;
+  // Set when Google has just sent the person back here from connecting Drive.
+  driveReturned?: "connected" | "failed" | null;
 };
 
 const FALLBACK = "This could not be completed.";
-const NO_FILES = "No files yet. Upload your first file above.";
+const NO_FILES = "No files yet. Upload one or import one from Google Drive above.";
 
 type Upload = {
   key: number;
@@ -45,7 +55,7 @@ function typeText(contentType: string, name: string): string {
   return contentType;
 }
 
-export function Files({ onSignedOut, onDown, reloadKey }: Props) {
+export function Files({ onSignedOut, onDown, reloadKey, driveReturned = null }: Props) {
   const [list, setList] = useState<FileList | null>(null);
   const [listError, setListError] = useState<string | null>(null);
   const [uploads, setUploads] = useState<Upload[]>([]);
@@ -55,6 +65,16 @@ export function Files({ onSignedOut, onDown, reloadKey }: Props) {
   const nextKey = useRef(0);
   const mounted = useRef(true);
   const picker = useRef<HTMLInputElement>(null);
+  const driveButton = useRef<HTMLButtonElement>(null);
+  const [drive, setDrive] = useState<DriveIntegration | null>(null);
+  const [driveLine, setDriveLine] = useState<string | null>(
+    driveReturned === "connected"
+      ? "Google Drive is connected. Choose Import from Google Drive to pick a file."
+      : driveReturned === "failed"
+        ? "Google Drive could not be connected. Try again."
+        : null,
+  );
+  const [driveError, setDriveError] = useState<string | null>(null);
 
   // A 401 or a down result is handled for the whole screen. Anything else is a sentence to show in place.
   const section = useCallback(
@@ -86,6 +106,57 @@ export function Files({ onSignedOut, onDown, reloadKey }: Props) {
     [section],
   );
 
+  const loadDrive = useCallback(async () => {
+    const result = await getIntegrations();
+    if (!mounted.current) return;
+    if (result.kind === "value") {
+      setDrive(result.value);
+      setDriveError(null);
+      return;
+    }
+    setDriveError(section(result) ?? FALLBACK);
+  }, [section]);
+
+  useEffect(() => {
+    void (async () => {
+      const result = await getIntegrations();
+      if (!mounted.current) return;
+      if (result.kind === "value") setDrive(result.value);
+      else setDriveError(section(result) ?? FALLBACK);
+    })();
+  }, [section]);
+
+  const settled = useCallback(
+    (file: ImportedFile | null) => {
+      if (file !== null) void getFiles().then(show);
+      requestAnimationFrame(() => driveButton.current?.focus());
+    },
+    [show],
+  );
+  const importer = useDriveImport({
+    drive,
+    sentence: section,
+    onSettled: settled,
+  });
+
+  function importFromDrive() {
+    if (importer.busy) return;
+    setDriveLine(null);
+    setDriveError(null);
+    importer.clear();
+    if (drive === null) {
+      void loadDrive();
+      setDriveError("Google Drive could not be checked. Try again.");
+      return;
+    }
+    if (!drive.connected) {
+      setDriveLine("Google Drive is not connected. Taking you to Google to connect it.");
+      startDriveConnect("files");
+      return;
+    }
+    void importer.open();
+  }
+
   useEffect(() => {
     mounted.current = true;
     void (async () => show(await getFiles()))();
@@ -95,7 +166,9 @@ export function Files({ onSignedOut, onDown, reloadKey }: Props) {
   }, [show, reloadKey]);
 
   function patch(key: number, change: Partial<Upload>) {
-    setUploads((current) => current.map((item) => (item.key === key ? { ...item, ...change } : item)));
+    setUploads((current) =>
+      current.map((item) => (item.key === key ? { ...item, ...change } : item)),
+    );
   }
 
   function drop(key: number) {
@@ -109,7 +182,9 @@ export function Files({ onSignedOut, onDown, reloadKey }: Props) {
       return;
     }
     const sent = await uploadBytes(started.value, file, (bytes) =>
-      patch(key, { percent: Math.min(99, Math.round((bytes / Math.max(file.size, 1)) * 100)) }),
+      patch(key, {
+        percent: Math.min(99, Math.round((bytes / Math.max(file.size, 1)) * 100)),
+      }),
     );
     if (sent.kind !== "value") {
       patch(key, { error: section(sent) ?? FALLBACK });
@@ -198,14 +273,53 @@ export function Files({ onSignedOut, onDown, reloadKey }: Props) {
           tabIndex={-1}
           onChange={picked}
         />
-        <button type="button" className="primary" onClick={() => picker.current?.click()}>
-          <ArrowUpTrayIcon aria-hidden="true" />
-          Upload files
-        </button>
+        <div className="files-actions">
+          <button type="button" className="primary" onClick={() => picker.current?.click()}>
+            <ArrowUpTrayIcon aria-hidden="true" />
+            Upload files
+          </button>
+          <button
+            ref={driveButton}
+            type="button"
+            className="settings-button"
+            onClick={importFromDrive}
+            disabled={importer.busy}
+            aria-busy={importer.busy}
+          >
+            <CloudArrowDownIcon aria-hidden="true" />
+            {importer.busy ? "Importing" : "Import from Google Drive"}
+          </button>
+        </div>
         <p className="settings-note">
-          Or drop files anywhere on this page. PDF, text, Markdown, CSV, XLSX, JPEG, PNG, WebP, or HEIC,
-          up to 50 MB each.
+          Or drop files anywhere on this page. PDF, text, Markdown, CSV, XLSX, JPEG, PNG, WebP, or
+          HEIC, up to 50 MB each. From Google Drive you pick one file at a time and Folio keeps a
+          private, read-only copy.
+          {drive !== null && !drive.connected
+            ? " Google Drive is not connected yet, so that button connects it first."
+            : ""}
         </p>
+        <div className="files-drive-status">
+          {importer.busy ? (
+            <p role="status" className="settings-note">
+              Working on it. Pick a file in the Google window.
+            </p>
+          ) : null}
+          {importer.imported !== null ? (
+            <p role="status" className="settings-note">
+              Imported {importer.imported}. It is in the list below.
+            </p>
+          ) : null}
+          {driveLine !== null ? (
+            <p role="status" className="settings-note">
+              {driveLine}
+            </p>
+          ) : null}
+          {(importer.error ?? driveError) ? (
+            <p role="alert" className="rename-error">
+              {importer.error ?? driveError}
+            </p>
+          ) : null}
+        </div>
       </div>
 
       {counted ? (
@@ -253,7 +367,9 @@ export function Files({ onSignedOut, onDown, reloadKey }: Props) {
                   >
                     <span style={{ width: `${item.percent}%` }} />
                   </div>
-                  <span className="settings-note">{item.percent === 0 ? "Waiting" : `${item.percent}%`}</span>
+                  <span className="settings-note">
+                    {item.percent === 0 ? "Waiting" : `${item.percent}%`}
+                  </span>
                 </>
               )}
             </li>
@@ -277,7 +393,9 @@ export function Files({ onSignedOut, onDown, reloadKey }: Props) {
             <li key={file.id} className="files-row">
               <span className="files-name">{file.name}</span>
               <span className="settings-note files-meta">
-                {file.kind === "drive_copy" ? "Imported from Drive" : typeText(file.content_type, file.name)}
+                {file.kind === "drive_copy"
+                  ? "Imported from Drive"
+                  : typeText(file.content_type, file.name)}
                 {" · "}
                 {formatBytes(file.byte_size)}
                 {" · "}

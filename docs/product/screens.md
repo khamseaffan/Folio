@@ -8,11 +8,11 @@ Chat is the bot list and the open bot's conversation. The sidebar lists the bots
 
 Reports opens from the account block beside Settings and takes the place of the chat. It lists the account's reports, newest first, each with its name, question, time, and the bot that wrote it, and shows the newest one at first. A report shows its name, its question, its text, how the research stopped, and its numbered sources. A web source is a link that opens in a new tab, and each source has a line on what it was used for. Download links save the report as a Markdown, PDF, or DOCX file. Two buttons save it to the Folio folder in the person's Google Drive, as a DOCX that opens as a Google Doc or as a PDF, and then show a link to the saved file. If Drive is not connected, the screen says so and offers to connect. The list updates when a chat turn ends or the open thread gets a new message, so a finished report appears without a reload. Naming, renaming, and deleting stay in the chat.
 
-Files lists the account's uploads, task files, and Drive copies. The person can upload, download, and see the byte count. Deleting stays in the chat.
+Files lists the account's uploads, task files, and Drive copies. The person can upload from the computer, import one file from Google Drive, download, and see the byte count. The Drive action opens Google's picker when Drive is connected. When Drive is not connected it starts the connect flow, and Google returns the person to Files. Deleting stays in the chat.
 
 The profile panel opens from the top of the chat. It shows the selected bot's own knowledge files and abilities and the shared ones, which are marked "shared", and the upcoming schedules. The person reads them there. Creating, changing, and deleting them stays in the chat.
 
-Integrations is its own page, directly below Profile. It holds Google Drive. The person can connect it, import one file, and disconnect it.
+Integrations is its own page, directly below Profile. It holds Google Drive. The person can connect it, see which account it is connected as, disconnect it, and go to Files to import.
 
 Settings holds the display name, the sessions, and deleting the account. The token totals are shown there. No account selects the provider or the model.
 

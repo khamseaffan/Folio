@@ -1,6 +1,6 @@
 # Drive
 
-Drive is an integration. An import is one file the person picks in Google's picker. The app stores a private read-only copy of that file from that moment. The copy is a file row. A later edit in Drive waits for another import.
+Drive is an integration. An import is one file the person picks in Google's picker. The import action is on the Files screen, and the Integrations screen holds the connection. The app stores a private read-only copy of that file from that moment. The copy is a file row. A later edit in Drive waits for another import.
 
 One account has one Google Drive row. The refresh token is envelope-encrypted with Cloud KMS and belongs to that account.
 

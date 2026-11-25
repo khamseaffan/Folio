@@ -48,6 +48,7 @@ import {
   signInWithGoogle,
   signOutFirebase,
 } from "../lib/firebase-auth";
+import { takeDriveReturnTo, type DriveReturnTo } from "./drive-import";
 import { Integrations, type DriveReturn } from "./integrations";
 import { Markdown } from "./markdown";
 import { ProfilePanel } from "./profile-panel";
@@ -444,8 +445,14 @@ export function FolioApp() {
   const [profileOpen, setProfileOpen] = useState(false);
   const [reportsOpen, setReportsOpen] = useState(false);
   const [driveReturn] = useState<DriveReturn | null>(readDriveReturn);
-  const [integrationsOpen, setIntegrationsOpen] = useState(driveReturn !== null);
-  const [filesOpen, setFilesOpen] = useState(false);
+  // Where the person started connecting Drive, so Google's return lands back on that page.
+  const [driveReturnTo] = useState<DriveReturnTo>(() =>
+    driveReturn === null ? "integrations" : takeDriveReturnTo(),
+  );
+  const [integrationsOpen, setIntegrationsOpen] = useState(
+    driveReturn !== null && driveReturnTo === "integrations",
+  );
+  const [filesOpen, setFilesOpen] = useState(driveReturn !== null && driveReturnTo === "files");
   // Only used below 900 px, where the sidebar is a menu that covers the page.
   const [railOpen, setRailOpen] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
@@ -1645,7 +1652,12 @@ export function FolioApp() {
                 <Reports reloadKey={reloadKey} onSignedOut={settingsSignedOut} onDown={settingsDown} />
               ) : null}
               {threadsLoaded && page === "files" ? (
-                <Files reloadKey={reloadKey} onSignedOut={settingsSignedOut} onDown={settingsDown} />
+                <Files
+                  reloadKey={reloadKey}
+                  onSignedOut={settingsSignedOut}
+                  onDown={settingsDown}
+                  driveReturned={driveReturnTo === "files" ? driveReturn : null}
+                />
               ) : null}
               {threadsLoaded && page === "profile" && openBot !== null ? (
                 <ProfilePanel
@@ -1658,9 +1670,10 @@ export function FolioApp() {
               ) : null}
               {threadsLoaded && page === "integrations" ? (
                 <Integrations
-                  returned={driveReturn}
+                  returned={driveReturnTo === "integrations" ? driveReturn : null}
                   onSignedOut={settingsSignedOut}
                   onDown={settingsDown}
+                  onOpenFiles={() => go("files")}
                 />
               ) : null}
               {threadsLoaded && page === "chat" ? (

@@ -2582,6 +2582,20 @@ to {
   gap: 0.6rem 1rem;
 }
 
+.files-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+.files-drive-status {
+  flex-basis: 100%;
+}
+
+.files-drive-status:empty {
+  display: none;
+}
+
 .files-usage {
   margin-top: 1.5rem;
   font-size: var(--text-ui);
