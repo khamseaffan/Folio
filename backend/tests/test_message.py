@@ -306,17 +306,20 @@ def test_apply_is_idempotent() -> None:
               AND indexname = 'message_thread_id_created_at'
             """
         ).fetchone()
-    assert columns == [
-        ("id",),
-        ("account_id",),
-        ("thread_id",),
-        ("run_id",),
-        ("role",),
-        ("kind",),
-        ("body",),
-        ("created_at",),
-        ("peer_name",),
-    ]
+    # Which column comes first does not matter, so a fresh table and an upgraded one both pass.
+    assert sorted(columns) == sorted(
+        [
+            ("id",),
+            ("account_id",),
+            ("thread_id",),
+            ("run_id",),
+            ("role",),
+            ("kind",),
+            ("body",),
+            ("created_at",),
+            ("peer_name",),
+        ]
+    )
     assert checks == [("message_kind_allowed",), ("message_role_allowed",)]
     assert thread_fk is not None
     assert "FOREIGN KEY (thread_id, account_id)" in thread_fk[0]

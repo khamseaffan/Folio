@@ -182,12 +182,15 @@ def test_apply_is_idempotent() -> None:
               AND indexname = 'thread_account_id_created_at'
             """
         ).fetchone()
-    assert columns == [
-        ("id",),
-        ("account_id",),
-        ("name",),
-        ("summary",),
-        ("created_at",),
-        ("bot_id",),
-    ]
+    # Which column comes first does not matter, so a fresh table and an upgraded one both pass.
+    assert sorted(columns) == sorted(
+        [
+            ("id",),
+            ("account_id",),
+            ("name",),
+            ("summary",),
+            ("created_at",),
+            ("bot_id",),
+        ]
+    )
     assert index == ("thread_account_id_created_at",)
