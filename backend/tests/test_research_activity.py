@@ -3,6 +3,7 @@ from collections.abc import Iterator
 
 import pytest
 from app.account import ensure_account
+from app.bot import bot_for_thread, default_bot
 from app.db import connect
 from app.research import _ActivityLog
 from app.run import create_run
@@ -23,8 +24,18 @@ def account() -> Iterator[tuple[uuid.UUID, str]]:
 
 def _run_for(account_id):
     with connect() as connection:
-        thread = create_thread(connection, account_id)
-        run = create_run(connection, account_id, thread[0], None, "research", "question")
+        thread = create_thread(
+            connection, account_id, name=None, bot_id=default_bot(connection, account_id)[0]
+        )
+        run = create_run(
+            connection,
+            account_id,
+            thread[0],
+            None,
+            "research",
+            "question",
+            bot_id=bot_for_thread(connection, account_id, thread[0])[0],
+        )
     assert run is not None
     return run[0]
 

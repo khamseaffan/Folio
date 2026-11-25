@@ -5,6 +5,7 @@ from collections.abc import Iterator
 import psycopg
 import pytest
 from app.account import ensure_account
+from app.bot import default_bot
 from app.db import connect
 from app.file import (
     ACCOUNT_LIMIT_BYTES,
@@ -191,7 +192,13 @@ def test_one_accounts_full_files_do_not_block_another(connection, account, other
 
 
 def _write(connection, account_id, **arguments):
-    return call(connection, account_id, Context(None), "write_file", arguments)
+    return call(
+        connection,
+        account_id,
+        Context(None, bot_id=default_bot(connection, account_id)[0]),
+        "write_file",
+        arguments,
+    )
 
 
 def test_write_file_stores_the_text_with_the_right_extension(connection, account, storage) -> None:
@@ -274,7 +281,7 @@ def test_write_file_works_in_a_scheduled_run(connection, account, storage) -> No
     result = call(
         connection,
         account_id,
-        Context(None),
+        Context(None, bot_id=default_bot(connection, account_id)[0]),
         "write_file",
         {"name": "run", "content": "done", "format": "txt"},
         in_run=True,

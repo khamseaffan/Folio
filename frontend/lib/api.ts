@@ -14,9 +14,8 @@ export type Thread = {
   working_kind: string | null;
   // When the newest message was written, so the page can tell that one arrived without it.
   latest_message_at: string | null;
-  // The bot this thread belongs to. Null for a thread made before bots, which is an older
-  // conversation of the account's first bot. A single thread's answer does not carry it.
-  botId: string | null;
+  // The bot this thread belongs to.
+  botId: string;
 };
 
 // A bot is one conversation: its current thread. Its other threads are older conversations.
@@ -220,14 +219,14 @@ function threadFrom(body: unknown): Thread | null {
   const name = textField(body, "name");
   const createdAt = textField(body, "created_at");
   if (id === null || id === "" || name === null || createdAt === null) return null;
-  const botId = body.bot_id;
-  if (botId !== undefined && botId !== null && typeof botId !== "string") return null;
+  const botId = textField(body, "bot_id");
+  if (botId === null || botId === "") return null;
   return { id, name, created_at: createdAt, working: body.working === true,
     working_since: typeof body.working_since === "string" ? body.working_since : null,
     working_kind: typeof body.working_kind === "string" ? body.working_kind : null,
     latest_message_at:
       typeof body.latest_message_at === "string" ? body.latest_message_at : null,
-    botId: typeof botId === "string" && botId !== "" ? botId : null,
+    botId,
   };
 }
 
@@ -702,8 +701,8 @@ export type AbilityItem = {
 };
 
 // The notes and abilities a bot sees: its own and the shared ones.
-function botQuery(botId: string | null): string {
-  return botId === null ? "" : `?bot=${encodeURIComponent(botId)}`;
+function botQuery(botId: string): string {
+  return `?bot=${encodeURIComponent(botId)}`;
 }
 
 function knowledgeItemFrom(body: unknown): KnowledgeItem | null {
@@ -760,7 +759,7 @@ function abilityListFrom(body: unknown): AbilityItem[] | null {
   return items;
 }
 
-export async function listKnowledge(botId: string | null): Promise<ApiResult<KnowledgeItem[]>> {
+export async function listKnowledge(botId: string): Promise<ApiResult<KnowledgeItem[]>> {
   const result = await call(`/knowledge${botQuery(botId)}`, "GET");
   if ("kind" in result) return result;
   return classify(result, knowledgeListFrom);
@@ -768,14 +767,14 @@ export async function listKnowledge(botId: string | null): Promise<ApiResult<Kno
 
 export async function getKnowledge(
   id: string,
-  botId: string | null,
+  botId: string,
 ): Promise<ApiResult<KnowledgeFile>> {
   const result = await call(`/knowledge/${encodeURIComponent(id)}${botQuery(botId)}`, "GET");
   if ("kind" in result) return result;
   return classify(result, knowledgeFileFrom);
 }
 
-export async function listAbilities(botId: string | null): Promise<ApiResult<AbilityItem[]>> {
+export async function listAbilities(botId: string): Promise<ApiResult<AbilityItem[]>> {
   const result = await call(`/abilities${botQuery(botId)}`, "GET");
   if ("kind" in result) return result;
   return classify(result, abilityListFrom);
@@ -786,8 +785,6 @@ export type ScheduleItem = {
   task: string;
   when_text: string;
   next_run_at: string | null;
-  thread_id: string;
-  thread_name: string;
 };
 
 function scheduleFrom(body: unknown): ScheduleItem | null {
@@ -796,18 +793,13 @@ function scheduleFrom(body: unknown): ScheduleItem | null {
   const task = textField(body, "task");
   const whenText = textField(body, "when_text");
   const nextRunAt = body.next_run_at;
-  const threadId = textField(body, "thread_id");
-  const threadName = textField(body, "thread_name");
   if (id === null || id === "" || task === null || whenText === null) return null;
   if (nextRunAt !== null && typeof nextRunAt !== "string") return null;
-  if (threadId === null || threadName === null) return null;
   return {
     id,
     task,
     when_text: whenText,
     next_run_at: nextRunAt,
-    thread_id: threadId,
-    thread_name: threadName,
   };
 }
 
@@ -822,8 +814,8 @@ function scheduleListFrom(body: unknown): ScheduleItem[] | null {
   return items;
 }
 
-export async function listSchedules(): Promise<ApiResult<ScheduleItem[]>> {
-  const result = await call("/schedules", "GET");
+export async function listSchedules(botId: string): Promise<ApiResult<ScheduleItem[]>> {
+  const result = await call(`/schedules${botQuery(botId)}`, "GET");
   if ("kind" in result) return result;
   return classify(result, scheduleListFrom);
 }
@@ -833,7 +825,7 @@ export type ReportItem = {
   name: string;
   question: string;
   created_at: string;
-  // The bot that wrote the report. Null when it was written before bots or its bot is gone.
+  // The bot that wrote the report. Null when its bot is gone.
   botName: string | null;
 };
 

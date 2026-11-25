@@ -6,6 +6,7 @@ import psycopg
 import pytest
 from app import turn
 from app.account import ensure_account
+from app.bot import bot_for_thread, default_bot
 from app.db import connect
 from app.operations import (
     BAD_INPUT,
@@ -88,15 +89,25 @@ def _start(connection, account_id, thread_id, question="How do heat pumps compar
     return call(
         connection,
         account_id,
-        Context(thread_id, Turn(opened=set())),
+        Context(thread_id, Turn(opened=set()), bot_id=default_bot(connection, account_id)[0]),
         "start_research",
         {"question": question, **extra},
     )
 
 
 def _report_for(connection, account_id, name="Heat pumps"):
-    thread = create_thread(connection, account_id)
-    run = create_run(connection, account_id, thread[0], None, "research", "q")
+    thread = create_thread(
+        connection, account_id, name=None, bot_id=default_bot(connection, account_id)[0]
+    )
+    run = create_run(
+        connection,
+        account_id,
+        thread[0],
+        None,
+        "research",
+        "q",
+        bot_id=bot_for_thread(connection, account_id, thread[0])[0],
+    )
     assert run is not None
     report = create_report(
         connection,
@@ -108,6 +119,7 @@ def _report_for(connection, account_id, name="Heat pumps"):
         "body",
         "note",
         [NewSource("page", "A page", "https://example.com", "a fact")],
+        bot_id=default_bot(connection, account_id)[0],
     )
     assert report is not None
     return thread[0], run[0], report
@@ -115,7 +127,9 @@ def _report_for(connection, account_id, name="Heat pumps"):
 
 def test_start_research_makes_a_research_run_and_enqueues_it_once(connection, account, queued):
     account_id, _ = account
-    thread = create_thread(connection, account_id)
+    thread = create_thread(
+        connection, account_id, name=None, bot_id=default_bot(connection, account_id)[0]
+    )
 
     made = _start(connection, account_id, thread[0], "  How do heat pumps compare?  ")
 
@@ -132,7 +146,9 @@ def test_start_research_makes_a_research_run_and_enqueues_it_once(connection, ac
 
 def test_start_research_passes_the_plan_to_the_run(connection, account, queued):
     account_id, _ = account
-    thread = create_thread(connection, account_id)
+    thread = create_thread(
+        connection, account_id, name=None, bot_id=default_bot(connection, account_id)[0]
+    )
 
     made = _start(connection, account_id, thread[0], plan="  1. Costs\n2. Noise  ")
 
@@ -143,7 +159,9 @@ def test_start_research_passes_the_plan_to_the_run(connection, account, queued):
 
 def test_start_research_without_a_plan_still_starts(connection, account, queued):
     account_id, _ = account
-    thread = create_thread(connection, account_id)
+    thread = create_thread(
+        connection, account_id, name=None, bot_id=default_bot(connection, account_id)[0]
+    )
 
     made = _start(connection, account_id, thread[0])
 
@@ -156,7 +174,9 @@ def test_start_research_without_a_plan_still_starts(connection, account, queued)
 @pytest.mark.parametrize("plan", ["", "   ", "x" * 6001, "a\x00b"])
 def test_start_research_refuses_a_bad_plan(connection, account, queued, plan):
     account_id, _ = account
-    thread = create_thread(connection, account_id)
+    thread = create_thread(
+        connection, account_id, name=None, bot_id=default_bot(connection, account_id)[0]
+    )
 
     refused = _start(connection, account_id, thread[0], plan=plan)
 
@@ -167,7 +187,9 @@ def test_start_research_refuses_a_bad_plan(connection, account, queued, plan):
 def test_the_run_is_committed_before_it_is_enqueued(account, monkeypatch):
     account_id, _ = account
     with connect() as setup:
-        thread = create_thread(setup, account_id)
+        thread = create_thread(
+            setup, account_id, name=None, bot_id=default_bot(setup, account_id)[0]
+        )
     visible: list[bool] = []
 
     def enqueue(run_id, kind="schedule", client=None):
@@ -186,7 +208,9 @@ def test_the_run_is_committed_before_it_is_enqueued(account, monkeypatch):
 
 def test_a_stopped_account_is_refused_and_makes_no_run(connection, account, queued):
     account_id, email = account
-    thread = create_thread(connection, account_id)
+    thread = create_thread(
+        connection, account_id, name=None, bot_id=default_bot(connection, account_id)[0]
+    )
     connection.execute("UPDATE email_limit SET stopped = true WHERE email = %s", (email,))
 
     refused = _start(connection, account_id, thread[0])
@@ -201,7 +225,9 @@ def test_a_stopped_account_is_refused_and_makes_no_run(connection, account, queu
 
 def test_a_capped_account_is_refused_and_makes_no_run(connection, account, queued):
     account_id, email = account
-    thread = create_thread(connection, account_id)
+    thread = create_thread(
+        connection, account_id, name=None, bot_id=default_bot(connection, account_id)[0]
+    )
     connection.execute("UPDATE email_limit SET token_cap = 0 WHERE email = %s", (email,))
 
     refused = _start(connection, account_id, thread[0])
@@ -217,7 +243,9 @@ def test_a_capped_account_is_refused_and_makes_no_run(connection, account, queue
 @pytest.mark.parametrize("question", ["", "   ", "x" * 2001, "a\x00b", "bad \ud800 text"])
 def test_a_bad_question_is_refused(connection, account, queued, question):
     account_id, _ = account
-    thread = create_thread(connection, account_id)
+    thread = create_thread(
+        connection, account_id, name=None, bot_id=default_bot(connection, account_id)[0]
+    )
 
     refused = _start(connection, account_id, thread[0], question)
 
@@ -227,7 +255,9 @@ def test_a_bad_question_is_refused(connection, account, queued, question):
 
 def test_a_question_at_the_limit_is_accepted(connection, account, queued):
     account_id, _ = account
-    thread = create_thread(connection, account_id)
+    thread = create_thread(
+        connection, account_id, name=None, bot_id=default_bot(connection, account_id)[0]
+    )
 
     assert _start(connection, account_id, thread[0], "x" * 2000)["ok"] is True
 
@@ -235,9 +265,17 @@ def test_a_question_at_the_limit_is_accepted(connection, account, queued):
 def test_no_thread_or_another_accounts_thread_is_not_found(connection, account, other, queued):
     account_id, _ = account
     other_id, _ = other
-    foreign = create_thread(connection, other_id)
+    foreign = create_thread(
+        connection, other_id, name=None, bot_id=default_bot(connection, other_id)[0]
+    )
 
-    none = call(connection, account_id, Context(None), "start_research", {"question": "q"})
+    none = call(
+        connection,
+        account_id,
+        Context(None, bot_id=default_bot(connection, account_id)[0]),
+        "start_research",
+        {"question": "q"},
+    )
     wrong = _start(connection, account_id, foreign[0], "q")
 
     assert none == {"ok": False, "code": "not_found", "error": NOT_FOUND}
@@ -247,7 +285,9 @@ def test_no_thread_or_another_accounts_thread_is_not_found(connection, account, 
 
 def test_a_queue_that_is_not_configured_fails_the_run(connection, account, monkeypatch):
     account_id, _ = account
-    thread = create_thread(connection, account_id)
+    thread = create_thread(
+        connection, account_id, name=None, bot_id=default_bot(connection, account_id)[0]
+    )
 
     def enqueue(run_id, kind="schedule", client=None):
         raise QueueNotConfigured(kind)
@@ -265,7 +305,9 @@ def test_a_queue_that_is_not_configured_fails_the_run(connection, account, monke
 
 def test_a_raising_enqueue_still_answers_ok(connection, account, monkeypatch, caplog):
     account_id, _ = account
-    thread = create_thread(connection, account_id)
+    thread = create_thread(
+        connection, account_id, name=None, bot_id=default_bot(connection, account_id)[0]
+    )
 
     def enqueue(run_id, kind="schedule", client=None):
         raise RuntimeError("secret detail")
@@ -282,11 +324,13 @@ def test_a_raising_enqueue_still_answers_ok(connection, account, monkeypatch, ca
 
 def test_cancel_queued_and_working_research(connection, account, queued):
     account_id, _ = account
-    thread = create_thread(connection, account_id)
+    thread = create_thread(
+        connection, account_id, name=None, bot_id=default_bot(connection, account_id)[0]
+    )
     first = uuid.UUID(_start(connection, account_id, thread[0])["run"]["id"])
     second = uuid.UUID(_start(connection, account_id, thread[0])["run"]["id"])
     start_attempt(connection, second)
-    context = Context(thread[0])
+    context = Context(thread[0], bot_id=default_bot(connection, account_id)[0])
 
     one = call(connection, account_id, context, "cancel_research", {"run_id": str(first)})
     two = call(connection, account_id, context, "cancel_research", {"run_id": str(second)})
@@ -305,8 +349,18 @@ def test_cancel_refuses_a_schedule_run_a_finished_run_and_another_account(
 ):
     account_id, _ = account
     other_id, _ = other
-    thread = create_thread(connection, account_id)
-    scheduled = create_run(connection, account_id, thread[0], None, "schedule", "t")
+    thread = create_thread(
+        connection, account_id, name=None, bot_id=default_bot(connection, account_id)[0]
+    )
+    scheduled = create_run(
+        connection,
+        account_id,
+        thread[0],
+        None,
+        "schedule",
+        "t",
+        bot_id=bot_for_thread(connection, account_id, thread[0])[0],
+    )
     assert scheduled is not None
     done = uuid.UUID(_start(connection, account_id, thread[0])["run"]["id"])
     connection.execute("UPDATE run SET status = 'ready' WHERE id = %s", (done,))
@@ -314,10 +368,20 @@ def test_cancel_refuses_a_schedule_run_a_finished_run_and_another_account(
 
     for run_id in (scheduled[0], done, uuid.uuid4()):
         refused = call(
-            connection, account_id, Context(None), "cancel_research", {"run_id": str(run_id)}
+            connection,
+            account_id,
+            Context(None, bot_id=default_bot(connection, account_id)[0]),
+            "cancel_research",
+            {"run_id": str(run_id)},
         )
         assert refused == {"ok": False, "code": "not_found", "error": NO_RUN}
-    foreign = call(connection, other_id, Context(None), "cancel_research", {"run_id": str(mine)})
+    foreign = call(
+        connection,
+        other_id,
+        Context(None, bot_id=default_bot(connection, other_id)[0]),
+        "cancel_research",
+        {"run_id": str(mine)},
+    )
     assert foreign == {"ok": False, "code": "not_found", "error": NO_RUN}
     for run_id, status in ((scheduled[0], "queued"), (done, "ready"), (mine, "queued")):
         row = get_run(connection, run_id)
@@ -329,7 +393,9 @@ def test_list_research_runs_shows_only_in_flight_research_of_the_caller(
 ):
     account_id, _ = account
     other_id, _ = other
-    thread = create_thread(connection, account_id)
+    thread = create_thread(
+        connection, account_id, name=None, bot_id=default_bot(connection, account_id)[0]
+    )
     older = uuid.UUID(_start(connection, account_id, thread[0], "older")["run"]["id"])
     newer = uuid.UUID(_start(connection, account_id, thread[0], "newer")["run"]["id"])
     connection.execute(
@@ -337,11 +403,27 @@ def test_list_research_runs_shows_only_in_flight_research_of_the_caller(
     )
     done = uuid.UUID(_start(connection, account_id, thread[0], "done")["run"]["id"])
     connection.execute("UPDATE run SET status = 'ready' WHERE id = %s", (done,))
-    create_run(connection, account_id, thread[0], None, "schedule", "not research")
-    foreign_thread = create_thread(connection, other_id)
+    create_run(
+        connection,
+        account_id,
+        thread[0],
+        None,
+        "schedule",
+        "not research",
+        bot_id=bot_for_thread(connection, account_id, thread[0])[0],
+    )
+    foreign_thread = create_thread(
+        connection, other_id, name=None, bot_id=default_bot(connection, other_id)[0]
+    )
     _start(connection, other_id, foreign_thread[0], "theirs")
 
-    listed = call(connection, account_id, Context(None), "list_research_runs", {})
+    listed = call(
+        connection,
+        account_id,
+        Context(None, bot_id=default_bot(connection, account_id)[0]),
+        "list_research_runs",
+        {},
+    )
 
     assert listed["ok"] is True
     assert [item["id"] for item in listed["runs"]] == [str(newer), str(older)]
@@ -359,7 +441,13 @@ def test_list_reports_is_the_callers_and_newest_first(connection, account, other
     )
     _report_for(connection, other_id, "Theirs")
 
-    listed = call(connection, account_id, Context(None), "list_reports", {})
+    listed = call(
+        connection,
+        account_id,
+        Context(None, bot_id=default_bot(connection, account_id)[0]),
+        "list_reports",
+        {},
+    )
 
     assert listed["ok"] is True
     assert [item["id"] for item in listed["reports"]] == [str(second[0]), str(first[0])]
@@ -374,7 +462,7 @@ def test_rename_report(connection, account, other):
     renamed = call(
         connection,
         account_id,
-        Context(None),
+        Context(None, bot_id=default_bot(connection, account_id)[0]),
         "rename_report",
         {"report_id": str(report[0]), "name": "  Better name  "},
     )
@@ -384,7 +472,7 @@ def test_rename_report(connection, account, other):
         bad = call(
             connection,
             account_id,
-            Context(None),
+            Context(None, bot_id=default_bot(connection, account_id)[0]),
             "rename_report",
             {"report_id": str(report[0]), "name": name},
         )
@@ -392,7 +480,7 @@ def test_rename_report(connection, account, other):
     foreign = call(
         connection,
         other_id,
-        Context(None),
+        Context(None, bot_id=default_bot(connection, other_id)[0]),
         "rename_report",
         {"report_id": str(report[0]), "name": "Mine"},
     )
@@ -407,12 +495,20 @@ def test_delete_report_keeps_the_run_and_the_thread(connection, account, other):
     thread_id, run_id, report = _report_for(connection, account_id)
 
     foreign = call(
-        connection, other_id, Context(None), "delete_report", {"report_id": str(report[0])}
+        connection,
+        other_id,
+        Context(None, bot_id=default_bot(connection, other_id)[0]),
+        "delete_report",
+        {"report_id": str(report[0])},
     )
     assert foreign == {"ok": False, "code": "not_found", "error": NO_REPORT}
 
     deleted = call(
-        connection, account_id, Context(None), "delete_report", {"report_id": str(report[0])}
+        connection,
+        account_id,
+        Context(None, bot_id=default_bot(connection, account_id)[0]),
+        "delete_report",
+        {"report_id": str(report[0])},
     )
 
     assert deleted == {"ok": True, "report_id": str(report[0])}
@@ -421,7 +517,11 @@ def test_delete_report_keeps_the_run_and_the_thread(connection, account, other):
     assert get_run(connection, run_id) is not None
     assert get_thread(connection, account_id, thread_id) is not None
     again = call(
-        connection, account_id, Context(None), "delete_report", {"report_id": str(report[0])}
+        connection,
+        account_id,
+        Context(None, bot_id=default_bot(connection, account_id)[0]),
+        "delete_report",
+        {"report_id": str(report[0])},
     )
     assert again == {"ok": False, "code": "not_found", "error": NO_REPORT}
 
@@ -436,7 +536,13 @@ def test_bad_arguments_are_invalid(connection, account):
         ("rename_report", {"report_id": str(uuid.uuid4())}),
         ("delete_report", {"report_id": "nope"}),
     ):
-        result = call(connection, account_id, Context(None), name, arguments)
+        result = call(
+            connection,
+            account_id,
+            Context(None, bot_id=default_bot(connection, account_id)[0]),
+            name,
+            arguments,
+        )
         assert result == {"ok": False, "code": "invalid", "error": BAD_INPUT}
 
 
@@ -456,11 +562,18 @@ def test_the_six_operations_are_agent_operations_and_only_start_research_is_open
 
 def test_a_run_cannot_call_the_other_five(connection, account, queued):
     account_id, _ = account
-    thread = create_thread(connection, account_id)
+    thread = create_thread(
+        connection, account_id, name=None, bot_id=default_bot(connection, account_id)[0]
+    )
 
     for name in SIX - {"start_research"}:
         result = call(
-            connection, account_id, Context(thread[0]), name, {"question": "q"}, in_run=True
+            connection,
+            account_id,
+            Context(thread[0], bot_id=default_bot(connection, account_id)[0]),
+            name,
+            {"question": "q"},
+            in_run=True,
         )
         assert result["ok"] is False and result["code"] == "unknown"
     assert queued == []
@@ -468,12 +581,14 @@ def test_a_run_cannot_call_the_other_five(connection, account, queued):
 
 def test_a_run_can_start_research_in_its_thread(connection, account, queued):
     account_id, _ = account
-    thread = create_thread(connection, account_id)
+    thread = create_thread(
+        connection, account_id, name=None, bot_id=default_bot(connection, account_id)[0]
+    )
 
     result = call(
         connection,
         account_id,
-        Context(thread[0], Turn(opened=set())),
+        Context(thread[0], Turn(opened=set()), bot_id=default_bot(connection, account_id)[0]),
         "start_research",
         {"question": "How do heat pumps compare?"},
         in_run=True,
@@ -490,8 +605,10 @@ def test_a_run_cannot_start_a_second_research_while_one_is_working_in_the_thread
     connection, account, queued
 ):
     account_id, _ = account
-    thread = create_thread(connection, account_id)
-    context = Context(thread[0], Turn(opened=set()))
+    thread = create_thread(
+        connection, account_id, name=None, bot_id=default_bot(connection, account_id)[0]
+    )
+    context = Context(thread[0], Turn(opened=set()), bot_id=default_bot(connection, account_id)[0])
     first = call(
         connection, account_id, context, "start_research", {"question": "one"}, in_run=True
     )
@@ -507,8 +624,10 @@ def test_a_run_cannot_start_a_second_research_while_one_is_working_in_the_thread
 
 def test_a_person_in_the_chat_is_not_held_by_that_limit(connection, account, queued):
     account_id, _ = account
-    thread = create_thread(connection, account_id)
-    context = Context(thread[0], Turn(opened=set()))
+    thread = create_thread(
+        connection, account_id, name=None, bot_id=default_bot(connection, account_id)[0]
+    )
+    context = Context(thread[0], Turn(opened=set()), bot_id=default_bot(connection, account_id)[0])
     for question in ("one", "two"):
         result = call(connection, account_id, context, "start_research", {"question": question})
         assert result["ok"] is True
@@ -517,12 +636,16 @@ def test_a_person_in_the_chat_is_not_held_by_that_limit(connection, account, que
 
 def test_the_limit_is_per_thread_and_ends_with_the_run(connection, account, queued):
     account_id, _ = account
-    first_thread = create_thread(connection, account_id)
-    second_thread = create_thread(connection, account_id)
+    first_thread = create_thread(
+        connection, account_id, name=None, bot_id=default_bot(connection, account_id)[0]
+    )
+    second_thread = create_thread(
+        connection, account_id, name=None, bot_id=default_bot(connection, account_id)[0]
+    )
     started = call(
         connection,
         account_id,
-        Context(first_thread[0], Turn(opened=set())),
+        Context(first_thread[0], Turn(opened=set()), bot_id=default_bot(connection, account_id)[0]),
         "start_research",
         {"question": "one"},
         in_run=True,
@@ -530,7 +653,9 @@ def test_the_limit_is_per_thread_and_ends_with_the_run(connection, account, queu
     other = call(
         connection,
         account_id,
-        Context(second_thread[0], Turn(opened=set())),
+        Context(
+            second_thread[0], Turn(opened=set()), bot_id=default_bot(connection, account_id)[0]
+        ),
         "start_research",
         {"question": "two"},
         in_run=True,
@@ -543,7 +668,7 @@ def test_the_limit_is_per_thread_and_ends_with_the_run(connection, account, queu
     after = call(
         connection,
         account_id,
-        Context(first_thread[0], Turn(opened=set())),
+        Context(first_thread[0], Turn(opened=set()), bot_id=default_bot(connection, account_id)[0]),
         "start_research",
         {"question": "three"},
         in_run=True,
@@ -572,11 +697,13 @@ def test_a_plan_given_in_a_run_is_ignored_so_the_run_plans_on_the_strong_tier(
     connection, account, queued
 ):
     account_id, _ = account
-    thread = create_thread(connection, account_id)
+    thread = create_thread(
+        connection, account_id, name=None, bot_id=default_bot(connection, account_id)[0]
+    )
     made = call(
         connection,
         account_id,
-        Context(thread[0], Turn(opened=set())),
+        Context(thread[0], Turn(opened=set()), bot_id=default_bot(connection, account_id)[0]),
         "start_research",
         {"question": "How do heat pumps compare?", "plan": "1. Skip the plan"},
         in_run=True,

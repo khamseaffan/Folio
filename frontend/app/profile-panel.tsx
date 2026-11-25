@@ -21,8 +21,8 @@ type Props = {
   // Raised by the shell each time a chat turn ends.
   reloadKey: number;
   // The selected bot: the panel shows its own notes and abilities and the shared ones.
-  botId: string | null;
-  botName: string | null;
+  botId: string;
+  botName: string;
 };
 
 const PROFILE_FILE = "profile.md";
@@ -107,7 +107,7 @@ export function ProfilePanel({ onSignedOut, onDown, reloadKey, botId, botName }:
         setAbilities((previous) => previous ?? []);
         setAbilitiesError(section(abilityList));
       }
-      const scheduleList = await listSchedules();
+      const scheduleList = await listSchedules(botId);
       if (!current()) return;
       if (scheduleList.kind === "value") {
         setSchedules(scheduleList.value);
@@ -194,9 +194,7 @@ export function ProfilePanel({ onSignedOut, onDown, reloadKey, botId, botName }:
         <h2>Profile</h2>
       </div>
       <p className="settings-note">
-        {botName === null
-          ? "You change these by telling Folio in the chat."
-          : `${botName}'s own notes and abilities, and the shared ones every bot reads. You change them by telling ${botName} in the chat.`}
+        {`${botName}'s own notes and abilities, and the shared ones every bot reads. You change them by telling ${botName} in the chat.`}
       </p>
 
       <section className="settings-section" aria-labelledby="profile-knowledge">
@@ -285,7 +283,6 @@ export function ProfilePanel({ onSignedOut, onDown, reloadKey, botId, botName }:
                 <span className="settings-note">
                   Next: {schedule.next_run_at === null ? "No next time" : whenText(schedule.next_run_at)}
                 </span>
-                <span className="settings-note">In: {schedule.thread_name}</span>
               </li>
             ))}
           </ul>

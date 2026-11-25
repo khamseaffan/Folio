@@ -1,6 +1,6 @@
 # Conversations
 
-An account has bots, and a bot is one continuous conversation: its current thread, named after the bot. Every other thread of a bot is an older conversation. Threads from before bots are Folio's older conversations. An older conversation can be read and deleted, not continued: a message to it is refused. A bot's current conversation cannot be deleted on its own; it goes when the bot is deleted. The person deletes an older conversation with a control in the sidebar, or tells the agent to do it. Both run the same operation.
+An account has bots, and a bot is one continuous conversation: its current thread, named after the bot. Every other thread of a bot is an older conversation. An older conversation can be read and deleted, not continued: a message to it is refused. A bot's current conversation cannot be deleted on its own; it goes when the bot is deleted. The person deletes an older conversation with a control in the sidebar, or tells the agent to do it. Both run the same operation.
 
 A message block is one Enter from the person, or one reply from the assistant. Several Enters before a reply are several person blocks. A message has no length limit.
 

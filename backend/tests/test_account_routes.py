@@ -3,6 +3,7 @@ import threading
 import uuid
 
 import pytest
+from app.bot import default_bot
 from app.db import connect
 from app.main import app
 from app.message import insert_message
@@ -212,7 +213,9 @@ def test_delete_account_removes_rows_and_keeps_usage_and_limit(monkeypatch, emai
     account_id = _account_id(email)
     assert account_id is not None
     with connect() as connection:
-        thread = create_thread(connection, account_id, "Keep nothing")
+        thread = create_thread(
+            connection, account_id, "Keep nothing", bot_id=default_bot(connection, account_id)[0]
+        )
         insert_message(connection, account_id, thread[0], "person", "chat", "hello")
         connection.execute(
             "UPDATE email_limit SET token_cap = 42, stopped = true WHERE email = %s",
@@ -336,7 +339,9 @@ def test_firebase_refusal_keeps_the_account(monkeypatch, email) -> None:
     account_id = _account_id(email)
     assert account_id is not None
     with connect() as connection:
-        create_thread(connection, account_id, "Still here")
+        create_thread(
+            connection, account_id, "Still here", bot_id=default_bot(connection, account_id)[0]
+        )
     response = client.delete("/account")
     assert response.status_code == 502
     assert response.json() == {"error": REFUSED}

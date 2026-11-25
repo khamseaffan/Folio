@@ -5,6 +5,7 @@ from datetime import UTC, datetime, timedelta
 import psycopg
 import pytest
 from app.account import ensure_account
+from app.bot import bot_for_thread, default_bot
 from app.db import connect
 from app.message import insert_message
 from app.run import (
@@ -47,9 +48,17 @@ def connection() -> Iterator[psycopg.Connection]:
 
 
 def _setup(connection, account_id):
-    thread = create_thread(connection, account_id)
+    thread = create_thread(
+        connection, account_id, name=None, bot_id=default_bot(connection, account_id)[0]
+    )
     schedule = create_schedule(
-        connection, account_id, thread[0], "t", "w", datetime.now(UTC) + timedelta(hours=1)
+        connection,
+        account_id,
+        thread[0],
+        "t",
+        "w",
+        datetime.now(UTC) + timedelta(hours=1),
+        bot_id=default_bot(connection, account_id)[0],
     )
     assert schedule is not None
     return thread[0], schedule[0]
@@ -60,7 +69,14 @@ def test_create_run_stores_the_plan(connection, account):
     thread_id, schedule_id = _setup(connection, account_id)
 
     run = create_run(
-        connection, account_id, thread_id, schedule_id, "schedule", "do it", "the plan"
+        connection,
+        account_id,
+        thread_id,
+        schedule_id,
+        "schedule",
+        "do it",
+        "the plan",
+        bot_id=bot_for_thread(connection, account_id, thread_id)[0],
     )
 
     assert run is not None and run[12] == "the plan"
@@ -72,7 +88,15 @@ def test_create_run_without_a_plan_stores_none(connection, account):
     account_id, _ = account
     thread_id, schedule_id = _setup(connection, account_id)
 
-    run = create_run(connection, account_id, thread_id, schedule_id, "schedule", "do it")
+    run = create_run(
+        connection,
+        account_id,
+        thread_id,
+        schedule_id,
+        "schedule",
+        "do it",
+        bot_id=bot_for_thread(connection, account_id, thread_id)[0],
+    )
 
     assert run is not None and run[12] is None
 
@@ -80,7 +104,15 @@ def test_create_run_without_a_plan_stores_none(connection, account):
 def test_deleting_the_thread_clears_the_run_thread(connection, account):
     account_id, _ = account
     thread_id, schedule_id = _setup(connection, account_id)
-    run = create_run(connection, account_id, thread_id, schedule_id, "schedule", "do it")
+    run = create_run(
+        connection,
+        account_id,
+        thread_id,
+        schedule_id,
+        "schedule",
+        "do it",
+        bot_id=bot_for_thread(connection, account_id, thread_id)[0],
+    )
     assert run is not None
 
     assert delete_thread(connection, account_id, thread_id) is True
@@ -93,10 +125,23 @@ def test_deleting_the_thread_clears_the_run_thread(connection, account):
 def test_deleting_the_schedule_clears_the_run_schedule(connection, account):
     account_id, _ = account
     thread_id, schedule_id = _setup(connection, account_id)
-    run = create_run(connection, account_id, thread_id, schedule_id, "schedule", "do it")
+    run = create_run(
+        connection,
+        account_id,
+        thread_id,
+        schedule_id,
+        "schedule",
+        "do it",
+        bot_id=bot_for_thread(connection, account_id, thread_id)[0],
+    )
     assert run is not None
 
-    assert delete_schedule(connection, account_id, schedule_id) is True
+    assert (
+        delete_schedule(
+            connection, account_id, schedule_id, bot_id=default_bot(connection, account_id)[0]
+        )
+        is True
+    )
 
     kept = get_run(connection, run[0])
     assert kept is not None and kept[2] == thread_id and kept[3] is None
@@ -105,30 +150,101 @@ def test_deleting_the_schedule_clears_the_run_schedule(connection, account):
 def test_only_one_run_in_flight_per_schedule(connection, account):
     account_id, _ = account
     thread_id, schedule_id = _setup(connection, account_id)
-    first = create_run(connection, account_id, thread_id, schedule_id, "schedule", "a")
+    first = create_run(
+        connection,
+        account_id,
+        thread_id,
+        schedule_id,
+        "schedule",
+        "a",
+        bot_id=bot_for_thread(connection, account_id, thread_id)[0],
+    )
     assert first is not None
 
-    assert create_run(connection, account_id, thread_id, schedule_id, "schedule", "b") is None
+    assert (
+        create_run(
+            connection,
+            account_id,
+            thread_id,
+            schedule_id,
+            "schedule",
+            "b",
+            bot_id=bot_for_thread(connection, account_id, thread_id)[0],
+        )
+        is None
+    )
 
     start_attempt(connection, first[0])
-    assert create_run(connection, account_id, thread_id, schedule_id, "schedule", "b") is None
+    assert (
+        create_run(
+            connection,
+            account_id,
+            thread_id,
+            schedule_id,
+            "schedule",
+            "b",
+            bot_id=bot_for_thread(connection, account_id, thread_id)[0],
+        )
+        is None
+    )
 
     finish_run(connection, first[0], "ready", 5, True)
-    assert create_run(connection, account_id, thread_id, schedule_id, "schedule", "b") is not None
+    assert (
+        create_run(
+            connection,
+            account_id,
+            thread_id,
+            schedule_id,
+            "schedule",
+            "b",
+            bot_id=bot_for_thread(connection, account_id, thread_id)[0],
+        )
+        is not None
+    )
 
 
 def test_a_run_without_a_schedule_is_not_limited(connection, account):
     account_id, _ = account
     thread_id, _ = _setup(connection, account_id)
 
-    assert create_run(connection, account_id, thread_id, None, "research", "a") is not None
-    assert create_run(connection, account_id, thread_id, None, "research", "b") is not None
+    assert (
+        create_run(
+            connection,
+            account_id,
+            thread_id,
+            None,
+            "research",
+            "a",
+            bot_id=bot_for_thread(connection, account_id, thread_id)[0],
+        )
+        is not None
+    )
+    assert (
+        create_run(
+            connection,
+            account_id,
+            thread_id,
+            None,
+            "research",
+            "b",
+            bot_id=bot_for_thread(connection, account_id, thread_id)[0],
+        )
+        is not None
+    )
 
 
 def test_start_attempt_counts_and_stops_once_delivered(connection, account):
     account_id, _ = account
     thread_id, schedule_id = _setup(connection, account_id)
-    run = create_run(connection, account_id, thread_id, schedule_id, "schedule", "a")
+    run = create_run(
+        connection,
+        account_id,
+        thread_id,
+        schedule_id,
+        "schedule",
+        "a",
+        bot_id=bot_for_thread(connection, account_id, thread_id)[0],
+    )
     assert run is not None
 
     first = start_attempt(connection, run[0])
@@ -148,7 +264,15 @@ def test_in_flight_since_gives_when_and_what_kind_for_each_busy_thread(connectio
     thread_id, schedule_id = _setup(connection, account_id)
     assert in_flight_since(connection, account_id) == {}
 
-    run = create_run(connection, account_id, thread_id, None, "research", "look into it")
+    run = create_run(
+        connection,
+        account_id,
+        thread_id,
+        None,
+        "research",
+        "look into it",
+        bot_id=bot_for_thread(connection, account_id, thread_id)[0],
+    )
     assert run is not None
     busy = in_flight_since(connection, account_id)
     assert set(busy) == {thread_id}
@@ -163,7 +287,15 @@ def test_in_flight_since_gives_when_and_what_kind_for_each_busy_thread(connectio
 def test_stuck_runs_are_working_runs_older_than_the_limit(connection, account):
     account_id, _ = account
     thread_id, schedule_id = _setup(connection, account_id)
-    run = create_run(connection, account_id, thread_id, schedule_id, "schedule", "a")
+    run = create_run(
+        connection,
+        account_id,
+        thread_id,
+        schedule_id,
+        "schedule",
+        "a",
+        bot_id=bot_for_thread(connection, account_id, thread_id)[0],
+    )
     assert run is not None
     start_attempt(connection, run[0])
     assert run[0] not in {row[0] for row in stuck_runs(connection)}
@@ -178,7 +310,15 @@ def test_stuck_runs_are_working_runs_older_than_the_limit(connection, account):
 def test_a_new_run_has_no_started_at_and_each_attempt_sets_it(connection, account):
     account_id, _ = account
     thread_id, schedule_id = _setup(connection, account_id)
-    run = create_run(connection, account_id, thread_id, schedule_id, "schedule", "a")
+    run = create_run(
+        connection,
+        account_id,
+        thread_id,
+        schedule_id,
+        "schedule",
+        "a",
+        bot_id=bot_for_thread(connection, account_id, thread_id)[0],
+    )
     assert run is not None
     assert run[11] is None
 
@@ -199,7 +339,15 @@ def test_a_new_run_has_no_started_at_and_each_attempt_sets_it(connection, accoun
 def test_a_run_is_stuck_by_when_its_attempt_started_not_when_it_was_made(connection, account):
     account_id, _ = account
     thread_id, schedule_id = _setup(connection, account_id)
-    run = create_run(connection, account_id, thread_id, schedule_id, "schedule", "a")
+    run = create_run(
+        connection,
+        account_id,
+        thread_id,
+        schedule_id,
+        "schedule",
+        "a",
+        bot_id=bot_for_thread(connection, account_id, thread_id)[0],
+    )
     assert run is not None
     start_attempt(connection, run[0])
 
@@ -224,7 +372,15 @@ def test_a_working_run_with_no_started_at_falls_back_to_created_at(connection, a
     # A run that was working before the column existed has no started_at.
     account_id, _ = account
     thread_id, schedule_id = _setup(connection, account_id)
-    run = create_run(connection, account_id, thread_id, schedule_id, "schedule", "a")
+    run = create_run(
+        connection,
+        account_id,
+        thread_id,
+        schedule_id,
+        "schedule",
+        "a",
+        bot_id=bot_for_thread(connection, account_id, thread_id)[0],
+    )
     assert run is not None
     connection.execute(
         """
@@ -244,7 +400,15 @@ def test_a_working_run_with_no_started_at_falls_back_to_created_at(connection, a
 def test_deleting_a_run_clears_message_and_usage_run_ids(connection, account):
     account_id, email = account
     thread_id, schedule_id = _setup(connection, account_id)
-    run = create_run(connection, account_id, thread_id, schedule_id, "schedule", "a")
+    run = create_run(
+        connection,
+        account_id,
+        thread_id,
+        schedule_id,
+        "schedule",
+        "a",
+        bot_id=bot_for_thread(connection, account_id, thread_id)[0],
+    )
     assert run is not None
     message = insert_message(
         connection, account_id, thread_id, "assistant", "result", "done", run[0]
@@ -287,9 +451,19 @@ def test_a_run_of_another_accounts_thread_is_refused(connection, account):
     account_id, _ = account
     other_id, other_email = _new_account()
     try:
-        thread = create_thread(connection, other_id)
+        thread = create_thread(
+            connection, other_id, name=None, bot_id=default_bot(connection, other_id)[0]
+        )
         with pytest.raises(psycopg.errors.ForeignKeyViolation):
-            create_run(connection, account_id, thread[0], None, "research", "a")
+            create_run(
+                connection,
+                account_id,
+                thread[0],
+                None,
+                "research",
+                "a",
+                bot_id=default_bot(connection, account_id)[0],
+            )
     finally:
         _remove(other_id, other_email)
 
@@ -302,11 +476,20 @@ def test_a_run_row_has_the_bot_columns_after_the_plan(connection, account):
     ann = create_bot(connection, account_id, "Ann")
     thread = create_thread(connection, account_id, None, folio[0])
 
-    plain = create_run(connection, account_id, thread[0], None, "research", "q", plan="p")
+    plain = create_run(
+        connection,
+        account_id,
+        thread[0],
+        None,
+        "research",
+        "q",
+        plan="p",
+        bot_id=bot_for_thread(connection, account_id, thread[0])[0],
+    )
     assert plain is not None
     assert len(plain) == 16
     assert plain[12] == "p"
-    assert plain[13:16] == (None, None, 0)
+    assert plain[13:16] == (folio[0], None, 0)
 
     given = create_run(
         connection, account_id, thread[0], None, "research", "q",
@@ -361,25 +544,6 @@ def _run_kind_check(connection) -> str:
     return row[0]
 
 
-def test_the_migration_widens_an_old_run_kind_check_and_runs_twice_safely() -> None:
-    from app.run import apply
-
-    # One transaction, rolled back, so the shared table is never left with the old check.
-    with connect() as connection:
-        connection.execute("ALTER TABLE run DROP CONSTRAINT run_kind_allowed")
-        connection.execute(
-            f"ALTER TABLE run ADD CONSTRAINT run_kind_allowed {OLD_RUN_KIND_CHECK} NOT VALID"
-        )
-        assert "handoff" not in _run_kind_check(connection)
-        apply(connection, force=True)
-        first = _run_kind_check(connection)
-        apply(connection, force=True)
-        assert _run_kind_check(connection) == first
-        for kind in ("research", "schedule", "browser", "web", "handoff", "heartbeat"):
-            assert f"'{kind}'" in first
-        connection.rollback()
-
-
 def test_handoff_and_heartbeat_runs_are_stored_and_old_kinds_still_work(connection, account):
     from app.run import apply
 
@@ -388,7 +552,26 @@ def test_handoff_and_heartbeat_runs_are_stored_and_old_kinds_still_work(connecti
     apply(connection, force=True)
     thread_id, _ = _setup(connection, account_id)
     kinds = ("research", "schedule", "browser", "web", "handoff", "heartbeat")
-    made = [create_run(connection, account_id, thread_id, None, kind, "t") for kind in kinds]
+    made = [
+        create_run(
+            connection,
+            account_id,
+            thread_id,
+            None,
+            kind,
+            "t",
+            bot_id=bot_for_thread(connection, account_id, thread_id)[0],
+        )
+        for kind in kinds
+    ]
     assert [row[4] for row in made] == list(kinds)
     with pytest.raises(psycopg.errors.CheckViolation):
-        create_run(connection, account_id, thread_id, None, "bogus", "t")
+        create_run(
+            connection,
+            account_id,
+            thread_id,
+            None,
+            "bogus",
+            "t",
+            bot_id=bot_for_thread(connection, account_id, thread_id)[0],
+        )

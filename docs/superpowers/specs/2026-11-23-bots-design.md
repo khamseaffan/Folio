@@ -107,7 +107,7 @@ A was chosen by the person.
 
 ### After the rollout (cleanup)
 
-The rollout keeps temporary compatibility code so the live services and the old frontend work while the new version deploys: nullable `bot_id` columns, defaults that mean "no bot given", backfill and adoption steps in the migrations, and a fallback to the default bot for a legacy thread. This is expand-then-contract. The contract step is part of the work, not a favor for later: once everything is deployed, the migration job has run, no row lacks its bot, and no old service receives traffic, a follow-up change removes all of it. Each shim is marked in the code with `COMPAT(bots)` and listed in the plan, so none is forgotten. The same follow-up removes the still-true deferred findings of project 1. This cleanup ships separately and after the rollout, never in the same release, because it would break a rollout still in progress.
+The rollout keeps temporary compatibility code so the live services and the old frontend work while the new version deploys: nullable `bot_id` columns, defaults that mean "no bot given", backfill and adoption steps in the migrations, and a fallback to the default bot for a legacy thread. This is expand-then-contract. The contract step is part of the work, not a favor for later: once everything is deployed, the migration job has run, no row lacks its bot, and no old service receives traffic, a follow-up change removes all of it. Each shim is marked in the code with `COMPAT-bots` and listed in the plan, so none is forgotten. The same follow-up removes the still-true deferred findings of project 1. This cleanup ships separately and after the rollout, never in the same release, because it would break a rollout still in progress.
 
 ## Left to the builder
 

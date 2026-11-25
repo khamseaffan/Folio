@@ -4,6 +4,7 @@ from datetime import datetime
 import psycopg
 import pytest
 from app.account import ensure_account
+from app.bot import bot_for_thread, default_bot
 from app.db import connect
 from app.message import apply, insert_message, list_messages
 from app.thread import create_thread
@@ -91,7 +92,9 @@ def accounts():
 def test_chat_messages_keep_a_null_run_id(accounts) -> None:
     owner_id, _allowed_id = accounts
     with connect() as connection:
-        thread = create_thread(connection, owner_id)
+        thread = create_thread(
+            connection, owner_id, name=None, bot_id=default_bot(connection, owner_id)[0]
+        )
         assert list_messages(connection, owner_id, thread[0]) == []
         person = insert_message(
             connection,
@@ -139,8 +142,18 @@ def test_run_id_must_name_a_real_run_of_the_account(accounts) -> None:
 
     owner_id, _allowed_id = accounts
     with connect() as connection:
-        thread = create_thread(connection, owner_id)
-        run = create_run(connection, owner_id, thread[0], None, "research", "look")
+        thread = create_thread(
+            connection, owner_id, name=None, bot_id=default_bot(connection, owner_id)[0]
+        )
+        run = create_run(
+            connection,
+            owner_id,
+            thread[0],
+            None,
+            "research",
+            "look",
+            bot_id=bot_for_thread(connection, owner_id, thread[0])[0],
+        )
         assert run is not None
         stored = insert_message(
             connection,
@@ -169,7 +182,9 @@ def test_run_id_must_name_a_real_run_of_the_account(accounts) -> None:
 def test_bad_role_and_kind_are_rejected(accounts) -> None:
     owner_id, _allowed_id = accounts
     with connect() as connection:
-        thread = create_thread(connection, owner_id)
+        thread = create_thread(
+            connection, owner_id, name=None, bot_id=default_bot(connection, owner_id)[0]
+        )
     thread_id = thread[0]
 
     with pytest.raises(psycopg.errors.CheckViolation):
@@ -191,8 +206,12 @@ def test_bad_role_and_kind_are_rejected(accounts) -> None:
 def test_delete_thread_removes_its_messages(accounts) -> None:
     owner_id, _allowed_id = accounts
     with connect() as connection:
-        thread = create_thread(connection, owner_id)
-        other = create_thread(connection, owner_id)
+        thread = create_thread(
+            connection, owner_id, name=None, bot_id=default_bot(connection, owner_id)[0]
+        )
+        other = create_thread(
+            connection, owner_id, name=None, bot_id=default_bot(connection, owner_id)[0]
+        )
         insert_message(connection, owner_id, thread[0], "person", "chat", "gone")
         insert_message(connection, owner_id, thread[0], "assistant", "failure", "also gone")
         kept = insert_message(connection, owner_id, other[0], "person", "question", "stays")
@@ -216,7 +235,9 @@ def test_delete_thread_removes_its_messages(accounts) -> None:
 def test_other_account_cannot_list_or_insert(accounts) -> None:
     owner_id, allowed_id = accounts
     with connect() as connection:
-        thread = create_thread(connection, owner_id)
+        thread = create_thread(
+            connection, owner_id, name=None, bot_id=default_bot(connection, owner_id)[0]
+        )
         insert_message(connection, owner_id, thread[0], "person", "chat", "private")
         assert list_messages(connection, allowed_id, thread[0]) is None
         assert insert_message(connection, allowed_id, thread[0], "person", "chat", "stolen") is None
@@ -285,17 +306,20 @@ def test_apply_is_idempotent() -> None:
               AND indexname = 'message_thread_id_created_at'
             """
         ).fetchone()
-    assert columns == [
-        ("id",),
-        ("account_id",),
-        ("thread_id",),
-        ("run_id",),
-        ("role",),
-        ("kind",),
-        ("body",),
-        ("created_at",),
-        ("peer_name",),
-    ]
+    # Which column comes first does not matter, so a fresh table and an upgraded one both pass.
+    assert sorted(columns) == sorted(
+        [
+            ("id",),
+            ("account_id",),
+            ("thread_id",),
+            ("run_id",),
+            ("role",),
+            ("kind",),
+            ("body",),
+            ("created_at",),
+            ("peer_name",),
+        ]
+    )
     assert checks == [("message_kind_allowed",), ("message_role_allowed",)]
     assert thread_fk is not None
     assert "FOREIGN KEY (thread_id, account_id)" in thread_fk[0]
@@ -322,29 +346,14 @@ def _kind_check(connection) -> str:
     return row[0]
 
 
-def test_the_migration_widens_an_old_kind_check_and_runs_twice_safely() -> None:
-    # One transaction, rolled back, so the shared table is never left with the old check.
-    with connect() as connection:
-        connection.execute("ALTER TABLE message DROP CONSTRAINT message_kind_allowed")
-        connection.execute(
-            f"ALTER TABLE message ADD CONSTRAINT message_kind_allowed {OLD_KIND_CHECK} NOT VALID"
-        )
-        assert "handoff_in" not in _kind_check(connection)
-        apply(connection, force=True)
-        first = _kind_check(connection)
-        apply(connection, force=True)
-        assert _kind_check(connection) == first
-        for kind in ("chat", "question", "result", "failure", *NEW_KINDS):
-            assert f"'{kind}'" in first
-        connection.rollback()
-
-
 def test_new_kinds_and_peer_name_are_stored_and_old_shaped_rows_still_work(accounts) -> None:
     owner_id, _allowed_id = accounts
     with connect() as connection:
         apply(connection, force=True)
         apply(connection, force=True)
-        thread = create_thread(connection, owner_id)
+        thread = create_thread(
+            connection, owner_id, name=None, bot_id=default_bot(connection, owner_id)[0]
+        )
         incoming = insert_message(
             connection, owner_id, thread[0], "person", "handoff_in", "hi", peer_name="Ann"
         )

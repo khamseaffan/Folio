@@ -45,7 +45,6 @@ BOT_PROFILE_TOO_LONG = (
     "Your own profile.md can hold at most 8,000 characters. Shorten it, or move facts into "
     "another file."
 )
-NO_BOT = "Only a bot can share a note or an ability, or make one private."
 SHARED_NAME_TAKEN = "A shared note with that name already exists, so this one cannot be shared."
 OWN_NAME_TAKEN = (
     "You already have your own note with that name, so this one cannot be made private."
@@ -103,44 +102,33 @@ class Context:
     # True when a scheduled run, and not a person in the chat, is calling.
     in_run: bool = False
     # The bot whose notes and abilities the call reads and writes, besides the shared ones.
-    # COMPAT(bots): None means no bot was given (a run with no thread), which reads and writes
-    # the shared pool only; the cleanup change makes a bot required.
-    bot_id: uuid.UUID | None = None
+    bot_id: uuid.UUID = field(kw_only=True)
     # The run that is calling, found when it started. None in a chat turn or a route call.
     run: run_table.RunRow | None = None
     # The kind of the calling run (schedule, handoff, heartbeat). None in a chat turn or a route.
     run_kind: str | None = None
 
 
-def _autonomous(context: Context) -> bool:
+def _autonomous_kind(run_kind: str | None) -> bool:
     """True when a run no person started is calling and those runs are limited."""
-    return LIMIT_AUTONOMOUS_RUNS and context.run_kind in AUTONOMOUS_KINDS
+    return LIMIT_AUTONOMOUS_RUNS and run_kind in AUTONOMOUS_KINDS
+
+
+def _autonomous(context: Context) -> bool:
+    return _autonomous_kind(context.run_kind)
 
 
 def thread_context(
     connection: psycopg.Connection,
     account_id: uuid.UUID,
-    thread_id: uuid.UUID | None,
+    thread_id: uuid.UUID,
     turn: Turn | None = None,
-) -> Context:
-    """A Context for work in a thread, acting as the thread's bot."""
-    if thread_id is None:
-        # COMPAT(bots): a run with no thread names no bot and reads the shared notes only; Task
-        # 4's repointing of every run and schedule to a bot's thread removes this.
-        return Context(None, turn)
+) -> Context | None:
+    """A Context for work in a thread, acting as the thread's bot. None when the thread is gone."""
     found = bot.bot_for_thread(connection, account_id, thread_id)
-    if found is not None:
-        return Context(thread_id, turn, bot_id=found[0])
-    legacy = connection.execute(
-        "SELECT bot_id FROM thread WHERE id = %s AND account_id = %s",
-        (thread_id, account_id),
-    ).fetchone()
-    if legacy is None:
-        # The thread is gone, so no bot can be named and only the shared notes are used.
-        return Context(thread_id, turn)
-    # COMPAT(bots): a legacy thread without a bot acts as the default bot; the cleanup change
-    # that makes thread.bot_id required removes this.
-    return Context(thread_id, turn, bot_id=bot.default_bot_or_repair(connection, account_id)[0])
+    if found is None:
+        return None
+    return Context(thread_id, turn, bot_id=found[0])
 
 
 @dataclass(frozen=True)
@@ -471,8 +459,6 @@ def _message_bot(
     context: Context,
     given: _MessageBot,
 ) -> Result:
-    if context.bot_id is None:
-        return _refused("invalid", handoff.NO_SENDER)
     sender = bot.get_bot(connection, account_id, context.bot_id)
     target = _named_bot(connection, account_id, given.bot)
     if sender is None:
@@ -578,7 +564,7 @@ def _write_knowledge(
         return _refused("invalid", BAD_FILE_NAME)
     if not _clean(given.body):
         return _refused("invalid", BAD_TEXT)
-    if _autonomous(context) and (given.shared or context.bot_id is None):
+    if _autonomous(context) and given.shared:
         return _refused("not_allowed", OWN_ONLY)
     # The flag picks the pool: the bot's own notes, or the shared ones.
     owner = None if given.shared else context.bot_id
@@ -665,10 +651,6 @@ def _delete_profile(
     context: Context,
     given: _NoInput,
 ) -> Result:
-    if context.bot_id is None:
-        # COMPAT(bots): with no bot given, the old meaning holds for the shared notes, and the
-        # bots' own notes stay; the cleanup change that makes a bot required removes this.
-        return {"ok": True, "deleted": knowledge_file.delete_shared(connection, account_id)}
     # The person's "forget what you know about me": every note the bot can see and write, its
     # own and the shared ones. Other bots' own notes and every ability stay.
     own = knowledge_file.delete_owned(connection, account_id, context.bot_id)
@@ -685,8 +667,6 @@ def _share_note(
     name = _name(given.name)
     if name is None:
         return _refused("invalid", BAD_FILE_NAME)
-    if context.bot_id is None:
-        return _refused("invalid", NO_BOT)
     try:
         moved = knowledge_file.share_file(connection, account_id, name, context.bot_id)
     except knowledge_file.NoteConflict:
@@ -705,8 +685,6 @@ def _make_note_private(
     name = _name(given.name)
     if name is None:
         return _refused("invalid", BAD_FILE_NAME)
-    if context.bot_id is None:
-        return _refused("invalid", NO_BOT)
     try:
         moved = knowledge_file.unshare_file(connection, account_id, name, context.bot_id)
     except knowledge_file.NoteConflict:
@@ -744,8 +722,6 @@ def _write_ability(
     if not _clean(given.body):
         return _refused("invalid", BAD_TEXT)
     own_only = _autonomous(context)
-    if own_only and context.bot_id is None:
-        return _refused("not_allowed", OWN_ONLY)
     if given.ability_id is None:
         if own_only and given.shared:
             return _refused("not_allowed", OWN_ONLY)
@@ -787,8 +763,6 @@ def _share_ability(
     context: Context,
     given: _DeleteAbility,
 ) -> Result:
-    if context.bot_id is None:
-        return _refused("invalid", NO_BOT)
     if not ability.share_ability(connection, account_id, given.ability_id, context.bot_id):
         return _refused("not_found", NO_ABILITY)
     return {"ok": True, "ability_id": str(given.ability_id), "owner": "shared"}
@@ -800,8 +774,6 @@ def _make_ability_private(
     context: Context,
     given: _DeleteAbility,
 ) -> Result:
-    if context.bot_id is None:
-        return _refused("invalid", NO_BOT)
     if not ability.unshare_ability(connection, account_id, given.ability_id, context.bot_id):
         return _refused("not_found", NO_ABILITY)
     return {"ok": True, "ability_id": str(given.ability_id), "owner": "own"}
@@ -841,7 +813,6 @@ def _list_schedules(
     context: Context,
     given: _NoInput,
 ) -> Result:
-    # COMPAT(bots): a call with no bot (a route) lists every bot's schedules.
     rows = schedule.list_schedules(connection, account_id, context.bot_id)
     return {
         "ok": True,
@@ -868,8 +839,6 @@ def _write_schedule(
     if given.schedule_id is None:
         if context.thread_id is None:
             return _refused("not_found", NOT_FOUND)
-        # COMPAT(bots): with no bot in the Context the schedule takes its thread's bot, and
-        # the default bot when the thread has none.
         row = schedule.create_schedule(
             connection, account_id, context.thread_id, task, when_text, next_run_at, context.bot_id
         )
@@ -1508,7 +1477,7 @@ def call(
 
 
 def agent_tools(in_run: bool = False, run_kind: str | None = None) -> list[ToolSpec]:
-    limited = _autonomous(Context(None, run_kind=run_kind))
+    limited = _autonomous_kind(run_kind)
     return [
         ToolSpec(operation.name, operation.description, operation.input.model_json_schema())
         for operation in OPERATIONS.values()

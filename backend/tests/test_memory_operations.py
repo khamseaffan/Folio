@@ -6,6 +6,7 @@ from collections.abc import Iterator
 import psycopg
 import pytest
 from app.account import ensure_account
+from app.bot import default_bot
 from app.db import connect
 from app.knowledge_file import get_file, put_file
 from app.operations import (
@@ -73,7 +74,13 @@ def connection() -> Iterator[psycopg.Connection]:
 
 
 def _call(connection, account_id, name, arguments, context=None):
-    return call(connection, account_id, context or Context(None), name, arguments)
+    return call(
+        connection,
+        account_id,
+        context or Context(None, bot_id=default_bot(connection, account_id)[0]),
+        name,
+        arguments,
+    )
 
 
 def test_write_then_read_then_list(connection, account) -> None:
@@ -83,19 +90,19 @@ def test_write_then_read_then_list(connection, account) -> None:
     )
     assert written == {"ok": True, "name": "travel.md", "byte_size": 14}
     read = _call(connection, account_id, "read_knowledge", {"name": "travel.md"})
-    assert read == {"ok": True, "name": "travel.md", "body": "Passport: blue", "owner": "shared"}
+    assert read == {"ok": True, "name": "travel.md", "body": "Passport: blue", "owner": "own"}
     listed = _call(connection, account_id, "list_knowledge", {})
     assert listed["ok"] is True
     assert [(item["name"], item["byte_size"]) for item in listed["files"]] == [("travel.md", 14)]
     assert set(listed["files"][0]) == {"name", "byte_size", "updated_at", "owner"}
-    assert listed["files"][0]["owner"] == "shared"
+    assert listed["files"][0]["owner"] == "own"
     replaced = _call(connection, account_id, "write_knowledge", {"name": "travel.md", "body": "x"})
     assert replaced["byte_size"] == 1
 
 
 def test_search_returns_matches_with_a_snippet(connection, account) -> None:
     account_id, _ = account
-    put_file(connection, account_id, "travel.md", "The passport expires in May 2027.")
+    put_file(connection, account_id, "travel.md", "The passport expires in May 2027.", owner=None)
     found = _call(connection, account_id, "search_knowledge", {"query": "passport"})
     assert found["ok"] is True
     assert [match["name"] for match in found["matches"]] == ["travel.md"]
@@ -109,15 +116,21 @@ def test_append_creates_and_then_adds_on_a_new_line(connection, account) -> None
     first = _call(connection, account_id, "append_knowledge", {"name": "a.md", "text": "a"})
     assert first == {"ok": True, "name": "a.md", "byte_size": 1}
     _call(connection, account_id, "append_knowledge", {"name": "a.md", "text": "b"})
-    assert get_file(connection, account_id, "a.md")[3] == "a\nb"
-    put_file(connection, account_id, "c.md", "a\n")
+    assert (
+        get_file(connection, account_id, "a.md", viewer=default_bot(connection, account_id)[0])[3]
+        == "a\nb"
+    )
+    put_file(connection, account_id, "c.md", "a\n", owner=None)
     _call(connection, account_id, "append_knowledge", {"name": "c.md", "text": "b"})
-    assert get_file(connection, account_id, "c.md")[3] == "a\nb"
+    assert (
+        get_file(connection, account_id, "c.md", viewer=default_bot(connection, account_id)[0])[3]
+        == "a\nb"
+    )
 
 
 def test_edit_replaces_the_one_match(connection, account) -> None:
     account_id, _ = account
-    put_file(connection, account_id, "a.md", "likes tea\nlives in Oslo")
+    put_file(connection, account_id, "a.md", "likes tea\nlives in Oslo", owner=None)
     result = _call(
         connection,
         account_id,
@@ -125,12 +138,15 @@ def test_edit_replaces_the_one_match(connection, account) -> None:
         {"name": "a.md", "find": "Oslo", "replace": "Bergen"},
     )
     assert result == {"ok": True, "name": "a.md", "byte_size": 25}
-    assert get_file(connection, account_id, "a.md")[3] == "likes tea\nlives in Bergen"
+    assert (
+        get_file(connection, account_id, "a.md", viewer=default_bot(connection, account_id)[0])[3]
+        == "likes tea\nlives in Bergen"
+    )
 
 
 def test_edit_is_refused_when_the_text_is_missing_or_repeated(connection, account) -> None:
     account_id, _ = account
-    put_file(connection, account_id, "a.md", "red red blue")
+    put_file(connection, account_id, "a.md", "red red blue", owner=None)
     for find, count in (("red", 2), ("green", 0), ("", 0)):
         result = _call(
             connection,
@@ -142,7 +158,10 @@ def test_edit_is_refused_when_the_text_is_missing_or_repeated(connection, accoun
         assert result["code"] == "invalid"
         assert f"appears {count} times" in result["error"]
         assert result["error"].endswith("It must appear exactly once.")
-    assert get_file(connection, account_id, "a.md")[3] == "red red blue"
+    assert (
+        get_file(connection, account_id, "a.md", viewer=default_bot(connection, account_id)[0])[3]
+        == "red red blue"
+    )
 
 
 def test_bad_names_and_null_characters_are_refused(connection, account) -> None:
@@ -167,7 +186,10 @@ def test_bad_names_and_null_characters_are_refused(connection, account) -> None:
     ):
         result = _call(connection, account_id, operation, arguments)
         assert result == {"ok": False, "code": "invalid", "error": BAD_TEXT}
-    assert get_file(connection, account_id, "a.md") is None
+    assert (
+        get_file(connection, account_id, "a.md", viewer=default_bot(connection, account_id)[0])
+        is None
+    )
     bad_ability = _call(connection, account_id, "write_ability", {"name": "", "body": "b"})
     assert bad_ability == {"ok": False, "code": "invalid", "error": BAD_FILE_NAME}
 
@@ -183,16 +205,19 @@ def test_missing_file_is_not_found_for_read_edit_delete(connection, account) -> 
 
 def test_delete_knowledge_removes_the_file(connection, account) -> None:
     account_id, _ = account
-    put_file(connection, account_id, "a.md", "x")
+    put_file(connection, account_id, "a.md", "x", owner=None)
     result = _call(connection, account_id, "delete_knowledge", {"name": "a.md"})
     assert result == {"ok": True, "name": "a.md"}
-    assert get_file(connection, account_id, "a.md") is None
+    assert (
+        get_file(connection, account_id, "a.md", viewer=default_bot(connection, account_id)[0])
+        is None
+    )
 
 
 def test_another_account_sees_nothing(connection, account, other) -> None:
     account_id, _ = account
     other_id, _ = other
-    put_file(connection, account_id, "secret.md", "The passport is blue.")
+    put_file(connection, account_id, "secret.md", "The passport is blue.", owner=None)
     missing = {"ok": False, "code": "not_found", "error": NO_FILE}
     assert _call(connection, other_id, "read_knowledge", {"name": "secret.md"}) == missing
     edit = {"name": "secret.md", "find": "blue", "replace": "red"}
@@ -200,19 +225,29 @@ def test_another_account_sees_nothing(connection, account, other) -> None:
     assert _call(connection, other_id, "delete_knowledge", {"name": "secret.md"}) == missing
     assert _call(connection, other_id, "search_knowledge", {"query": "passport"})["matches"] == []
     assert _call(connection, other_id, "list_knowledge", {})["files"] == []
-    assert _call(connection, other_id, "delete_profile", {}) == {"ok": True, "deleted": 0}
+    assert _call(connection, other_id, "delete_profile", {}) == {
+        "ok": True,
+        "deleted": 0,
+        "own": 0,
+        "shared": 0,
+    }
     written = _call(connection, other_id, "write_knowledge", {"name": "secret.md", "body": "mine"})
     assert written["ok"] is True
-    assert get_file(connection, account_id, "secret.md")[3] == "The passport is blue."
+    assert (
+        get_file(
+            connection, account_id, "secret.md", viewer=default_bot(connection, account_id)[0]
+        )[3]
+        == "The passport is blue."
+    )
 
 
 def test_a_sixth_file_in_one_turn_is_refused(connection, account) -> None:
     account_id, _ = account
     for number in range(1, 7):
-        put_file(connection, account_id, f"f{number}.md", f"text {number}")
-    put_file(connection, account_id, "profile.md", "Answer briefly.")
+        put_file(connection, account_id, f"f{number}.md", f"text {number}", owner=None)
+    put_file(connection, account_id, "profile.md", "Answer briefly.", owner=None)
     turn = Turn(opened=set())
-    context = Context(None, turn)
+    context = Context(None, turn, bot_id=default_bot(connection, account_id)[0])
     for number in range(1, 6):
         read = _call(connection, account_id, "read_knowledge", {"name": f"f{number}.md"}, context)
         assert read["ok"] is True
@@ -220,14 +255,14 @@ def test_a_sixth_file_in_one_turn_is_refused(connection, account) -> None:
     assert _call(connection, account_id, "read_knowledge", {"name": "profile.md"}, context)["ok"]
     sixth = _call(connection, account_id, "read_knowledge", {"name": "f6.md"}, context)
     assert sixth == {"ok": False, "code": "limit", "error": TOO_MANY}
-    fresh = Context(None, Turn(opened=set()))
+    fresh = Context(None, Turn(opened=set()), bot_id=default_bot(connection, account_id)[0])
     assert _call(connection, account_id, "read_knowledge", {"name": "f6.md"}, fresh)["ok"]
 
 
 def test_a_route_call_has_no_read_limit(connection, account) -> None:
     account_id, _ = account
     for number in range(7):
-        put_file(connection, account_id, f"f{number}.md", "x")
+        put_file(connection, account_id, f"f{number}.md", "x", owner=None)
     for number in range(7):
         read = _call(connection, account_id, "read_knowledge", {"name": f"f{number}.md"})
         assert read["ok"] is True
@@ -235,10 +270,15 @@ def test_a_route_call_has_no_read_limit(connection, account) -> None:
 
 def test_delete_profile_removes_files_and_keeps_abilities(connection, account) -> None:
     account_id, _ = account
-    put_file(connection, account_id, "profile.md", "x")
-    put_file(connection, account_id, "a.md", "y")
+    put_file(connection, account_id, "profile.md", "x", owner=None)
+    put_file(connection, account_id, "a.md", "y", owner=None)
     _call(connection, account_id, "write_ability", {"name": "Tone", "body": "Be brief."})
-    assert _call(connection, account_id, "delete_profile", {}) == {"ok": True, "deleted": 2}
+    assert _call(connection, account_id, "delete_profile", {}) == {
+        "ok": True,
+        "deleted": 2,
+        "own": 0,
+        "shared": 2,
+    }
     assert _call(connection, account_id, "list_knowledge", {})["files"] == []
     assert len(_call(connection, account_id, "list_abilities", {})["abilities"]) == 1
 
@@ -258,7 +298,7 @@ def test_abilities_create_update_delete_by_id(connection, account) -> None:
     assert updated["ability"]["id"] == ability_id
     listed = _call(connection, account_id, "list_abilities", {})
     assert listed["abilities"] == [
-        {"id": ability_id, "name": "Tone", "body": "Very brief.", "owner": "shared"}
+        {"id": ability_id, "name": "Tone", "body": "Very brief.", "owner": "own"}
     ]
     deleted = _call(connection, account_id, "delete_ability", {"ability_id": ability_id})
     assert deleted == {"ok": True, "ability_id": ability_id}
@@ -305,7 +345,7 @@ def test_memory_tools_are_agent_tools_without_an_account_id() -> None:
 def test_text_that_cannot_be_encoded_is_refused(connection, account) -> None:
     account_id, _ = account
     bad = "a\ud800"
-    put_file(connection, account_id, "a.md", "text")
+    put_file(connection, account_id, "a.md", "text", owner=None)
     for operation, arguments, error in (
         ("write_knowledge", {"name": bad, "body": "b"}, BAD_FILE_NAME),
         ("read_knowledge", {"name": bad}, BAD_FILE_NAME),
@@ -319,14 +359,21 @@ def test_text_that_cannot_be_encoded_is_refused(connection, account) -> None:
     ):
         result = _call(connection, account_id, operation, arguments)
         assert result == {"ok": False, "code": "invalid", "error": error}
-    assert get_file(connection, account_id, "a.md")[3] == "text"
+    assert (
+        get_file(connection, account_id, "a.md", viewer=default_bot(connection, account_id)[0])[3]
+        == "text"
+    )
 
 
 def _append_in(account_id: uuid.UUID, text: str, hold: threading.Event | None = None) -> None:
     with connect() as opened:
         opened.execute("SET lock_timeout = '2s'")
         result = call(
-            opened, account_id, Context(None), "append_knowledge", {"name": "n.md", "text": text}
+            opened,
+            account_id,
+            Context(None, bot_id=default_bot(opened, account_id)[0]),
+            "append_knowledge",
+            {"name": "n.md", "text": text},
         )
         assert result["ok"] is True
         if hold is not None:
@@ -338,7 +385,7 @@ def _append_in(account_id: uuid.UUID, text: str, hold: threading.Event | None = 
 def test_two_appends_at_once_keep_both_lines(connection, account, existing) -> None:
     account_id, _ = account
     if existing:
-        put_file(connection, account_id, "n.md", "start")
+        put_file(connection, account_id, "n.md", "start", owner=None)
     release = threading.Event()
     first = threading.Thread(target=_append_in, args=(account_id, "one", release))
     second = threading.Thread(target=_append_in, args=(account_id, "two"))
@@ -352,7 +399,9 @@ def test_two_appends_at_once_keep_both_lines(connection, account, existing) -> N
         assert not first.is_alive() and not second.is_alive()
     finally:
         release.set()
-    body = get_file(connection, account_id, "n.md")[3]
+    body = get_file(connection, account_id, "n.md", viewer=default_bot(connection, account_id)[0])[
+        3
+    ]
     lines = body.split("\n")
     assert sorted(lines) == sorted((["start"] if existing else []) + ["one", "two"])
 
@@ -364,31 +413,48 @@ def test_profile_write_allows_the_limit_and_refuses_one_more(connection, account
         connection,
         account_id,
         "write_knowledge",
-        {"name": "profile.md", "body": "a" * (PROFILE_LIMIT + 1)},
+        {"name": "profile.md", "shared": True, "body": "a" * (PROFILE_LIMIT + 1)},
     )
     assert none == refused
-    assert get_file(connection, account_id, "profile.md") is None
+    assert (
+        get_file(
+            connection, account_id, "profile.md", viewer=default_bot(connection, account_id)[0]
+        )
+        is None
+    )
     full = "a" * PROFILE_LIMIT
-    ok = _call(connection, account_id, "write_knowledge", {"name": "profile.md", "body": full})
+    ok = _call(
+        connection,
+        account_id,
+        "write_knowledge",
+        {"name": "profile.md", "shared": True, "body": full},
+    )
     assert ok["ok"] is True
     again = _call(
         connection,
         account_id,
         "write_knowledge",
-        {"name": "profile.md", "body": "b" * (PROFILE_LIMIT + 1)},
+        {"name": "profile.md", "shared": True, "body": "b" * (PROFILE_LIMIT + 1)},
     )
     assert again == refused
-    assert get_file(connection, account_id, "profile.md")[3] == full
+    assert (
+        get_file(
+            connection, account_id, "profile.md", viewer=default_bot(connection, account_id)[0]
+        )[3]
+        == full
+    )
 
 
 def test_profile_append_over_the_limit_is_refused(connection, account) -> None:
     account_id, _ = account
-    put_file(connection, account_id, "profile.md", "a" * (PROFILE_LIMIT - 2))
+    put_file(connection, account_id, "profile.md", "a" * (PROFILE_LIMIT - 2), owner=None)
     refused = _call(
         connection, account_id, "append_knowledge", {"name": "profile.md", "text": "bb"}
     )
     assert refused == {"ok": False, "code": "limit", "error": PROFILE_TOO_LONG}
-    assert get_file(connection, account_id, "profile.md")[3] == "a" * (PROFILE_LIMIT - 2)
+    assert get_file(
+        connection, account_id, "profile.md", viewer=default_bot(connection, account_id)[0]
+    )[3] == "a" * (PROFILE_LIMIT - 2)
     fits = _call(connection, account_id, "append_knowledge", {"name": "profile.md", "text": "b"})
     assert fits["ok"] is True
 
@@ -396,7 +462,7 @@ def test_profile_append_over_the_limit_is_refused(connection, account) -> None:
 def test_profile_edit_over_the_limit_is_refused_and_shortening_works(connection, account) -> None:
     account_id, _ = account
     body = "x" + "a" * (PROFILE_LIMIT - 1)
-    put_file(connection, account_id, "profile.md", body)
+    put_file(connection, account_id, "profile.md", body, owner=None)
     refused = _call(
         connection,
         account_id,
@@ -404,12 +470,24 @@ def test_profile_edit_over_the_limit_is_refused_and_shortening_works(connection,
         {"name": "profile.md", "find": "x", "replace": "yy"},
     )
     assert refused == {"ok": False, "code": "limit", "error": PROFILE_TOO_LONG}
-    assert get_file(connection, account_id, "profile.md")[3] == body
+    assert (
+        get_file(
+            connection, account_id, "profile.md", viewer=default_bot(connection, account_id)[0]
+        )[3]
+        == body
+    )
     shorter = _call(
         connection, account_id, "edit_knowledge", {"name": "profile.md", "find": "x", "replace": ""}
     )
     assert shorter["ok"] is True
-    assert len(get_file(connection, account_id, "profile.md")[3]) == PROFILE_LIMIT - 1
+    assert (
+        len(
+            get_file(
+                connection, account_id, "profile.md", viewer=default_bot(connection, account_id)[0]
+            )[3]
+        )
+        == PROFILE_LIMIT - 1
+    )
 
 
 def test_other_files_have_no_length_limit(connection, account) -> None:

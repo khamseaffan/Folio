@@ -254,21 +254,15 @@ function withListed(page: Thread, listed: Thread | undefined): Thread {
     working_since: listed ? listed.working_since : page.working_since,
     working_kind: listed ? listed.working_kind : page.working_kind,
     latest_message_at: listed?.latest_message_at ?? page.latest_message_at,
-    botId: listed?.botId ?? page.botId,
+    botId: page.botId,
   };
 }
 
-// A bot's older conversations: its threads other than any bot's current one. A thread made
-// before bots has no bot and belongs to the account's first bot, which is Folio.
+// A bot's older conversations: its threads other than any bot's current one.
 function olderOf(bot: Bot | null, bots: Bot[], threads: Thread[]): Thread[] {
   if (bot === null) return [];
   const current = new Set(bots.map((item) => item.currentThreadId));
-  const first = bots[0]?.id ?? null;
-  return threads.filter(
-    (thread) =>
-      !current.has(thread.id) &&
-      (thread.botId === bot.id || (thread.botId === null && bot.id === first)),
-  );
+  return threads.filter((thread) => !current.has(thread.id) && thread.botId === bot.id);
 }
 
 // A handoff or heartbeat line is plain text in the thread, apart from the chat bubbles.
@@ -677,7 +671,7 @@ export function FolioApp() {
       setThreads((current) =>
         current.some((thread) => thread.id === page.id)
           ? current.map((thread) => (thread.id === page.id ? withListed(page, thread) : thread))
-          : [...current, { ...threadSummary(page), botId: first.id }],
+          : [...current, threadSummary(page)],
       );
       setOpenId(page.id);
       setMessages(page.messages);
@@ -1595,11 +1589,11 @@ export function FolioApp() {
               {threadsLoaded && page === "files" ? (
                 <Files reloadKey={reloadKey} onSignedOut={settingsSignedOut} onDown={settingsDown} />
               ) : null}
-              {threadsLoaded && page === "profile" ? (
+              {threadsLoaded && page === "profile" && openBot !== null ? (
                 <ProfilePanel
                   reloadKey={reloadKey}
-                  botId={openBot?.id ?? null}
-                  botName={openBot?.name ?? null}
+                  botId={openBot.id}
+                  botName={openBot.name}
                   onSignedOut={settingsSignedOut}
                   onDown={settingsDown}
                 />

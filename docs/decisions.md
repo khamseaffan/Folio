@@ -59,11 +59,11 @@ The colors are a cherry blossom morning in front of Mount Fuji.
 - A bot's chat history includes the result of every run in its conversation (schedule, handoff, heartbeat, research) and the heartbeat lines, as the bot's own words, so it knows what it already did on its own. Failure and question lines stay out. The person message being answered or retried is always the last block, so a result written after it is shown just before it and no prompt ends with an assistant block (on Anthropic that would be a prefill).
 - An account's handoffs are bounded as a whole as well as per bot, because every account shares one run queue: at most 8 handoff runs queued or working, and at most 60 created in an hour.
 - Privacy between bots is enforced by the queries that read notes and abilities, not by the model.
-- The rollout is expand then contract. The migration only adds, the old shapes still work, and the code carries compatibility shims until a later change removes them.
+- The bots rollout was expand then contract. The migration first added the columns, filled them in and kept the old shapes working. After the rollout was live, a separate change removed that compatibility code, and the migrations now hold only the final table definitions.
 
-### Rollout cleanup
+### Rollout cleanup (done)
 
-Every compatibility shim is marked `COMPAT(bots)` in the code. Find them with `grep -rn "COMPAT(bots)" backend frontend`. A separate later change removes them, after the rollout, once three things hold: everything is deployed and the migration job has run, no thread or schedule has no bot in the live database, and no old service receives traffic.
+The compatibility code of the bots rollout was removed once everything was deployed, the migration job had run, no thread or schedule lacked a bot in the live database, and no old service received traffic. What stayed, and why: older conversations (a bot's other threads) stay readable and deletable, because they hold real history; they are not writable. `schedule.thread_id` stays as an optional column that a thread's deletion clears. `run.bot_id`, `report.bot_id` and `usage.bot_id` stay nullable, because deleting a bot clears the tag and keeps those rows.
 
 ### Deploying bots
 

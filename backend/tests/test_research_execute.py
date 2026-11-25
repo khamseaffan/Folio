@@ -8,6 +8,7 @@ import psycopg
 import pytest
 from app import research
 from app.account import ensure_account
+from app.bot import bot_for_thread, default_bot
 from app.browser import FakePageOpener, Link, OpenedPage, PageError
 from app.db import connect
 from app.knowledge_file import put_file
@@ -190,8 +191,19 @@ class _Raising(FakeModel):
 
 
 def _make(connection, account_id, task=QUESTION, plan=PLAN):
-    thread = create_thread(connection, account_id)
-    run = create_run(connection, account_id, thread[0], None, "research", task, plan=plan)
+    thread = create_thread(
+        connection, account_id, name=None, bot_id=default_bot(connection, account_id)[0]
+    )
+    run = create_run(
+        connection,
+        account_id,
+        thread[0],
+        None,
+        "research",
+        task,
+        plan=plan,
+        bot_id=bot_for_thread(connection, account_id, thread[0])[0],
+    )
     assert run is not None
     return thread[0], run[0]
 
@@ -561,7 +573,9 @@ def test_a_run_marked_dead_early_stops_calling_the_model(connection, account, wo
 def test_the_loop_can_read_knowledge_files_and_no_other_tool(connection, account, world) -> None:
     account_id, _ = account
     thread_id, run_id = _make(connection, account_id)
-    notes = put_file(connection, account_id, "notes.md", "My own notes about the house.")
+    notes = put_file(
+        connection, account_id, "notes.md", "My own notes about the house.", owner=None
+    )
     model = FakeModel(
         script=(
             _call("write_knowledge", {"name": "evil.md", "body": "x"}, "w1"),
@@ -594,7 +608,7 @@ def test_the_loop_can_read_knowledge_files_and_no_other_tool(connection, account
 def test_memory_answers_only_the_three_read_tools(connection, account) -> None:
     account_id, _ = account
     thread_id, _ = _make(connection, account_id)
-    memory = research._memory_for(account_id, thread_id)
+    memory = research._memory_for(account_id, thread_id, default_bot(connection, account_id)[0])
 
     for name in ("write_knowledge", "start_research", "create_thread", "delete_report", "other"):
         result = json.loads(memory(ToolCall("c", name, {"name": "x.md", "body": "y"})))
@@ -642,9 +656,18 @@ def test_the_research_prompt_has_the_bots_own_profile(connection, account, world
     folio = default_bot(connection, account_id)[0]
     ann = create_bot(connection, account_id, "Ann")[0]
     thread = create_thread(connection, account_id, None, folio)
-    created = create_run(connection, account_id, thread[0], None, "research", QUESTION, plan=PLAN)
+    created = create_run(
+        connection,
+        account_id,
+        thread[0],
+        None,
+        "research",
+        QUESTION,
+        plan=PLAN,
+        bot_id=bot_for_thread(connection, account_id, thread[0])[0],
+    )
     assert created is not None
-    put_file(connection, account_id, "profile.md", "shared-profile-reed")
+    put_file(connection, account_id, "profile.md", "shared-profile-reed", owner=None)
     put_file(connection, account_id, "profile.md", "own-profile-fern", folio)
     put_file(connection, account_id, "profile.md", "ann-profile-moss", ann)
     prompts: list[str] = []
@@ -672,7 +695,16 @@ def test_the_research_prompt_lists_other_bots_without_their_notes(
     folio = default_bot(connection, account_id)[0]
     bo = create_bot(connection, account_id, "Bo", "Tracks money.\nbo-job-second-line-lark")
     thread = create_thread(connection, account_id, None, folio)
-    created = create_run(connection, account_id, thread[0], None, "research", QUESTION, plan=PLAN)
+    created = create_run(
+        connection,
+        account_id,
+        thread[0],
+        None,
+        "research",
+        QUESTION,
+        plan=PLAN,
+        bot_id=bot_for_thread(connection, account_id, thread[0])[0],
+    )
     assert created is not None
     put_file(connection, account_id, "profile.md", "bo-profile-fern", bo[0])
     put_file(connection, account_id, "bo-note.md", "bo-private-note-heron", bo[0])
@@ -701,7 +733,16 @@ def test_a_stored_name_with_line_breaks_stays_on_one_line_in_a_research_prompt(
     bo = create_bot(connection, account_id, "Bo", "Tracks money.")[0]
     connection.execute("UPDATE bot SET name = %s WHERE id = %s", (OLD_NAME, bo))
     thread = create_thread(connection, account_id, None, folio)
-    created = create_run(connection, account_id, thread[0], None, "research", QUESTION, plan=PLAN)
+    created = create_run(
+        connection,
+        account_id,
+        thread[0],
+        None,
+        "research",
+        QUESTION,
+        plan=PLAN,
+        bot_id=bot_for_thread(connection, account_id, thread[0])[0],
+    )
     assert created is not None
     prompts: list[str] = []
 
@@ -739,9 +780,18 @@ def test_execute_research_with_given_search_and_opener_starts_no_browser(
 
 def test_execute_research_passes_the_runs_plan(connection, account, world, monkeypatch) -> None:
     account_id, _ = account
-    thread = create_thread(connection, account_id)
+    thread = create_thread(
+        connection, account_id, name=None, bot_id=default_bot(connection, account_id)[0]
+    )
     created = create_run(
-        connection, account_id, thread[0], None, "research", QUESTION, plan="1. Compare costs"
+        connection,
+        account_id,
+        thread[0],
+        None,
+        "research",
+        QUESTION,
+        plan="1. Compare costs",
+        bot_id=bot_for_thread(connection, account_id, thread[0])[0],
     )
     assert created is not None
     run = start_attempt(connection, created[0])
@@ -832,7 +882,7 @@ def test_a_report_source_links_the_runs_bots_private_note_only(connection, accou
     account_id, _ = account
     folio = default_bot(connection, account_id)
     ann = create_bot(connection, account_id, "Ann")
-    shared = put_file(connection, account_id, "shared.md", "s")
+    shared = put_file(connection, account_id, "shared.md", "s", owner=None)
     own = put_file(connection, account_id, "own.md", "o", ann[0])
     hers = put_file(connection, account_id, "hers.md", "h", folio[0])
     sources = (

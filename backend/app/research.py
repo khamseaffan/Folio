@@ -13,7 +13,7 @@ from app import operations
 from app.browser import ChromePageOpener, OpenedPage, PageError, PageOpener
 from app.catalog import Tier
 from app.db import connect
-from app.knowledge_file import PROFILE, get_file
+from app.knowledge_file import PROFILE, get_file, get_shared_file
 from app.message import insert_message
 from app.model import Block, Model, ModelSet, Reply, ToolCall, ToolSpec
 from app.proxy import SafeProxy
@@ -657,13 +657,13 @@ def run_research(
     ).run()
 
 
-def _memory_for(account_id: uuid.UUID, thread_id: uuid.UUID | None) -> Callable[[ToolCall], str]:
+def _memory_for(
+    account_id: uuid.UUID, thread_id: uuid.UUID | None, bot_id: uuid.UUID
+) -> Callable[[ToolCall], str]:
     # One turn for the attempt, so the limit on files opened is counted across its steps.
-    turn = operations.Turn(opened=set())
-    # The bot is found once when the attempt starts, so a thread deleted during the run does
-    # not change whose notes it reads.
-    with connect() as connection:
-        context = operations.thread_context(connection, account_id, thread_id, turn)
+    # The bot is the run's own, so a thread deleted during the run does not change whose notes
+    # it reads.
+    context = operations.Context(thread_id, operations.Turn(opened=set()), bot_id=bot_id)
 
     def memory(call: ToolCall) -> str:
         if call.name not in _READ_TOOLS or call.unreadable:
@@ -712,7 +712,7 @@ class _UsageRecorder:
         account_id: uuid.UUID,
         email: str,
         run_id: uuid.UUID,
-        bot_id: uuid.UUID | None = None,
+        bot_id: uuid.UUID,
     ) -> None:
         self._account_id = account_id
         self._email = email
@@ -813,8 +813,7 @@ def _with_file_ids(
     connection: psycopg.Connection,
     account_id: uuid.UUID,
     sources: tuple[NewSource, ...],
-    # COMPAT(bots): None reads the shared notes only; the cleanup change makes the bot required.
-    bot_id: uuid.UUID | None = None,
+    bot_id: uuid.UUID,
 ) -> list[NewSource]:
     # A source is linked to a note the run's bot can read: the shared ones and its own.
     saved: list[NewSource] = []
@@ -831,8 +830,8 @@ def _with_file_ids(
 def _save(run: RunRow, outcome: Outcome, work_ms: int) -> str:
     run_id, account_id = run[0], run[1]
     with connect() as connection:
-        # COMPAT(bots): a run made by old code has no bot and acts as its thread's bot.
-        bot_id = run[13] or operations.thread_context(connection, account_id, run[2]).bot_id
+        # A run with no bot never starts: the worker cancels it first.
+        bot_id = run[13]
         if not hold_working(connection, run_id):
             # The tick gave up on this run, or the person cancelled it. The late report is dropped.
             return _status(connection, run_id)
@@ -894,9 +893,8 @@ def execute_research(
             email, display_name = _account(connection, account_id)
         except RuntimeError:
             return "cancelled"
-        profile_file = get_file(connection, account_id, PROFILE)
-        # COMPAT(bots): a run made by old code has no bot and acts as its thread's bot.
-        bot_id = run[13] or operations.thread_context(connection, account_id, run[2]).bot_id
+        profile_file = get_shared_file(connection, account_id, PROFILE)
+        bot_id = run[13]
         bot = _bot_context(connection, account_id, bot_id)
         thread = get_thread(connection, account_id, run[2]) if run[2] is not None else None
     prompt = (
@@ -928,7 +926,7 @@ def execute_research(
             control=_RunControl(account_id, run_id, email),
             recorder=_UsageRecorder(account_id, email, run_id, bot_id),
             activity=_ActivityLog(account_id, run_id),
-            memory=_memory_for(account_id, run[2]),
+            memory=_memory_for(account_id, run[2], bot_id),
             system_prompt=prompt,
             elapsed=elapsed,
             plan=run[12],

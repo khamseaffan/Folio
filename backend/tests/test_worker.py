@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from app import research_worker, worker
 from app.account import ensure_account
-from app.bot import default_bot
+from app.bot import bot_for_thread, default_bot
 from app.db import connect
 from app.main import app as public_app
 from app.model import FakeModel, ModelSet
@@ -107,8 +107,18 @@ def test_tick_also_discards_uploads_unfinished_for_a_day(
 def test_run_status_codes(client, account, monkeypatch, outcome, status) -> None:
     account_id, _ = account
     with connect() as connection:
-        thread = create_thread(connection, account_id)
-        run = create_run(connection, account_id, thread[0], None, "schedule", "t")
+        thread = create_thread(
+            connection, account_id, name=None, bot_id=default_bot(connection, account_id)[0]
+        )
+        run = create_run(
+            connection,
+            account_id,
+            thread[0],
+            None,
+            "schedule",
+            "t",
+            bot_id=bot_for_thread(connection, account_id, thread[0])[0],
+        )
     assert run is not None
     monkeypatch.setattr("app.scheduled.execute", lambda run_id, model=None: outcome)
 
@@ -166,17 +176,65 @@ def test_schedules_and_working_show_only_the_callers_rows(
         client = _signed_in(monkeypatch, email)
         soon = datetime.now(UTC) + timedelta(hours=1)
         with connect() as connection:
-            mine = create_thread(connection, account_id, "Mine")
-            quiet = create_thread(connection, account_id, "Quiet")
-            theirs = create_thread(connection, other_id, "Theirs")
-            first = create_schedule(connection, account_id, mine[0], "my task", "daily", soon)
-            second = create_schedule(connection, account_id, quiet[0], "no time", "once", None)
-            create_schedule(connection, other_id, theirs[0], "their task", "daily", soon)
+            mine = create_thread(
+                connection, account_id, "Mine", bot_id=default_bot(connection, account_id)[0]
+            )
+            quiet = create_thread(
+                connection, account_id, "Quiet", bot_id=default_bot(connection, account_id)[0]
+            )
+            theirs = create_thread(
+                connection, other_id, "Theirs", bot_id=default_bot(connection, other_id)[0]
+            )
+            first = create_schedule(
+                connection,
+                account_id,
+                mine[0],
+                "my task",
+                "daily",
+                soon,
+                bot_id=default_bot(connection, account_id)[0],
+            )
+            second = create_schedule(
+                connection,
+                account_id,
+                quiet[0],
+                "no time",
+                "once",
+                None,
+                bot_id=default_bot(connection, account_id)[0],
+            )
+            create_schedule(
+                connection,
+                other_id,
+                theirs[0],
+                "their task",
+                "daily",
+                soon,
+                bot_id=default_bot(connection, other_id)[0],
+            )
             assert first is not None and second is not None
-            create_run(connection, account_id, mine[0], first[0], "schedule", "my task")
-            create_run(connection, other_id, theirs[0], None, "schedule", "their task")
+            create_run(
+                connection,
+                account_id,
+                mine[0],
+                first[0],
+                "schedule",
+                "my task",
+                bot_id=bot_for_thread(connection, account_id, mine[0])[0],
+            )
+            create_run(
+                connection,
+                other_id,
+                theirs[0],
+                None,
+                "schedule",
+                "their task",
+                bot_id=bot_for_thread(connection, other_id, theirs[0])[0],
+            )
 
-        listed = client.get("/schedules")
+        with connect() as connection:
+            own_bot = default_bot(connection, account_id)[0]
+        listed = client.get(f"/schedules?bot={own_bot}")
         threads = client.get("/threads")
 
         assert listed.status_code == 200
@@ -186,16 +244,12 @@ def test_schedules_and_working_show_only_the_callers_rows(
                 "task": "my task",
                 "when_text": "daily",
                 "next_run_at": first[5].isoformat(),
-                "thread_id": str(mine[0]),
-                "thread_name": "Mine",
             },
             {
                 "id": str(second[0]),
                 "task": "no time",
                 "when_text": "once",
                 "next_run_at": None,
-                "thread_id": str(quiet[0]),
-                "thread_name": "Quiet",
             },
         ]
         assert threads.status_code == 200
@@ -241,8 +295,18 @@ def test_the_research_worker_answers_like_the_schedule_worker(
 ) -> None:
     account_id, _ = account
     with connect() as connection:
-        thread = create_thread(connection, account_id)
-        run = create_run(connection, account_id, thread[0], None, "research", "t")
+        thread = create_thread(
+            connection, account_id, name=None, bot_id=default_bot(connection, account_id)[0]
+        )
+        run = create_run(
+            connection,
+            account_id,
+            thread[0],
+            None,
+            "research",
+            "t",
+            bot_id=bot_for_thread(connection, account_id, thread[0])[0],
+        )
     assert run is not None
     monkeypatch.setattr("app.scheduled.execute", lambda run_id, model=None, models=None: outcome)
 
@@ -257,8 +321,18 @@ def test_the_research_worker_hands_a_model_set_to_the_run(
 ) -> None:
     account_id, _ = account
     with connect() as connection:
-        thread = create_thread(connection, account_id)
-        run = create_run(connection, account_id, thread[0], None, "research", "t")
+        thread = create_thread(
+            connection, account_id, name=None, bot_id=default_bot(connection, account_id)[0]
+        )
+        run = create_run(
+            connection,
+            account_id,
+            thread[0],
+            None,
+            "research",
+            "t",
+            bot_id=bot_for_thread(connection, account_id, thread[0])[0],
+        )
     assert run is not None
     given: list[object] = []
 
@@ -292,11 +366,9 @@ def test_the_public_app_imports_neither_worker() -> None:
     assert done.returncode == 0, done.stderr
 
 
-def test_schedules_route_answers_strings_after_the_thread_is_deleted(
+def test_a_schedule_stays_listed_after_its_thread_is_deleted(
     account, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from app.bot import current_thread
-
     account_id, email = account
     client = _signed_in(monkeypatch, email)
     soon = datetime.now(UTC) + timedelta(hours=1)
@@ -309,52 +381,9 @@ def test_schedules_route_answers_strings_after_the_thread_is_deleted(
         made = create_schedule(connection, account_id, own[0], "t", "daily", soon, bot_id=folio[0])
         assert made is not None
         delete_thread(connection, account_id, own[0])
-        current = current_thread(connection, account_id, folio[0])
 
-    listed = client.get("/schedules")
+    listed = client.get(f"/schedules?bot={folio[0]}")
 
     assert listed.status_code == 200
-    body = listed.json()
-    assert [entry["id"] for entry in body] == [str(made[0])]
-    assert all(
-        isinstance(entry["thread_id"], str) and isinstance(entry["thread_name"], str)
-        for entry in body
-    )
-    assert body[0]["thread_id"] == str(current[0])
-    assert body[0]["thread_name"] == current[2]
-
-
-def test_schedules_route_repairs_nothing_it_cannot_and_never_answers_null(
-    account, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    from app.thread import delete_thread
-
-    account_id, email = account
-    client = _signed_in(monkeypatch, email)
-    soon = datetime.now(UTC) + timedelta(hours=1)
-    with connect() as connection:
-        folio = default_bot(connection, account_id)
-        own = create_thread(connection, account_id, "Old", folio[0])
-        made = create_schedule(connection, account_id, own[0], "t", "daily", soon, bot_id=folio[0])
-        assert made is not None
-        delete_thread(connection, account_id, own[0])
-        connection.execute("UPDATE bot SET current_thread_id = NULL WHERE id = %s", (folio[0],))
-        # A schedule with no bot and no thread, as a row from before bots could be left.
-        plain = create_thread(connection, account_id, "Plain")
-        loose = connection.execute(
-            """
-            INSERT INTO schedule (account_id, thread_id, task, when_text)
-            VALUES (%s, %s, 'loose', 'once') RETURNING id
-            """,
-            (account_id, plain[0]),
-        ).fetchone()
-        delete_thread(connection, account_id, plain[0])
-
-    body = client.get("/schedules").json()
-
-    by_id = {entry["id"]: entry for entry in body}
-    assert set(by_id) == {str(made[0]), str(loose[0])}
-    for entry in body:
-        assert isinstance(entry["thread_id"], str) and isinstance(entry["thread_name"], str)
-    assert by_id[str(loose[0])]["thread_id"] == ""
-    assert by_id[str(loose[0])]["thread_name"] == ""
+    assert [entry["id"] for entry in listed.json()] == [str(made[0])]
+    assert client.get("/schedules").status_code == 404

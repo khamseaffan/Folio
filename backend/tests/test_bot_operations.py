@@ -28,7 +28,7 @@ def _call(account_id, caller, name, arguments, in_run=False):
 @pytest.fixture
 def folio(account_id) -> uuid.UUID:
     with connect() as connection:
-        return bot.ensure_default_bot(connection, account_id)[0]
+        return bot.default_bot(connection, account_id)[0]
 
 
 def test_list_bots_names_every_bot_with_its_job(account_id, folio):

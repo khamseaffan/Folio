@@ -5,6 +5,7 @@ from decimal import Decimal
 import psycopg
 import pytest
 from app.account import ensure_account
+from app.bot import bot_for_thread, default_bot
 from app.db import connect
 from app.message import insert_message
 from app.thread import create_thread
@@ -190,8 +191,18 @@ def test_run_id_stays_null_or_names_a_real_run(account) -> None:
 
     account_id, email = account
     with connect() as connection:
-        thread = create_thread(connection, account_id)
-        run = create_run(connection, account_id, thread[0], None, "research", "look")
+        thread = create_thread(
+            connection, account_id, name=None, bot_id=default_bot(connection, account_id)[0]
+        )
+        run = create_run(
+            connection,
+            account_id,
+            thread[0],
+            None,
+            "research",
+            "look",
+            bot_id=bot_for_thread(connection, account_id, thread[0])[0],
+        )
         assert run is not None
         omitted = record_usage(
             connection,
@@ -238,7 +249,9 @@ def test_run_id_stays_null_or_names_a_real_run(account) -> None:
 def test_delete_message_keeps_usage_account_and_email(account) -> None:
     account_id, email = account
     with connect() as connection:
-        thread = create_thread(connection, account_id)
+        thread = create_thread(
+            connection, account_id, name=None, bot_id=default_bot(connection, account_id)[0]
+        )
         message = insert_message(
             connection,
             account_id,
@@ -278,7 +291,9 @@ def test_delete_message_keeps_usage_account_and_email(account) -> None:
 def test_delete_thread_keeps_usage_account_and_email(account) -> None:
     account_id, email = account
     with connect() as connection:
-        thread = create_thread(connection, account_id)
+        thread = create_thread(
+            connection, account_id, name=None, bot_id=default_bot(connection, account_id)[0]
+        )
         message = insert_message(
             connection,
             account_id,
@@ -375,8 +390,18 @@ def _run_id(account_id: uuid.UUID) -> uuid.UUID:
     from app.run import create_run
 
     with connect() as connection:
-        thread = create_thread(connection, account_id)
-        run = create_run(connection, account_id, thread[0], None, "research", "look")
+        thread = create_thread(
+            connection, account_id, name=None, bot_id=default_bot(connection, account_id)[0]
+        )
+        run = create_run(
+            connection,
+            account_id,
+            thread[0],
+            None,
+            "research",
+            "look",
+            bot_id=bot_for_thread(connection, account_id, thread[0])[0],
+        )
     assert run is not None
     return run[0]
 

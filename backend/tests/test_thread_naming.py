@@ -3,6 +3,7 @@ from collections.abc import Iterator
 
 import pytest
 from app.account import ensure_account
+from app.bot import default_bot
 from app.db import connect
 from app.model import FakeModel, ModelError, Reply
 from app.thread import create_thread, get_thread, rename_thread
@@ -55,7 +56,9 @@ def _usage(email):
 
 def _thread(account_id):
     with connect() as connection:
-        return create_thread(connection, account_id)[0]
+        return create_thread(
+            connection, account_id, name=None, bot_id=default_bot(connection, account_id)[0]
+        )[0]
 
 
 def test_a_new_thread_is_named_from_its_first_exchange(account):

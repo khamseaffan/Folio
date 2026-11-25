@@ -1,3 +1,4 @@
+from app.bot import default_bot
 from app.db import connect
 from app.migrate import run
 
@@ -47,7 +48,9 @@ def test_a_write_does_not_wait_on_another_open_write():
     account_id = ensure_account(f"local:{email}", email)
     try:
         with connect() as setup:
-            thread = create_thread(setup, account_id)
+            thread = create_thread(
+                setup, account_id, name=None, bot_id=default_bot(setup, account_id)[0]
+            )
         with connect() as first, connect() as second:
             # The first writer holds its row locks until it commits.
             assert insert_message(first, account_id, thread[0], "person", "chat", "hi") is not None

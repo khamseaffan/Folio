@@ -4,7 +4,7 @@ A bot is a member of the person's team. It has a name, a job, one continuous con
 
 ## The default bot
 
-Every account has a bot named "Folio". An account made before bots gets it when the migration runs, and a new account gets it on sign-in. The threads an account had before bots become Folio's older conversations. They are read-only and can be deleted. A schedule, a report, and a note the account had before bots go to Folio, or stay shared (see Notes and abilities).
+Every account has a bot named "Folio", made when the account is created. The last bot of an account cannot be deleted, so an account always has one.
 
 ## Conversation
 

@@ -90,7 +90,9 @@ def accounts():
 def test_create_thread_uses_the_default_name(accounts) -> None:
     owner_id, _allowed_id = accounts
     with connect() as connection:
-        created = create_thread(connection, owner_id)
+        created = create_thread(
+            connection, owner_id, name=None, bot_id=default_bot(connection, owner_id)[0]
+        )
         stored = connection.execute(
             """
             SELECT id, account_id, name, summary, created_at
@@ -111,9 +113,15 @@ def test_create_thread_uses_the_default_name(accounts) -> None:
 def test_list_threads_returns_only_that_account_oldest_first(accounts) -> None:
     owner_id, allowed_id = accounts
     with connect() as connection:
-        newer = create_thread(connection, owner_id)
-        older = create_thread(connection, owner_id)
-        allowed_thread = create_thread(connection, allowed_id)
+        newer = create_thread(
+            connection, owner_id, name=None, bot_id=default_bot(connection, owner_id)[0]
+        )
+        older = create_thread(
+            connection, owner_id, name=None, bot_id=default_bot(connection, owner_id)[0]
+        )
+        allowed_thread = create_thread(
+            connection, allowed_id, name=None, bot_id=default_bot(connection, allowed_id)[0]
+        )
         connection.execute(
             "UPDATE thread SET created_at = timestamptz '2020-01-02' WHERE id = %s",
             (newer[0],),
@@ -137,8 +145,12 @@ def test_list_threads_returns_only_that_account_oldest_first(accounts) -> None:
 def test_get_thread_for_another_account_is_missing(accounts) -> None:
     owner_id, allowed_id = accounts
     with connect() as connection:
-        owned = create_thread(connection, owner_id)
-        allowed_thread = create_thread(connection, allowed_id)
+        owned = create_thread(
+            connection, owner_id, name=None, bot_id=default_bot(connection, owner_id)[0]
+        )
+        allowed_thread = create_thread(
+            connection, allowed_id, name=None, bot_id=default_bot(connection, allowed_id)[0]
+        )
         assert get_thread(connection, allowed_id, owned[0]) is None
         assert get_thread(connection, owner_id, allowed_thread[0]) is None
         found = get_thread(connection, owner_id, owned[0])
@@ -170,12 +182,15 @@ def test_apply_is_idempotent() -> None:
               AND indexname = 'thread_account_id_created_at'
             """
         ).fetchone()
-    assert columns == [
-        ("id",),
-        ("account_id",),
-        ("name",),
-        ("summary",),
-        ("created_at",),
-        ("bot_id",),
-    ]
+    # Which column comes first does not matter, so a fresh table and an upgraded one both pass.
+    assert sorted(columns) == sorted(
+        [
+            ("id",),
+            ("account_id",),
+            ("name",),
+            ("summary",),
+            ("created_at",),
+            ("bot_id",),
+        ]
+    )
     assert index == ("thread_account_id_created_at",)

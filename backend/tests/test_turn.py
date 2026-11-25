@@ -750,7 +750,7 @@ def _bots(connection, account_id):
     ann = create_bot(connection, account_id, "Ann", "Plans trips.\nann-job-second-line-wren")
     bo = create_bot(connection, account_id, "Bo", "Tracks money.\nbo-job-second-line-lark")
     set_job(connection, account_id, folio[0], "Keeps the day in order.\nfolio-job-second-line-pine")
-    put_file(connection, account_id, "profile.md", "shared-profile-reed")
+    put_file(connection, account_id, "profile.md", "shared-profile-reed", owner=None)
     put_file(connection, account_id, "profile.md", "ann-profile-moss", ann[0])
     put_file(connection, account_id, "profile.md", "bo-profile-fern", bo[0])
     put_file(connection, account_id, "bo-note.md", "bo-private-note-heron", bo[0])
@@ -856,19 +856,6 @@ def test_prompt_never_holds_another_bots_private_note(accounts) -> None:
     assert not isinstance(retry, (str, type(None)))
     _assert_no_leak(retry.prepared.prompt)
     assert "ann-profile-moss" in retry.prepared.prompt
-
-
-def test_a_legacy_thread_falls_back_to_the_default_bot(accounts) -> None:
-    from app.bot import default_bot
-
-    owner_id = accounts["owner_id"]
-    with connect() as connection:
-        folio = default_bot(connection, owner_id)
-        connection.execute(
-            "UPDATE thread SET bot_id = NULL WHERE id = %s", (accounts["thread_id"],)
-        )
-        prompt = _chat_prompt(connection, accounts, accounts["thread_id"])
-    assert f"Your name is {folio[2]}." in prompt
 
 
 def test_bot_context_lists_others_oldest_first_cut_to_one_short_line(accounts) -> None:

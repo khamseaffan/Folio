@@ -2,6 +2,7 @@ import uuid
 from collections.abc import Iterator
 
 import pytest
+from app.bot import bot_for_thread, default_bot
 from app.db import connect
 from app.main import app
 from app.report import create_report, download_filename, render_download
@@ -52,8 +53,18 @@ def _account_id(email: str) -> uuid.UUID:
 def _make_report(email: str, name: str = "Heat pumps"):
     account_id = _account_id(email)
     with connect() as connection:
-        thread = create_thread(connection, account_id)
-        run = create_run(connection, account_id, thread[0], None, "research", "q")
+        thread = create_thread(
+            connection, account_id, name=None, bot_id=default_bot(connection, account_id)[0]
+        )
+        run = create_run(
+            connection,
+            account_id,
+            thread[0],
+            None,
+            "research",
+            "q",
+            bot_id=bot_for_thread(connection, account_id, thread[0])[0],
+        )
         assert run is not None
         report = create_report(
             connection,
@@ -68,6 +79,7 @@ def _make_report(email: str, name: str = "Heat pumps"):
                 NewSource("page", "A page", "https://example.com/a", "a fact"),
                 NewSource("file", "notes.md", None, "background"),
             ],
+            bot_id=default_bot(connection, account_id)[0],
         )
     assert report is not None
     return report
@@ -112,7 +124,7 @@ def test_the_list_holds_only_the_callers_reports_newest_first(monkeypatch, email
     body = listed.json()
     assert [item["id"] for item in body] == [str(second[0]), str(first[0])]
     assert set(body[0]) == {"id", "name", "question", "created_at", "bot_name"}
-    assert body[0]["bot_name"] is None
+    assert body[0]["bot_name"] == "Folio"
     assert body[0]["name"] == "Second" and body[0]["question"] == "Which is better?"
     assert [item["id"] for item in other_client.get("/reports").json()] == [str(theirs[0])]
 
@@ -131,7 +143,7 @@ def test_one_report_with_its_sources(monkeypatch, email):
         "body": "The body.",
         "stop_note": "It stopped.",
         "created_at": report[11].isoformat(),
-        "bot_name": None,
+        "bot_name": "Folio",
         "sources": [
             {
                 "position": 1,
@@ -210,7 +222,15 @@ def test_reports_say_which_bot_wrote_them(monkeypatch, email):
         gone = create_bot(connection, account_id, "Gone", "")
         made = {}
         for label, owner in (("Folio's", folio[0]), ("Ann's", ann[0]), ("Gone's", gone[0])):
-            run = create_run(connection, account_id, None, None, "research", "q")
+            run = create_run(
+                connection,
+                account_id,
+                None,
+                None,
+                "research",
+                "q",
+                bot_id=default_bot(connection, account_id)[0],
+            )
             assert run is not None
             made[label] = create_report(
                 connection, account_id, run[0], None, label, "Q?", "B.", "", [], owner
@@ -220,7 +240,7 @@ def test_reports_say_which_bot_wrote_them(monkeypatch, email):
     listed = {item["name"]: item for item in client.get("/reports").json()}
 
     assert {name: item["bot_name"] for name, item in listed.items()} == {
-        "Untagged": None,
+        "Untagged": "Folio",
         "Folio's": "Folio",
         "Ann's": "Ann",
         "Gone's": None,
@@ -229,4 +249,4 @@ def test_reports_say_which_bot_wrote_them(monkeypatch, email):
     for label, expected in (("Folio's", "Folio"), ("Ann's", "Ann"), ("Gone's", None)):
         detail = client.get(f"/reports/{made[label][0]}").json()
         assert detail["bot_name"] == expected
-    assert client.get(f"/reports/{untagged[0]}").json()["bot_name"] is None
+    assert client.get(f"/reports/{untagged[0]}").json()["bot_name"] == "Folio"

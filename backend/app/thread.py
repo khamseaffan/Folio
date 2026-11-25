@@ -26,9 +26,8 @@ def apply(connection: psycopg.Connection, force: bool = False) -> None:
 def create_thread(
     connection: psycopg.Connection,
     account_id: uuid.UUID,
-    name: str | None = None,
-    # COMPAT(bots): bot_id is optional until every caller passes one
-    bot_id: uuid.UUID | None = None,
+    name: str | None,
+    bot_id: uuid.UUID,
 ) -> ThreadRow:
     apply(connection)
     created = connection.execute(

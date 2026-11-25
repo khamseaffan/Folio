@@ -12,7 +12,7 @@ from app import handoff, operations
 from app.bot import BotContext, bot_context, is_current_thread
 from app.catalog import CATALOG, DEFAULT_TIERS
 from app.db import connect
-from app.knowledge_file import PROFILE, get_file
+from app.knowledge_file import PROFILE, get_shared_file
 from app.live import LiveReply, register, unregister
 from app.loop import ask, stream_turn
 from app.message import (
@@ -123,11 +123,9 @@ _HISTORY_KINDS = ("chat", "handoff_in", "handoff_out", "result", "heartbeat")
 
 
 def _bot_context(
-    connection: psycopg.Connection, account_id: uuid.UUID, bot_id: uuid.UUID | None
+    connection: psycopg.Connection, account_id: uuid.UUID, bot_id: uuid.UUID
 ) -> BotContext | None:
-    """The bot's prompt facts, or None when no bot is named or it is gone."""
-    if bot_id is None:
-        return None
+    """The bot's prompt facts, or None when it is gone."""
     try:
         return bot_context(connection, account_id, bot_id)
     except LookupError:
@@ -275,11 +273,11 @@ def _cover(
     model: Model,
     time_zone: str | None = None,
     *,
-    bot_id: uuid.UUID | None,
+    bot_id: uuid.UUID,
     answering: uuid.UUID | None = None,
 ) -> tuple[str, list[Block], list[MessageRow]]:
     covered: set[uuid.UUID] = set()
-    profile_file = get_file(connection, account_id, PROFILE)
+    profile_file = get_shared_file(connection, account_id, PROFILE)
     profile = profile_file[3] if profile_file is not None else None
     bot = _bot_context(connection, account_id, bot_id)
     while True:
@@ -359,7 +357,7 @@ class _Prepared:
     model: Model
     # The thread's bot, found once when the turn starts and kept for every tool call, so a
     # thread deleted during the turn cannot turn the bot's writes shared.
-    bot_id: uuid.UUID | None
+    bot_id: uuid.UUID
 
 
 @dataclass
@@ -409,7 +407,10 @@ def _prepare(
     messages = list_messages(connection, account_id, thread_id)
     if messages is None:
         raise RuntimeError("thread is missing")
-    bot_id = operations.thread_context(connection, account_id, thread_id).bot_id
+    owner = operations.thread_context(connection, account_id, thread_id)
+    if owner is None:
+        raise RuntimeError("thread is missing")
+    bot_id = owner.bot_id
     prompt, blocks, omitted = _cover(
         connection,
         account_id,
@@ -714,7 +715,10 @@ def _prepare_retry(
     messages = list_messages(connection, account_id, thread_id)
     if messages is None:
         raise RuntimeError("thread is missing")
-    bot_id = operations.thread_context(connection, account_id, thread_id).bot_id
+    owner = operations.thread_context(connection, account_id, thread_id)
+    if owner is None:
+        raise RuntimeError("thread is missing")
+    bot_id = owner.bot_id
     failed = _failed_turn(messages)
     if failed is None:
         return NO_FAILURE
