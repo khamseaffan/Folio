@@ -13,6 +13,8 @@ from app.message import insert_message
 from app.model import FakeModel, ModelSet, Reply, ToolCall
 from app.operations import agent_tools
 from app.plan_card import initial_values, parse_card, render_answer
+
+# isort: split
 from test_card_routes import Who, _drop
 
 GOOD = json.loads(
