@@ -60,14 +60,21 @@ from app.file import (
 from app.google_drive import (
     CANNOT_OPEN,
     DRIVE_DOWN,
+    DRIVE_FULL,
+    GOOGLE_DOC,
+    MAX_SAVE_BYTES,
     NOT_CONNECTED,
+    RECONNECT,
+    REPORT_FOLDER,
     DriveError,
+    DriveFull,
     DriveMissing,
     DriveReconnect,
     DriveTooBig,
     GoogleDrive,
     open_drive,
     plan_copy,
+    save_in_folder,
     valid_file_id,
 )
 from app.integration import (
@@ -1101,6 +1108,69 @@ def download_report(request: Request, report_id: str, format: str = "md") -> Res
     )
 
 
+_SAVE_FORMATS = {
+    # The Word file is converted by Google on upload, so it is a Google Doc with no extension.
+    "docx": (_REPORT_FORMATS["docx"][0], "", GOOGLE_DOC),
+    "pdf": (_REPORT_FORMATS["pdf"][0], ".pdf", None),
+}
+_BAD_SAVE_FORMAT = "Choose DOCX or PDF."
+_TOO_LONG_FOR_DRIVE = "This report is too long to save to Drive in one go. Download it instead."
+
+
+def _save_report_to_drive(request: Request, account_id: uuid.UUID, report_id: str, fmt: str):
+    loaded = _load_report(request, report_id)
+    if isinstance(loaded, JSONResponse):
+        return loaded
+    row, sources, _ = loaded
+    access = _drive_access(account_id, RECONNECT)
+    if isinstance(access, JSONResponse):
+        return access
+    drive, token, _ = access
+    content_type, suffix, convert_to = _SAVE_FORMATS[fmt]
+    title = " ".join(row[4].split())[:100] or "Report"
+    try:
+        data = _report_file(row, sources, fmt)
+        if len(data) > MAX_SAVE_BYTES:
+            return _error(400, _TOO_LONG_FOR_DRIVE)
+        saved = save_in_folder(drive, token, title + suffix, content_type, data, convert_to)
+    except DriveReconnect:
+        return _error(409, RECONNECT)
+    except DriveFull:
+        return _error(400, DRIVE_FULL)
+    except DriveError:
+        return _error(502, DRIVE_DOWN)
+    except Exception as failure:
+        _log.warning("report save failed: %s", type(failure).__name__)
+        return _down()
+    return JSONResponse(
+        status_code=201,
+        content={
+            "file_id": saved.id,
+            "name": saved.name,
+            "url": saved.url,
+            "folder": REPORT_FOLDER,
+        },
+    )
+
+
+@app.post("/reports/{report_id}/drive")
+async def post_report_drive(request: Request, report_id: str) -> Response:
+    # Only this route, behind the person's own session, writes to Drive. No operation the agent
+    # can call reaches it.
+    opened = _open_account(request)
+    if isinstance(opened, JSONResponse):
+        return opened
+    _, account_id = opened
+    try:
+        body = await request.json()
+    except Exception:
+        return _error(400, _BAD_SAVE_FORMAT)
+    fmt = body.get("format") if isinstance(body, dict) else None
+    if not isinstance(fmt, str) or fmt not in _SAVE_FORMATS:
+        return _error(400, _BAD_SAVE_FORMAT)
+    return await run_in_threadpool(_save_report_to_drive, request, account_id, report_id, fmt)
+
+
 @app.delete("/threads/{thread_id}")
 def delete_thread(request: Request, thread_id: str) -> Response:
     opened = _open_account(request)
@@ -1413,7 +1483,9 @@ def drive_callback(request: Request, code: str = "", state: str = "", error: str
     return _drive_done(request, "connected")
 
 
-def _drive_access(account_id: uuid.UUID) -> tuple[GoogleDrive, str, int] | JSONResponse:
+def _drive_access(
+    account_id: uuid.UUID, reconnect_message: str = NOT_CONNECTED
+) -> tuple[GoogleDrive, str, int] | JSONResponse:
     """A short-lived access token minted from the stored refresh token."""
     try:
         with connect() as connection:
@@ -1424,7 +1496,7 @@ def _drive_access(account_id: uuid.UUID) -> tuple[GoogleDrive, str, int] | JSONR
         refresh = open_kms().decrypt(saved[0], account_id.bytes).decode()
         token, expires = drive.refresh(refresh)
     except DriveReconnect:
-        return _error(409, NOT_CONNECTED)
+        return _error(409, reconnect_message)
     except DriveError:
         return _error(502, DRIVE_DOWN)
     except Exception as failure:
