@@ -2341,6 +2341,13 @@ to {
   text-decoration: none;
 }
 
+.action-menu svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-right: 0.6rem;
+}
+
 .action-menu a:hover,
 .action-menu button:hover,
 .action-menu a:focus-visible,

@@ -6,6 +6,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 export type MenuItem = {
   key: string;
   label: string;
+  icon?: ReactNode;
   // An item with an href is a download link. Any other item is a button.
   href?: string;
   onSelect?: () => void;
@@ -124,6 +125,7 @@ export function ActionMenu({ label, busyLabel, icon, busy = false, items }: Prop
                 download
                 onClick={() => close(true)}
               >
+                {item.icon}
                 {item.label}
               </a>
             ) : (
@@ -139,6 +141,7 @@ export function ActionMenu({ label, busyLabel, icon, busy = false, items }: Prop
                   item.onSelect?.();
                 }}
               >
+                {item.icon}
                 {item.label}
               </button>
             ),

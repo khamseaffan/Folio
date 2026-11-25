@@ -3,7 +3,6 @@
 import {
   ArrowDownTrayIcon,
   ArrowLeftIcon,
-  CloudArrowUpIcon,
 } from "@heroicons/react/24/outline";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import {
@@ -19,6 +18,7 @@ import {
   type ReportSource,
   type SavedReport,
 } from "../lib/api";
+import { DriveIcon } from "./drive-icon";
 import { ActionMenu } from "./action-menu";
 import { Markdown } from "./markdown";
 
@@ -161,11 +161,11 @@ function ReportActions({
         <ActionMenu
           label="Save to Drive"
           busyLabel={saving === "pdf" ? "Saving PDF…" : "Saving DOCX…"}
-          icon={<CloudArrowUpIcon aria-hidden="true" />}
+          icon={<DriveIcon />}
           busy={busy}
           items={[
-            { key: "docx", label: "As DOCX", onSelect: () => void save("docx") },
-            { key: "pdf", label: "As PDF", onSelect: () => void save("pdf") },
+            { key: "docx", label: "As DOCX", icon: <DriveIcon />, onSelect: () => void save("docx") },
+            { key: "pdf", label: "As PDF", icon: <DriveIcon />, onSelect: () => void save("pdf") },
           ]}
         />
       </div>
