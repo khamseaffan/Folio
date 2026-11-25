@@ -1856,6 +1856,22 @@ a svg {
   min-height: 40px;
 }
 
+.report-actions {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 0.6rem;
+}
+
+.report-action-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.report-action-row .quiet {
+  min-height: 40px;
+}
+
 .report-question {
   color: var(--ink-2);
 }
