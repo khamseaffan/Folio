@@ -955,6 +955,24 @@ def _show_research_plan(
     return {"ok": True, "shown": True, "note": CARD_SHOWN}
 
 
+def _confirmed_plan(
+    connection: psycopg.Connection, account_id: uuid.UUID, thread_id: uuid.UUID
+) -> str | None:
+    """The plan confirmed on a card, or None. A card that cannot be read never blocks research."""
+    from app import card_store
+
+    try:
+        # A savepoint, so a failed read cannot abort the rest of the call.
+        with connection.transaction():
+            confirmed = card_store.confirmed_plan(connection, account_id, thread_id)
+    except Exception as error:
+        _log.warning("confirmed plan not read in thread %s: %s", thread_id, type(error).__name__)
+        return None
+    if confirmed is None or len(confirmed) > _PLAN_LIMIT:
+        return None
+    return confirmed
+
+
 def _start_research(
     connection: psycopg.Connection,
     account_id: uuid.UUID,
@@ -975,6 +993,12 @@ def _start_research(
         return _refused("not_found", NOT_FOUND)
     if thread.get_thread(connection, account_id, context.thread_id) is None:
         return _refused("not_found", NOT_FOUND)
+    if not context.in_run:
+        # The plan the person confirmed on a card is the plan, whatever the model passed, for as
+        # long as that answer is the last thing they said. A run makes its own plan.
+        confirmed = _confirmed_plan(connection, account_id, context.thread_id)
+        if confirmed is not None:
+            plan = confirmed
     # A schedule that fires often must not pile research runs up while the cap is far away.
     # A person in the chat is not held by this.
     if context.in_run and run_table.research_in_flight(connection, account_id, context.thread_id):
