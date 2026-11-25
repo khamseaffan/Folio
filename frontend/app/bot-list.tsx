@@ -3,6 +3,8 @@
 import { ChevronDownIcon, Cog6ToothIcon, PlusIcon, TrashIcon } from "@heroicons/react/24/outline";
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import type { Bot, Thread } from "../lib/api";
+import { BotAvatar, toneFor } from "./bot-avatar";
+import { botStatus } from "./bot-text";
 import { ConfirmDialog } from "./confirm-dialog";
 
 export const BOT_NAME_LIMIT = 40;
@@ -111,7 +113,7 @@ export function BotList({
     <>
       <div className="thread-scroll" ref={listRef}>
         <div className="bot-head">
-          <h3 id="bot-heading">Bots</h3>
+          <h3 id="bot-heading">Your team</h3>
           <button
             ref={addRef}
             id="bot-add"
@@ -177,7 +179,7 @@ export function BotList({
             const selected = bot.id === openBotId;
             return (
               <li key={bot.id}>
-                <div className="thread-row">
+                <div className="thread-row bot-row">
                   <button
                     type="button"
                     className="thread-open"
@@ -185,13 +187,14 @@ export function BotList({
                     onClick={() => onOpen(bot.id)}
                     disabled={disabled}
                   >
-                    {bot.working ? (
-                      <span className="thread-working">
-                        <span className="thread-working-dot" aria-hidden="true" />
-                        <span className="visually-hidden">Working</span>
+                    <BotAvatar name={bot.name} tone={toneFor(bot.id)} />
+                    <span className="bot-text">
+                      <span className="thread-open-name">{bot.name}</span>
+                      <span className="bot-state" data-working={bot.working ? "true" : undefined}>
+                        {bot.working ? <span className="thread-working-dot" aria-hidden="true" /> : null}
+                        {botStatus(bot)}
                       </span>
-                    ) : null}
-                    <span className="thread-open-name">{bot.name}</span>
+                    </span>
                   </button>
                   <div className="row-actions">
                     <button
