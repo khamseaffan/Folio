@@ -38,7 +38,7 @@ Each item below exists in the code, except where an item says it is not built.
 
 Nothing below exists yet.
 
-1. Bot avatars, the Activity and Library panel, and A2UI (project 3).
+1. Bot avatars and the Activity and Library panel (project 3). A2UI is used for the research plan card only.
 2. A bot that creates bots, a model chosen for each bot, and bots shared between people.
 3. Searching threads and editing an earlier message.
 4. The model writing new code and running it in a sandbox.

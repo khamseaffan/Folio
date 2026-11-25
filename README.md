@@ -26,6 +26,7 @@ The agent is built for this project: its own chat loop, tools, memory, and limit
 | --- | --- |
 | Accounts, chat, memory, schedules | Live |
 | Deep research and reports, with a progress banner | Live |
+| The research plan as a card to edit and confirm (A2UI) | Built and tested with fake models. Not yet tried live. |
 | Bots: the list, one conversation each, settings, older conversations | Live |
 | Handoff between bots | Live |
 | The heartbeat | Built and tested with fake models. Not yet tried live. |

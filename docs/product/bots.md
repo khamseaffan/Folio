@@ -79,7 +79,7 @@ The usage cap is one cap for the account. Every bot's calls count toward it, and
 
 ## Not built
 
-- Avatars, the Activity and Library panel, and A2UI are project 3.
+- Avatars and the Activity and Library panel are project 3. A2UI is used for the research plan card only.
 - Bots creating bots.
 - A model chosen for each bot.
 - Sharing bots between people.
