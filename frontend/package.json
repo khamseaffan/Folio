@@ -10,6 +10,8 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@a2ui/react": "^0.16.1",
+    "@a2ui/web_core": "^0.16.1",
     "@heroicons/react": "^2.2.0",
     "firebase": "^13.3.0",
     "next": "16.4.5",
