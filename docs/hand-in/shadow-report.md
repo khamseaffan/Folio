@@ -4,7 +4,7 @@ A short copy of the hand-in report (`report.md`), in the order of the assignment
 
 Live site: https://folio.khamseaffan.com (invite only). Date: 2026-11-25.
 
-Sign-in, chat, research, bots in the sidebar, and a handoff between two bots are checked on the live site. The heartbeat, schedules made by a bot, the Anthropic and xAI tiers, files, voice, and Google Drive are built and tested with fakes, and are not yet checked live. `report.md` lists each check in Appendix A.
+Sign-in, chat, research, bots in the sidebar, a handoff between two bots, the Team design with its graphite dark palette, and uploading, listing and downloading a file are checked on the live site. The heartbeat, the research plan card, the Reports screen, the delete buttons, the theme switch, schedules made by a bot, the Anthropic and xAI tiers, the model reading a file, voice, and Google Drive (import and save) are built and tested with fakes, and are not yet checked live. Google Drive also needs three Google values that are not set yet. `report.md` lists each check in Appendix A.
 
 ## Service overview
 
@@ -28,7 +28,15 @@ Folio is a private assistant for one person.
 **Model**
 
 - Folio uses three tiers: strong, standard, and light. I map each tier to one model of a fixed catalog (OpenAI, Anthropic, or xAI) with an environment variable and a deploy. The defaults are OpenAI: `gpt-6.1-sol`, `gpt-6.1-terra`, and `gpt-6-luna`. I pay for them.
-- You see which model is working in the research banner. You do not pick a model, and you do not paste in a key. The tools, the memory, and the loop stay the same when I change a tier.
+- You see which model is working on each research step of the work card. You do not pick a model, and you do not paste in a key. The tools, the memory, and the loop stay the same when I change a tier.
+
+**The interface**
+
+- The product reads as a team. The sidebar is "Your team", with a face and a status line for each bot, and a phone shows the bots as chips above the conversation.
+- A handoff and a heartbeat wake are cards. A long answer is a serif reading card. An empty conversation shows the bot's face, name and job.
+- A work card shows what a running bot is doing. Only research writes steps. A handoff, heartbeat or scheduled run shows no steps and has no stop control. The Stop button reaches only a streaming reply, and a research run is cancelled by telling the bot.
+- There are two designed themes, Light and Dark, with a graphite dark palette. Settings has a Light, Dark or System choice. Light is the default and the choice stays in the browser.
+- The Reports screen is a list and a reading page, with a Download menu (Markdown, PDF, DOCX), Save to Drive and a Delete button that asks first. A delete never touches a copy in Drive.
 
 **Who can join**
 
@@ -59,7 +67,8 @@ A research report is separate from a chat reply. You can leave the page. The fin
 
 - Research is a graph of three steps: plan, research loop, and write.
 - The strong tier plans and writes. The standard tier searches and decides. The light tier writes a digest of each page it opens.
-- The banner shows each search, each page, and the model doing that step.
+- The work card above the message box shows the bot, who asked, the time, the current step and up to four earlier steps. Each research step shows each search, each page, and the model doing that step.
+- The plan is a card with a few questions. You confirm it and the run starts with that plan.
 
 **What it may read**
 
@@ -147,6 +156,7 @@ The assignment asks for two features of my own. Folio has three.
 - A file written when the result of the task is a file: Markdown, text, CSV, or PDF.
 - Token totals and file space in settings. The email stops at 10 million tokens unless I raise it, and all bots of an account share that cap. Files stop at 5 GB. One upload stops at 50 MB.
 - The site opens on one public page. After sign-in: chat, reports, files, a profile page, integrations, and settings.
+- Files has upload, "Import from Google Drive" and a Delete button that asks first.
 
 **Why these extras**
 
@@ -158,6 +168,8 @@ Not built, and not required by the assignment. One email stays one private accou
 
 - A send on a website with a confirmation card. The design is in `docs/product/confirmations.md`.
 - A choice of model for a person or a bot, and a screen to map tiers.
+- A stop control on the work card, and live steps for handoff, heartbeat and scheduled runs.
+- Searching Google Drive by the agent.
 - Bots that create bots, and sharing a bot between people.
 - Search across old threads, and editing a message you already sent.
 - The model writing new code and running it.
@@ -176,7 +188,7 @@ Not built, and not required by the assignment. One email stays one private accou
 
 A change reaches the main branch through a pull request. GitHub Actions runs Ruff and pytest against a real PostgreSQL, lint, type check and build for the website, Terraform format and validate, a Docker build, and a Chrome test job. The same checks run before a commit. The main branch is protected. A merge deploys by itself.
 
-1,231 backend tests pass, and 17 are skipped locally because they need Chrome. The website has lint, a type check, and a build, and no unit or end to end tests.
+1,351 backend tests pass, and 17 are skipped locally because they need Chrome (1,368 in all). The website has lint, a type check, a build, and 31 unit tests of message parsing and the plan card check. It has no screen tests and no end to end tests.
 
 **Checks I do not leave to the model**
 
@@ -194,7 +206,7 @@ A change reaches the main branch through a pull request. GitHub Actions runs Ruf
 
 **Not yet checked on the live site**
 
-Heartbeat, a schedule made by a bot, the Anthropic and xAI tiers, files, voice, and Google Drive.
+Heartbeat, the research plan card, the Reports screen and report export, the delete buttons, the theme switch, a schedule made by a bot, the Anthropic and xAI tiers, the model reading a file, voice, and Google Drive import and save (which needs three Google values first).
 
 ## Monitoring and logging
 
