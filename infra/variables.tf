@@ -8,6 +8,35 @@ variable "region" {
   default = "us-central1"
 }
 
+# Which catalog model each tier uses, as provider:model_id, for example anthropic:claude-sonnet-5-5.
+# An empty value keeps the tier's default (OpenAI). The provider's API key is already wired in.
+variable "model_strong" {
+  type    = string
+  default = ""
+  validation {
+    condition     = var.model_strong == "" || can(regex("^(openai|anthropic|xai):.+$", var.model_strong))
+    error_message = "model_strong is empty or provider:model_id with the provider openai, anthropic or xai."
+  }
+}
+
+variable "model_standard" {
+  type    = string
+  default = ""
+  validation {
+    condition     = var.model_standard == "" || can(regex("^(openai|anthropic|xai):.+$", var.model_standard))
+    error_message = "model_standard is empty or provider:model_id with the provider openai, anthropic or xai."
+  }
+}
+
+variable "model_light" {
+  type    = string
+  default = ""
+  validation {
+    condition     = var.model_light == "" || can(regex("^(openai|anthropic|xai):.+$", var.model_light))
+    error_message = "model_light is empty or provider:model_id with the provider openai, anthropic or xai."
+  }
+}
+
 variable "frontend_origin" {
   type    = string
   default = "https://folio.khamseaffan.com"

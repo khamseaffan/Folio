@@ -46,9 +46,9 @@ Folio is an assistant for one person at a time. Each account is private. You sig
 | Files: the assistant writes task files | Tested only |
 | Delete buttons for reports and files, each with a confirmation | Tested only |
 | Voice input: microphone to text | Live |
-| Google Drive import: "Import from Google Drive" on the Files page, one file you pick, stored as a read-only copy | Built and tested with fakes, but blocked on the Google console setup. Connecting fails with "Google Drive could not be connected. Try again." because `DRIVE_CLIENT_ID`, `DRIVE_APP_ID` and `DRIVE_PICKER_API_KEY` are empty in production (`infra/README.md`). Not verified live. |
+| Google Drive: connect on the Integrations page, "Import from Google Drive" on the Files page, one file you pick, stored as a read-only copy that the assistant reads | Live |
 | Report export: download as PDF or DOCX | Live |
-| Save a report to a Folio folder in Drive | Built and tested with fakes, but blocked on the same Google console setup. Not verified live. |
+| Save a report to a Folio folder in Drive | Built and tested with fakes. Not yet tried live. |
 | The web for scheduled tasks, with a small budget | Tested only |
 | An Integrations page (connect, disconnect, and a way to Files) | Tested only |
 | A privacy page | Live |
@@ -161,10 +161,10 @@ I want to be exact here.
 
 - The model is reached through LangChain. The OpenAI, Anthropic and xAI packages are installed (`backend/pyproject.toml`).
 - Folio uses three tiers: **strong**, **standard** and **light**. Each tier is one entry of a catalog of seven models: three OpenAI, two Anthropic (Sonnet 5.5 and Haiku 5.5) and two xAI (`grok-4.7` and `grok-4.3`). The catalog is in `backend/app/catalog.py`. Each entry has a provider, a model id, a context window and a price per token. Opus is left out because of its cost.
-- An administrator maps a tier to an entry with an environment variable: `FOLIO_MODEL_STRONG`, `FOLIO_MODEL_STANDARD` and `FOLIO_MODEL_LIGHT`, with a value such as `anthropic:claude-sonnet-5-5`. A value outside the catalog stops the service at start with an error that names the variable. The service that fails to start does not take traffic, so the running revision keeps serving.
+- An administrator maps a tier to an entry with an environment variable: `FOLIO_MODEL_STRONG`, `FOLIO_MODEL_STANDARD` and `FOLIO_MODEL_LIGHT`, with a value such as `anthropic:claude-sonnet-5-5`. A value outside the catalog stops the service at start with an error that names the variable. The service that fails to start does not take traffic, so the running revision keeps serving. In production the three values are the Terraform variables `model_strong`, `model_standard` and `model_light` in `infra/`. One `terraform apply` restarts the API, worker and research service with the new models. The keys for all three providers (OpenAI, Anthropic and xAI) are Secret Manager secrets that every service can read, so no other change is needed to move a tier to another provider.
 - The defaults are OpenAI: `gpt-6.1-sol` (strong), `gpt-6.1-terra` (standard) and `gpt-6-luna` (light). Voice uses AssemblyAI, `assemblyai-stt-3-7`, set in `transcribe.py`.
 - The tiers have jobs. Strong plans a research run and writes the report. Standard answers chat, runs scheduled, handoff and heartbeat tasks, and drives the research loop. Light writes the digest of each opened page and makes the heartbeat check (sleep or act).
-- **There is no model picker in the app.** The person sees which model is working on each research step of the work card and cannot choose it. Changing a tier is a configuration change plus a deploy.
+- **There is no model picker in the app.** The person sees which model is working on each research step of the work card and cannot choose it. The agent does not choose either: a person with access to the infrastructure (me) picks the model for each tier, between OpenAI, Anthropic and xAI, with one Terraform variable per tier and an apply.
 - Every usage row records the provider and the model of its call, and the expected cost uses that entry's price.
 - The agent loop, the tools and the memory do not depend on the provider.
 
@@ -425,7 +425,7 @@ The design I would add in Terraform:
 | What | How to check | Result |
 | --- | --- | --- |
 | Heartbeat | Turn on a heartbeat for a bot, wait for a wake, and confirm a sleep writes nothing and an act writes "Woke up and decided to: ..." and starts a run. Check a usage row with the operation `heartbeat`. | to fill in |
-| A bot creates a schedule in the chat | Ask a bot to schedule a task, then confirm the run happens and the result lands in that bot's thread. | to fill in |
+| A bot creates a schedule in the chat | Ask a bot to schedule a task, then confirm the run happens and the result lands in that bot's thread. | Checked on the live site: schedules run and the result lands in the thread. |
 | Older conversations are read-only | Open an older thread of a bot, confirm it can be read and a message to it is refused. | to fill in |
 | Anthropic tier | Map one tier to an Anthropic model, send one chat and run one report, and check the usage rows name that model. | to fill in |
 | xAI (Grok) tier | The same check with a Grok model, including tool calls. | to fill in |
@@ -433,8 +433,8 @@ The design I would add in Terraform:
 | Upload a 50 MB file, then a file over the limit | The first works. The second is refused with a clear line. | to fill in |
 | Ask the assistant to write a Markdown, CSV and PDF file | The file appears in Files and downloads. | to fill in |
 | Voice usage row | Voice works on the live site. Still check one usage row for transcription and that no audio is kept. | to fill in |
-| Connect Google Drive | First fill in the three Google values (`infra/README.md`), because the connect fails without them. Then connect on the Integrations page and grant access. | to fill in |
-| Import from Google Drive | Files page, "Import from Google Drive", pick one file in Google's picker, see a read-only copy marked "Imported from Drive". | to fill in |
+| Connect Google Drive | Integrations page, grant access. | Checked on the live site: it connects. |
+| Import from Google Drive | Files page, "Import from Google Drive", pick one file in Google's picker, see a read-only copy marked "Imported from Drive", and ask the assistant about it. | Checked on the live site: the file imports and the assistant reads it. |
 | Save a report to Drive | Reports screen, Save to Drive, As DOCX and As PDF. Confirm the Folio folder, that the DOCX opens as a Google Doc, and that the link works. | to fill in |
 | Disconnect Google Drive | Disconnect, confirm the token row is gone, and that a later import asks again. | to fill in |
 | Scheduled task that uses the web | Schedule a task such as "every morning, find news on a topic". Confirm the result cites pages and the usage rows show the searches. | to fill in |
@@ -460,7 +460,7 @@ See [README.md](../../README.md), section "Run it locally". It covers the API, t
 | Functional: create, log in, log out and delete own account | 1, 7 | Live (delete with files: Appendix A) |
 | Functional: inputs other than text, voice | 1 | Live |
 | Functional: inputs other than text, files | 1 | Live |
-| Functional: inputs other than text, Google Drive | 1 | Built and tested with fakes. Blocked on the Google console setup, not verified live. |
+| Functional: inputs other than text, Google Drive | 1 | Live for connecting, importing a file and reading it. Saving a report to Drive is tested only. |
 | Functional: two or more original features, long-term memory | 3 | Live |
 | Functional: two or more original features, periodic autonomous execution | 3 | Live for schedules. Heartbeat tested only. |
 | Functional: two or more original features, a team of bots with handoff | 3 | Live. Heartbeat tested only. |

@@ -77,6 +77,18 @@ The Tavily key is added once by hand, in the same way as the OpenAI key, so it n
 grep '^TAVILY_API_KEY=' ../.env | cut -d= -f2- | gcloud secrets versions add tavily-api-key --data-file=-
 ```
 
+## Models
+
+Each of the three tiers (strong, standard, light) uses one model from the catalog in `backend/app/catalog.py`. The defaults are OpenAI. Terraform sets the choice for the API, the worker and the research service together, with three variables, each as `provider:model_id`:
+
+```hcl
+model_strong   = "anthropic:claude-sonnet-5-5"
+model_standard = "openai:gpt-6.1-terra"
+model_light    = "xai:grok-4.3"
+```
+
+Put them in the git-ignored `terraform.tfvars` file and run `terraform apply`. An empty or missing variable keeps the default. A value outside the catalog stops the service at start, so read the plan and check the logs after the apply. The keys for OpenAI, Anthropic and xAI are Secret Manager secrets that every service can read, so a tier can move to any provider without another change. The person using Folio sees which model runs and cannot choose it.
+
 ## Google Drive
 
 Drive needs three public values and one secret. Only the API uses them. Without them the Connect button fails at once, because the API does not send the person to Google.
