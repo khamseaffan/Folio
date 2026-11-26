@@ -13,7 +13,7 @@ export type PlanCardView = {
 };
 
 // Besides chat, failure and the other kinds, a thread holds inline lines: "handoff_in" (a
-// message from another bot), "handoff_out" (a message sent to another bot), "heartbeat", and
+// message from another bot), "handoff_out" (a message sent to another bot), and
 // "plan_card" (the research plan as a card, its body being the plan as plain text).
 export type ThreadMessage = {
   id: string;

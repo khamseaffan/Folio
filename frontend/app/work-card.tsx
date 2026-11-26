@@ -66,7 +66,7 @@ function shorten(text: string): string {
 // A run that writes no progress lines still has the request text to show.
 export type WorkDetail = {
   verb: string;
-  askedBy: { kind: "person" } | { kind: "bot"; name: string } | { kind: "heartbeat" } | { kind: "schedule" };
+  askedBy: { kind: "person" } | { kind: "bot"; name: string } | { kind: "schedule" };
   line: string | null;
   // Only a research run can be cancelled, and the person does it by telling the bot.
   cancelHint: boolean;
@@ -86,15 +86,6 @@ export function workDetail(kind: string | null, messages: ThreadMessage[]): Work
       verb: "is working on a request",
       askedBy: { kind: "bot", name: request?.peerName ?? "another bot" },
       line: request === null ? null : shorten(request.body),
-      cancelHint: false,
-    };
-  }
-  if (kind === "heartbeat") {
-    const wake = last("heartbeat");
-    return {
-      verb: "is working on its own task",
-      askedBy: { kind: "heartbeat" },
-      line: wake === null ? null : shorten(wake.body),
       cancelHint: false,
     };
   }
@@ -169,8 +160,6 @@ export function WorkCard({ threadId, botName, botTone, since, detail, toneOf }: 
                 Asked by <BotAvatar name={asked.name} tone={toneOf(asked.name)} size="sm" />
                 {asked.name}
               </>
-            ) : asked.kind === "heartbeat" ? (
-              "Started by its heartbeat"
             ) : asked.kind === "schedule" ? (
               "Started by a schedule"
             ) : (

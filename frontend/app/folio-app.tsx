@@ -60,7 +60,6 @@ import { Reports } from "./reports";
 import { Settings } from "./settings";
 import { BotAvatar, toneFor, type BotTone } from "./bot-avatar";
 import { BotStrip } from "./bot-strip";
-import { heartbeatText } from "./bot-text";
 import { BotList } from "./bot-list";
 import { BotSettings } from "./bot-settings";
 import { AttachButton, AttachmentChips, plainBody, referenceLine, useAttachments } from "./attach";
@@ -113,7 +112,6 @@ function toolStatus(name: string): string {
       return "Creating a bot";
     case "rename_bot":
     case "set_bot_job":
-    case "set_heartbeat":
       return "Changing a bot";
     case "delete_bot":
       return "Deleting a bot";
@@ -263,8 +261,8 @@ function withListed(page: Thread, listed: Thread | undefined): Thread {
   };
 }
 
-// A handoff or heartbeat line sits apart from the chat bubbles. A handoff draws the two bots,
-// sender then receiver, with the message under them. A heartbeat is the bot's own wake line.
+// A handoff line sits apart from the chat bubbles. It draws the two bots, sender then
+// receiver, with the message under them.
 function EventLine({
   message,
   botName,
@@ -277,17 +275,6 @@ function EventLine({
   toneOf: (name: string) => BotTone;
 }) {
   const peer = message.peerName ?? "another bot";
-  if (message.kind === "heartbeat") {
-    return (
-      <div className="event-line" data-event="heartbeat">
-        <p className="event-head">
-          <BotAvatar name={botName} tone={botTone} size="sm" />
-          {botName} woke on its heartbeat
-        </p>
-        <p className="event-body">{message.body}</p>
-      </div>
-    );
-  }
   const incoming = message.kind === "handoff_in";
   const from = incoming ? { name: peer, tone: toneOf(peer) } : { name: botName, tone: botTone };
   const to = incoming ? { name: botName, tone: botTone } : { name: peer, tone: toneOf(peer) };
@@ -339,7 +326,7 @@ const PlanCard = dynamic(() => import("./a2ui/plan-card"), {
   loading: () => <p className="plan-plain">Loading the plan</p>,
 });
 
-const EVENT_KINDS = new Set(["handoff_in", "handoff_out", "heartbeat"]);
+const EVENT_KINDS = new Set(["handoff_in", "handoff_out"]);
 
 const POLL_MS = 20000;
 
@@ -1510,10 +1497,6 @@ export function FolioApp() {
                   <p>A bot can send a message to another bot to pass work on. Both conversations show it. Notes can be shared with every bot or kept private to one, and a bot never sees another bot&apos;s private notes.</p>
                 </li>
                 <li>
-                  <h3>Heartbeat</h3>
-                  <p>Turn it on for a bot and it wakes every 30 minutes, hourly, or up to once a day. It checks its notes and conversation and decides to sleep or to work, so it can work while you are away. It is off by default.</p>
-                </li>
-                <li>
                   <h3>Deep research</h3>
                   <p>Ask for a report. Folio agrees a short plan with you, searches the web, reads up to 20 sources and writes a report with a numbered source list. Download it as Markdown, PDF or DOCX, or save it to a Folio folder in your Google Drive.</p>
                 </li>
@@ -1723,12 +1706,7 @@ export function FolioApp() {
                                 {openBot.name} has no job yet. Open its settings to write one, or just start talking.
                               </p>
                             )}
-                            <p className="welcome-facts">
-                              {heartbeatText(openBot.heartbeatEveryMinutes) === null
-                                ? "Its heartbeat is off."
-                                : `It wakes ${heartbeatText(openBot.heartbeatEveryMinutes)} to check its notes.`}{" "}
-                              Say hello to begin.
-                            </p>
+                            <p className="welcome-facts">Say hello to begin.</p>
                           </>
                         )}
                       </div>
