@@ -3,9 +3,11 @@
 import {
   ArrowDownTrayIcon,
   ArrowLeftIcon,
+  TrashIcon,
 } from "@heroicons/react/24/outline";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import {
+  deleteReport,
   driveConnectUrl,
   getReport,
   listReports,
@@ -18,6 +20,7 @@ import {
   type ReportSource,
   type SavedReport,
 } from "../lib/api";
+import { ConfirmDialog } from "./confirm-dialog";
 import { DriveIcon } from "./drive-icon";
 import { ActionMenu } from "./action-menu";
 import { Markdown } from "./markdown";
@@ -105,11 +108,17 @@ function ReportActions({
   reportId,
   onSignedOut,
   onDown,
+  onDeleted,
 }: {
   reportId: string;
   onSignedOut: (message: string | null) => void;
   onDown: () => void;
+  onDeleted: (id: string) => void;
 }) {
+  const [confirming, setConfirming] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const deleteRef = useRef<HTMLButtonElement>(null);
   const [saving, setSaving] = useState<Saving>(null);
   const [saved, setSaved] = useState<SavedReport | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -145,6 +154,25 @@ function ReportActions({
     }
   }
 
+  async function confirmDelete() {
+    if (deleting) return;
+    setDeleting(true);
+    setDeleteError(null);
+    const result = await deleteReport(reportId);
+    if (!alive.current) return;
+    setDeleting(false);
+    if (result.kind === "value") {
+      setConfirming(false);
+      onDeleted(reportId);
+    } else if (result.kind === "down") {
+      onDown();
+    } else if (result.unauthorized) {
+      onSignedOut(result.message);
+    } else {
+      setDeleteError(result.message);
+    }
+  }
+
   const busy = saving !== null;
   return (
     <div className="report-actions">
@@ -168,7 +196,34 @@ function ReportActions({
             { key: "pdf", label: "As PDF", icon: <DriveIcon />, onSelect: () => void save("pdf") },
           ]}
         />
+        <button
+          ref={deleteRef}
+          type="button"
+          className="settings-button settings-danger report-delete"
+          onClick={() => {
+            setDeleteError(null);
+            setConfirming(true);
+          }}
+        >
+          <TrashIcon aria-hidden="true" />
+          Delete
+        </button>
       </div>
+      {confirming ? (
+        <ConfirmDialog
+          title="Delete this report?"
+          body="This removes it from Folio. A copy you saved to Google Drive stays in Drive. This cannot be undone."
+          confirmLabel="Delete report"
+          error={deleteError}
+          busy={deleting}
+          onCancel={() => {
+            setConfirming(false);
+            setDeleteError(null);
+            requestAnimationFrame(() => deleteRef.current?.focus());
+          }}
+          onConfirm={() => void confirmDelete()}
+        />
+      ) : null}
       <p role="status" className="report-status">
         {saving !== null ? "Saving to Google Drive. This can take a few seconds." : null}
         {saved !== null ? (
@@ -282,12 +337,14 @@ function ReportReader({
   onSignedOut,
   onDown,
   onBack,
+  onDeleted,
   titleRef,
 }: {
   report: ReportDetail;
   onSignedOut: (message: string | null) => void;
   onDown: () => void;
   onBack: () => void;
+  onDeleted: (id: string) => void;
   titleRef: React.RefObject<HTMLHeadingElement | null>;
 }) {
   const text = useRef<HTMLDivElement>(null);
@@ -359,6 +416,7 @@ function ReportReader({
           reportId={report.id}
           onSignedOut={onSignedOut}
           onDown={onDown}
+          onDeleted={onDeleted}
         />
       </header>
       <p className="report-meta">
@@ -402,6 +460,7 @@ export function Reports({ onSignedOut, onDown, reloadKey }: Props) {
   // On a phone the list and the report take turns. Wider screens show both.
   const [view, setView] = useState<"list" | "read">("list");
   const titleRef = useRef<HTMLHeadingElement>(null);
+  const emptyRef = useRef<HTMLParagraphElement>(null);
   const itemRefs = useRef(new Map<string, HTMLButtonElement>());
   const moveFocus = useRef<"title" | "list" | null>(null);
   const selectedRef = useRef<string | null>(null);
@@ -516,6 +575,27 @@ export function Reports({ onSignedOut, onDown, reloadKey }: Props) {
     setReportError(section(opened));
   }
 
+  // The report is gone. The one now at its place in the list opens, or the one before it when it
+  // was last, and with none left the empty state shows.
+  async function afterDelete(id: string) {
+    const list = items ?? [];
+    const at = list.findIndex((item) => item.id === id);
+    const rest = list.filter((item) => item.id !== id);
+    setItems(rest);
+    const next = rest[Math.min(Math.max(at, 0), rest.length - 1)];
+    choice.current += 1;
+    if (next === undefined) {
+      selectedRef.current = null;
+      setSelectedId(null);
+      setReport(null);
+      setReportError(null);
+      setView("list");
+      requestAnimationFrame(() => emptyRef.current?.focus());
+      return;
+    }
+    await choose(next);
+  }
+
   return (
     <section className="reports" aria-label="Reports">
       <div className="settings-head">
@@ -525,7 +605,9 @@ export function Reports({ onSignedOut, onDown, reloadKey }: Props) {
       {items === null ? <p className="settings-note">One moment.</p> : null}
       {items !== null && items.length === 0 && itemsError === null ? (
         <div className="reports-empty">
-          <p className="reports-empty-title">No reports yet</p>
+          <p className="reports-empty-title" ref={emptyRef} tabIndex={-1}>
+            No reports yet
+          </p>
           <p>Ask a bot to research something. Its report shows up here to read, download or save to Drive.</p>
         </div>
       ) : null}
@@ -569,6 +651,7 @@ export function Reports({ onSignedOut, onDown, reloadKey }: Props) {
                 onSignedOut={onSignedOut}
                 onDown={onDown}
                 onBack={back}
+                onDeleted={(id) => void afterDelete(id)}
                 titleRef={titleRef}
               />
             ) : null}

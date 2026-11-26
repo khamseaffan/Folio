@@ -1141,6 +1141,33 @@ export function fileDownloadUrl(id: string): string {
   return `${apiBase()}/files/${encodeURIComponent(id)}/download`;
 }
 
+export const DELETE_FAILED = "Could not delete. Try again in a minute.";
+
+// A delete either answers 204 or fails with one plain sentence. A server that does not have the
+// route yet (404 or 405), or a network failure, reads the same as any other refusal.
+async function remove(path: string): Promise<ApiResult<true>> {
+  const result = await call(path, "DELETE");
+  const failed: ApiMessage = {
+    kind: "message",
+    message: DELETE_FAILED,
+    unauthorized: false,
+    refused: true,
+  };
+  if ("kind" in result) return failed;
+  if (result.status === 204) return { kind: "value", value: true };
+  if (result.status === 401) return { ...failed, message: errorSentence(result.payload) ?? FALLBACK, unauthorized: true };
+  if (result.status === 503 && isDownBody(result.payload)) return { kind: "down" };
+  return failed;
+}
+
+export function deleteReport(id: string): Promise<ApiResult<true>> {
+  return remove(`/reports/${encodeURIComponent(id)}`);
+}
+
+export function deleteFile(id: string): Promise<ApiResult<true>> {
+  return remove(`/files/${encodeURIComponent(id)}`);
+}
+
 export async function deleteAccount(): Promise<ApiResult<true>> {
   const result = await call("/account", "DELETE");
   if ("kind" in result) return result;

@@ -10,7 +10,7 @@ A person can also import one file from Google Drive on the Files page. The copy 
 
 A person can also attach a file in the chat with the paperclip beside the message box. It is stored like any other upload, so it is counted, listed on the Files page, and available to every thread. The message names the file by its id, and the page shows the message without the id.
 
-The person can download one uploaded file, one task file, or one report. The person tells the agent to delete one file, and the agent deletes it. Deleting a file leaves the messages that mentioned it.
+The person can download one uploaded file, one task file, or one report. The person deletes one file with a button on the Files screen, or tells the agent to delete it, and both do the same thing. The button asks first and says the file's size and that a copy still in Google Drive stays there. Deleting a file leaves the messages that mentioned it and what a bot wrote from it. A knowledge file is not one of these files and is not deleted from Files.
 
 An upload is a file after its bytes are stored and its ownership row commits. Its path is `accounts/{account_id}/files/{file id}/...`. An unfinished upload is discarded after 24 hours.
 
