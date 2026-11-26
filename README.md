@@ -9,14 +9,16 @@ Live at https://folio.khamseaffan.com (invite only). [Privacy policy](https://fo
 
 ## What it does
 
-- **Bots.** Each bot has its own conversation and notes. A bot can hand work to another bot, and the handoff shows as a card.
-- **Chat.** Replies appear as they are written. You can stop a reply at any time.
+- **Bots.** Each bot has its own conversation and notes. A bot can hand work to another bot, and both conversations show the message.
+- **Chat.** Replies appear as they are written. You can stop a reply that is still streaming.
 - **Deep research.** The bot shows a plan card, you confirm it, and it searches the web and writes a report with numbered sources.
 - **Reports.** Read a report in the app, download it as Markdown, PDF or Word, or save it to Google Drive.
-- **Files and voice.** Upload files, import one from Google Drive, or speak instead of typing.
+- **Files and voice.** Upload files, import one from Google Drive, or speak. The text lands in the message box and is sent when you send it. The audio is discarded.
 - **Schedules.** Say when, in the chat. The bot does the task while you are away and leaves the result in its conversation.
 
-Folio picks the AI model for each job from OpenAI, Anthropic and xAI models. You see which one runs but you do not choose it. Only approved email addresses can sign in, and deleting an account deletes its data. Settings has a light and dark theme, and light is the default.
+Folio picks the model for each job. The live tiers are OpenAI. Anthropic and xAI are in the catalog. You do not choose the model. A research step names the one that ran.
+
+Only an allowlisted email can sign in. Deleting an account removes its files, notes, conversations and schedules. Usage records for that email stay. The theme is stored in the browser: light, dark, or the device setting. Light is the default.
 
 ## How it fits together
 
@@ -25,20 +27,21 @@ flowchart LR
   person[Person] --> web["Website<br/>Next.js on Vercel"]
   web -->|"/api/*"| api["API<br/>FastAPI on Cloud Run"]
   api --> sql[("PostgreSQL")]
-  api --> bucket[("File storage")]
-  api --> tasks["Task queue"]
-  tasks --> worker["Worker<br/>schedules and handoffs"]
-  tasks --> research["Research service<br/>with Chrome"]
+  api --> bucket[("Cloud Storage")]
+  api --> runs["Queue: folio-runs"]
+  api --> researchq["Queue: folio-research"]
+  runs --> worker["Worker<br/>schedules and handoffs"]
+  researchq --> research["Research service<br/>with Chrome"]
   api --> model["Model providers"]
   worker --> model
   research --> model
 ```
 
-The website forwards `/api/*` to the API. A short chat is answered on the request. Research, scheduled tasks and handoffs go on a queue and a separate service runs them, so a half-hour report does not hold a connection open. The database is only reachable from the services. [docs/architecture.md](docs/architecture.md) has the full picture.
+The website forwards `/api/*` to the API. A short chat is answered on the request. Schedules and handoffs go on `folio-runs`, and the worker runs them. Research goes on `folio-research`, and its own service runs it. The database is reachable only from the services. [docs/architecture.md](docs/architecture.md) has the full picture.
 
 ## Run it locally
 
-You need [uv](https://docs.astral.sh/uv/), Node 20 or newer, and a PostgreSQL database. The API connects to `postgresql://folio:folio@localhost:5432/folio` unless `DATABASE_URL` says otherwise. With Docker:
+You need [uv](https://docs.astral.sh/uv/), Python 3.13, Node 24, and a PostgreSQL database. The API connects to `postgresql://folio:folio@localhost:5432/folio` unless `DATABASE_URL` says otherwise. With Docker:
 
 ```bash
 docker run --name folio-db -e POSTGRES_USER=folio -e POSTGRES_PASSWORD=folio -e POSTGRES_DB=folio -p 5432:5432 -d postgres:18
@@ -75,10 +78,9 @@ uv run ruff check .     # backend, from backend/
 uv run pytest           # backend, from backend/
 npm run lint            # frontend, from frontend/
 npm run typecheck       # frontend, from frontend/
-npm test                # frontend, from frontend/
 ```
 
-Install the commit hook once with `uvx pre-commit install`. It runs the same checks before a commit.
+Install the commit hook once with `uvx pre-commit install`. It runs these checks on the files a commit changes. `npm test`, from `frontend/`, runs the frontend unit tests. The commit hook and CI do not.
 
 ## Folders
 
