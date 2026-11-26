@@ -99,6 +99,8 @@ flowchart LR
   worker --> db
   research --> db
   worker --> model["Model provider"]
+  api --> model
+  research --> model
 ```
 
 ### Why these choices fit the assumed size
@@ -108,7 +110,7 @@ flowchart LR
 | Cloud Run that shrinks to nothing | Most hours are quiet with about 25 people, so paying for an idle server all month would be waste. The cost is a slow first request after a quiet period. | When people notice the slow start, I would keep one instance warm. |
 | Three separate services | The browser that opens web pages is the riskiest part and needs more memory. Keeping it apart protects the rest, at the price of three things to deploy. | I would not merge them at any size. At large scale research gets its own pool. |
 | A queue for slow work | It retries, and it limits how much runs at once. The cost is that a busy hour makes jobs wait. | When waiting jobs start to fail, I raise the limit on parallel runs. |
-| One PostgreSQL database | One place for accounts, messages and usage is simple and consistent at this size. It is also the weakest part, because it is the smallest size, in one zone, with no standby. | At about 1,000 people: a bigger size, a connection pooler, then a standby copy. |
+| One PostgreSQL database | One place for accounts, messages and usage is simple and consistent at this size. It is also the weakest part, because it is the smallest size, in one zone, with no standby (a second database ready to take over). | At about 1,000 people: a bigger size, a connection pooler, then a standby copy. |
 | Terraform | The whole infrastructure is written down and can be rebuilt. Small changes are slower. | I would keep it at any size. |
 | The website on Vercel | It is made for Next.js and gives a preview of every change. It is the one piece outside Google Cloud, so there are two places to look when something breaks. | If one cloud or one bill matters, I would move it. The website holds no data, so this is a small change. |
 | LangChain and LangGraph | They hide the provider and make the research steps explicit. The cost is two fast-changing libraries. | I would replace them if they got in the way of a feature. |
@@ -210,7 +212,7 @@ Real outside services are not used in the automatic tests. I check the model, vo
 ### What was creative here and why
 
 - **The fake model can report a missing token count.** This lets me test the "unknown, not zero" rule from Section 3 without paying a provider.
-- **A release that cannot reach the database fails.** The last deploy step calls the site's readiness address, which checks the database, so a bad release is caught before people use it.
+- **A release that cannot reach the database fails.** The last deploy step calls the site's health address, which checks the database, so a bad release is caught before people use it.
 
 ## 6. Monitoring and logging design
 
