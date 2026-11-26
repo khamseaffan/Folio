@@ -89,7 +89,7 @@ To revert it, set `LIMIT_AUTONOMOUS_RUNS = False` in `backend/app/operations.py`
 - Voice is speech turned into a chat message. Detail is in `docs/product/voice.md`.
 - A Drive import is read-only and private.
 - A Drive import is a copy from that moment. Later Drive edits wait for another import. Detail is in `docs/product/drive.md`.
-- Folio asks Google only for the narrow `drive.file` permission. It reaches the files the person picks and the files Folio saves, and the agent cannot search or list Drive. The person picks each file in Google's picker. A broader permission would let a bot read files nobody chose, and it would bring a heavier review by Google.
+- Folio asks Google only for the narrow `drive.file` permission. It reaches the files the person picks and the files Folio saves, and the agent cannot search or list Drive. The person picks each file in Google's picker. A broader permission would let a bot read files nobody chose.
 - A report leaves Folio as a download in Markdown, PDF, or DOCX, or as a save to a folder called "Folio" in the person's My Drive. The DOCX is converted on upload and opens as a Google Doc, and the PDF stays a PDF. Only the person's click saves, so the agent, a schedule, and a run cannot write to Drive. The PDF and DOCX are built when asked and not stored, so the row stays the one copy of the text.
 - A Delete button for a report or a file runs the same operation as telling the agent to delete it. It asks first and says that a copy in Google Drive stays in Drive. No delete touches Drive, because Folio holds only the copy it made and does not own the original.
 
