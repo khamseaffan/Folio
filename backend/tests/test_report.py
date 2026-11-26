@@ -21,7 +21,8 @@ from app.report import (
 from app.report_source import NewSource, list_sources
 from app.report_source import apply as apply_report_source
 from app.run import create_run
-from app.thread import create_thread, delete_thread
+from app.thread import create_thread
+from tests.thread_helpers import delete_thread
 
 
 def _new_account() -> tuple[uuid.UUID, str]:

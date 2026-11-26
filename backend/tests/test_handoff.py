@@ -13,8 +13,8 @@ from app.model import FakeModel, Reply, ToolCall
 from app.operations import Context, Turn
 from app.run import create_run, get_run
 from app.scheduled import execute
-from app.thread import delete_thread
 from app.turn import _CAPPED, _STOPPED, select_blocks
+from tests.thread_helpers import delete_thread
 
 TEXT = "handoff-text-find-flights-otter"
 RESULT = "handoff-result-wording-wren"

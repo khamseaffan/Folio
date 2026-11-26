@@ -1,5 +1,4 @@
--- A bot is one member of an account's team. Its conversation is its current thread, and every
--- other thread of the bot is an older conversation.
+-- A bot is one member of an account's team. Its conversation is its current thread.
 CREATE TABLE IF NOT EXISTS bot (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     account_id uuid NOT NULL REFERENCES account (id) ON DELETE CASCADE,

@@ -5,6 +5,7 @@ from app import bot, thread
 from app.account import ensure_account
 from app.bot import bot_for_thread
 from app.db import connect
+from tests.thread_helpers import delete_thread
 
 
 @pytest.fixture
@@ -109,7 +110,7 @@ def test_a_deleted_current_thread_is_made_again(account_id):
     with connect() as connection:
         folio = bot.default_bot(connection, account_id)
         assert folio[6] is not None
-        assert thread.delete_thread(connection, account_id, folio[6])
+        assert delete_thread(connection, account_id, folio[6])
         assert bot.get_bot(connection, account_id, folio[0])[6] is None
 
         fresh = bot.current_thread(connection, account_id, folio[0])
@@ -122,7 +123,7 @@ def test_a_deleted_current_thread_is_made_again(account_id):
 def test_two_repairs_make_only_one_thread(account_id):
     with connect() as connection:
         folio = bot.default_bot(connection, account_id)
-        thread.delete_thread(connection, account_id, folio[6])
+        delete_thread(connection, account_id, folio[6])
 
         first = bot.current_thread(connection, account_id, folio[0])
         second = bot.default_bot(connection, account_id)

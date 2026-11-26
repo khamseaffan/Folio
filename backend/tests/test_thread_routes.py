@@ -462,7 +462,7 @@ def test_no_session_uses_the_sign_in_status(monkeypatch: pytest.MonkeyPatch) -> 
         assert response.json() == {"error": "Sign in to continue."}
 
 
-def test_create_and_list_only_the_callers_threads(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_list_holds_only_the_callers_current_threads(monkeypatch: pytest.MonkeyPatch) -> None:
     caller_email = _email("Caller")
     other_email = _email("Other")
     _remove(caller_email)
@@ -470,50 +470,28 @@ def test_create_and_list_only_the_callers_threads(monkeypatch: pytest.MonkeyPatc
     try:
         caller = _sign_in(monkeypatch, caller_email)
         other = _sign_in(monkeypatch, other_email)
-        # POST /threads is gone: older conversations from before bots are made here.
-        first_id = _extra_thread(caller_email)
-        second_id = _extra_thread(caller_email)
-        their_id = _extra_thread(other_email)
+        # A thread that is no bot's current one is never listed.
+        stray_id = _extra_thread(caller_email)
+        their_stray = _extra_thread(other_email)
         with connect() as connection:
             connection.execute(
-                """
-                UPDATE thread
-                SET created_at = timestamptz '2020-01-02',
-                    summary = %s
-                WHERE id = %s
-                """,
-                (SUMMARY, second_id),
-            )
-            connection.execute(
-                """
-                UPDATE thread
-                SET created_at = timestamptz '2020-01-01'
-                WHERE id = %s
-                """,
-                (first_id,),
+                "UPDATE thread SET summary = %s WHERE id = %s", (SUMMARY, _folio_id(caller_email))
             )
         listed = caller.get("/threads")
         assert listed.status_code == 200
-        # Every account starts with Folio's own thread.
-        # Every account starts with its own Folio thread, newest here. Any other id fails.
-        all_rows = listed.json()
-        assert [item["id"] for item in all_rows] == [first_id, second_id, _folio_id(caller_email)]
-        rows = all_rows[:2]
-        for item in rows:
-            assert item.pop("working") is False
-            assert item.pop("working_since") is None
-            assert item.pop("working_kind") is None
-            assert item.pop("latest_message_at") is None
-            assert isinstance(item.pop("bot_id"), str)
-            _assert_item(item)
-            assert item["name"] == "New thread"
-        assert their_id not in {item["id"] for item in rows}
+        rows = listed.json()
+        assert [item["id"] for item in rows] == [_folio_id(caller_email)]
+        item = rows[0]
+        assert item.pop("working") is False
+        assert item.pop("working_since") is None
+        assert item.pop("working_kind") is None
+        assert item.pop("latest_message_at") is None
+        assert isinstance(item.pop("bot_id"), str)
+        _assert_item(item)
+        assert stray_id not in listed.text and their_stray not in listed.text
         assert SUMMARY not in listed.text
         assert "summary" not in listed.text
-        other_rows = other.get("/threads").json()
-        assert sorted(item["id"] for item in other_rows) == sorted(
-            [their_id, _folio_id(other_email)]
-        )
+        assert [item["id"] for item in other.get("/threads").json()] == [_folio_id(other_email)]
     finally:
         _remove(caller_email)
         _remove(other_email)
@@ -744,7 +722,7 @@ def _current_thread(client: TestClient) -> str:
 
 
 def _extra_thread(email: str) -> str:
-    """An older conversation of the default bot."""
+    """A second thread of the default bot, which is not its current one."""
     from app.thread import create_thread
 
     with connect() as connection:
@@ -1752,9 +1730,11 @@ def test_agent_changes_its_job_with_a_tool(monkeypatch: pytest.MonkeyPatch) -> N
         assistant = _assistant_id(thread_id)
         usage = sorted(_usage_rows(email), key=lambda row: row[5])
         assert [row[3:] for row in usage] == [(5, 1, 6, assistant), (7, 2, 9, assistant)]
-        assert {spec.name for spec in model.seen[0][1]} >= {"set_bot_job", "delete_thread"}
         offered = {spec.name for spec in model.seen[0][1]}
-        assert offered & {"create_thread", "rename_thread"} == set()
+        assert "set_bot_job" in offered
+        assert (
+            offered & {"create_thread", "rename_thread", "list_threads", "delete_thread"} == set()
+        )
         second = model.seen[1][0]
         assert second[-2].role == "assistant"
         assert second[-2].tool_calls[0].name == "set_bot_job"
@@ -1809,49 +1789,6 @@ def test_turn_stops_after_eight_tool_rounds(monkeypatch: pytest.MonkeyPatch) -> 
         assert _stored_messages(thread_id)[-1] == ("assistant", "chat", ROUNDS_REACHED)
         assert len(model.seen) == 9
         assert _usage_count(email) == 9
-    finally:
-        _remove(email)
-
-
-def test_agent_cannot_delete_its_own_thread_but_deletes_an_older_one(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    email = _email("SelfDelete")
-    _remove(email)
-    try:
-        client, thread_id = _open_thread(monkeypatch, email)
-        older = _extra_thread(email)
-        model = ScriptedModel(
-            script=(
-                _tool("delete_thread", {}),
-                _tool("delete_thread", {"thread_id": older}, "c2"),
-                Reply("Deleted.", 1, 1, 2),
-            )
-        )
-        _use_model(monkeypatch, model)
-        posted = client.post(f"/threads/{thread_id}/messages", json={"text": "delete this"})
-        assert _events(posted.text)[-1] == {"done": True}
-        assert json.loads(model.seen[1][0][-1].text) == {
-            "ok": False,
-            "code": "current",
-            "error": CURRENT_KEPT,
-        }
-        assert json.loads(model.seen[2][0][-1].text) == {"ok": True, "thread_id": older}
-        assert client.get(f"/threads/{thread_id}").status_code == 200
-        assert client.get(f"/threads/{older}").status_code == 404
-        assert _stored_messages(thread_id) == [
-            ("person", "chat", "delete this"),
-            ("assistant", "chat", "Deleted."),
-        ]
-        # One usage row per model call, each tied to the reply, which stays with its thread.
-        assistant = _assistant_id(thread_id)
-        usage = sorted(_usage_rows(email), key=lambda row: row[5])
-        assert [row[3:] for row in usage] == [
-            (1, 1, 2, assistant),
-            (5, 1, 6, assistant),
-            (5, 1, 6, assistant),
-        ]
-        assert _thread_ids(email) == {uuid.UUID(thread_id)}
     finally:
         _remove(email)
 
@@ -1936,52 +1873,6 @@ def test_database_failure_inside_a_tool_fails_the_turn(monkeypatch: pytest.Monke
         _remove(email)
 
 
-def test_delete_another_accounts_thread_is_404(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    owner = _email("Owner")
-    stranger = _email("Stranger")
-    _remove(owner)
-    _remove(stranger)
-    try:
-        owner_client, _ = _open_thread(monkeypatch, owner)
-        # An older conversation, which its owner could delete.
-        thread_id = _extra_thread(owner)
-        other = _sign_in(monkeypatch, stranger)
-        deleted = other.delete(f"/threads/{thread_id}")
-        assert deleted.status_code == 404
-        assert deleted.json() == {"error": "Not found"}
-        assert other.delete("/threads/not-a-uuid").status_code == 404
-        assert _thread_name(owner_client, thread_id) == "New thread"
-    finally:
-        _remove(owner)
-        _remove(stranger)
-
-
-def test_delete_returns_204_and_the_thread_is_gone(monkeypatch: pytest.MonkeyPatch) -> None:
-    email = _email("Delete")
-    _remove(email)
-    try:
-        client, kept = _open_thread(monkeypatch, email)
-        thread_id = _extra_thread(email)
-        deleted = client.delete(f"/threads/{thread_id}")
-        assert deleted.status_code == 204
-        assert deleted.content == b""
-        assert client.get(f"/threads/{thread_id}").status_code == 404
-        listed = client.get("/threads").json()
-        assert [item["id"] for item in listed] == [kept] == [_folio_id(email)]
-        assert client.delete(f"/threads/{thread_id}").status_code == 404
-    finally:
-        _remove(email)
-
-
-def test_delete_needs_a_session() -> None:
-    client = TestClient(app)
-    thread_id = str(uuid.uuid4())
-    deleted = client.delete(f"/threads/{thread_id}")
-    assert deleted.status_code == 401
-
-
 def test_deleting_the_bot_while_the_reply_is_streaming(monkeypatch: pytest.MonkeyPatch) -> None:
     email = _email("DeleteLive")
     _remove(email)
@@ -2009,7 +1900,6 @@ def test_deleting_the_bot_while_the_reply_is_streaming(monkeypatch: pytest.Monke
             lines = response.iter_lines()
             assert _next_event(lines) == {"text": "first"}
             assert arrived.wait(2)
-            assert client.delete(f"/threads/{thread_id}").status_code == 409
             assert client.delete(f"/bots/{bot_id}").status_code == 204
             release.set()
             assert _next_event(lines) == {"done": True}
@@ -2161,13 +2051,11 @@ def test_a_change_from_another_site_is_refused(monkeypatch: pytest.MonkeyPatch) 
     evil = {"Origin": "https://evil.example"}
     try:
         client, thread_id = _open_thread(monkeypatch, email)
-        older = _extra_thread(email)
         bot_id = client.get("/bots").json()[0]["id"]
         for response in (
             client.post("/bots", json={"name": "Owned", "job": ""}, headers=evil),
             client.patch(f"/bots/{bot_id}", json={"job": "Owned"}, headers=evil),
             client.delete(f"/bots/{bot_id}", headers=evil),
-            client.delete(f"/threads/{older}", headers=evil),
             client.post("/display-name", json={"display_name": "Owned"}, headers=evil),
             client.delete("/account", headers=evil),
             client.post("/sign-out", headers=evil),
@@ -2179,10 +2067,7 @@ def test_a_change_from_another_site_is_refused(monkeypatch: pytest.MonkeyPatch) 
         assert [(item["name"], item["job"]) for item in client.get("/bots").json()] == [
             ("Folio", "")
         ]
-        # Folio's own thread and the older one made here.
-        assert sorted(item["id"] for item in client.get("/threads").json()) == sorted(
-            [thread_id, older]
-        )
+        assert [item["id"] for item in client.get("/threads").json()] == [thread_id]
         assert client.get("/session").status_code == 200
     finally:
         _remove(email)
@@ -2972,30 +2857,6 @@ def test_the_latest_message_time_never_shows_another_accounts_threads(
         _remove(theirs)
 
 
-def test_the_agent_list_threads_result_is_unchanged(monkeypatch: pytest.MonkeyPatch) -> None:
-    from app.operations import Context, call
-
-    email = _email("AgentList")
-    _remove(email)
-    try:
-        _, folio = _open_thread(monkeypatch, email)
-        thread_id = _extra_thread(email)
-        with connect() as connection:
-            result = call(
-                connection,
-                _account_id(email),
-                Context(None, bot_id=default_bot(connection, _account_id(email))[0]),
-                "list_threads",
-                {},
-            )
-        assert result["ok"] is True
-        made = result["threads"]
-        assert [set(item) for item in made] == [{"id", "name", "created_at"}] * 2
-        assert sorted(item["id"] for item in made) == sorted([thread_id, folio])
-    finally:
-        _remove(email)
-
-
 def test_a_new_thread_gets_a_title_after_its_first_reply(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -3050,119 +2911,6 @@ def test_a_bad_model_config_is_logged_and_chat_reports_down(
         _remove(email)
 
 
-OLDER = "This is an older conversation. Continue in the bot's current conversation."
-CURRENT_KEPT = "A bot's current conversation cannot be deleted. Delete the bot instead."
-
-
-def _older_threads(email: str) -> tuple[str, str, str]:
-    """Folio's current thread and two older threads of Folio."""
-    from app.thread import create_thread
-
-    account_id = _account_id(email)
-    with connect() as connection:
-        folio = default_bot(connection, account_id)
-        second = create_thread(
-            connection, account_id, "Old trip", bot_id=default_bot(connection, account_id)[0]
-        )
-        older = create_thread(connection, account_id, "Older Folio", folio[0])
-    return str(folio[6]), str(second[0]), str(older[0])
-
-
-def test_a_message_to_an_older_conversation_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
-    from app.turn import run_turn
-
-    email = _email("Older")
-    _remove(email)
-    model = FakeModel(reply=Reply("fresh", 1, 1, 2))
-    try:
-        client = _sign_in(monkeypatch, email)
-        current, second, older = _older_threads(email)
-        account_id = _account_id(email)
-        with connect() as connection:
-            for thread_id in (second, older):
-                insert_message(
-                    connection, account_id, uuid.UUID(thread_id), "assistant", "failure", FAILED
-                )
-        before = {thread_id: _stored_messages(thread_id) for thread_id in (second, older)}
-        _use_model(monkeypatch, model)
-        for thread_id in (second, older):
-            posted = client.post(f"/threads/{thread_id}/messages", json={"text": "older-text"})
-            retried = client.post(f"/threads/{thread_id}/retry")
-            assert posted.status_code == 409
-            assert posted.json() == {"error": OLDER}
-            assert retried.status_code == 409
-            assert retried.json() == {"error": OLDER}
-        session = client.cookies.get("session")
-        assert session is not None
-        with connect() as connection:
-            direct = run_turn(
-                connection, uuid.UUID(session), account_id, uuid.UUID(older), "hi", model
-            )
-        assert direct == OLDER
-        assert {thread_id: _stored_messages(thread_id) for thread_id in (second, older)} == before
-        assert model.calls == 0
-        assert model.completed == 0
-        assert _usage_count(email) == 0
-        # The bot's current conversation still takes a message.
-        posted = client.post(f"/threads/{current}/messages", json={"text": "hello"})
-        assert posted.status_code == 200
-        assert _stored_messages(current) == [
-            ("person", "chat", "hello"),
-            ("assistant", "chat", "fresh"),
-        ]
-    finally:
-        _remove(email)
-
-
-def test_the_current_thread_cannot_be_deleted_but_an_older_one_can(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    from app.operations import Context, call
-
-    email = _email("KeepCurrent")
-    _remove(email)
-    try:
-        client = _sign_in(monkeypatch, email)
-        current, second, older = _older_threads(email)
-        refused = client.delete(f"/threads/{current}")
-        assert refused.status_code == 409
-        assert refused.json() == {"error": CURRENT_KEPT}
-        account_id = _account_id(email)
-        with connect() as connection:
-            by_tool = call(
-                connection,
-                account_id,
-                Context(uuid.UUID(current), bot_id=default_bot(connection, account_id)[0]),
-                "delete_thread",
-                {},
-            )
-            by_id = call(
-                connection,
-                account_id,
-                Context(None, bot_id=default_bot(connection, account_id)[0]),
-                "delete_thread",
-                {"thread_id": current},
-            )
-        assert by_tool == {"ok": False, "code": "current", "error": CURRENT_KEPT}
-        assert by_id == {"ok": False, "code": "current", "error": CURRENT_KEPT}
-        assert _thread_ids(email) == {uuid.UUID(current), uuid.UUID(second), uuid.UUID(older)}
-        deleted = client.delete(f"/threads/{second}")
-        assert deleted.status_code == 204
-        with connect() as connection:
-            gone = call(
-                connection,
-                account_id,
-                Context(uuid.UUID(current), bot_id=default_bot(connection, account_id)[0]),
-                "delete_thread",
-                {"thread_id": older},
-            )
-        assert gone == {"ok": True, "thread_id": older}
-        assert _thread_ids(email) == {uuid.UUID(current)}
-        assert _folio_id(email) == current
-    finally:
-        _remove(email)
-
-
 def test_post_threads_is_gone(monkeypatch: pytest.MonkeyPatch) -> None:
     email = _email("NoPost")
     _remove(email)
@@ -3173,9 +2921,11 @@ def test_post_threads_is_gone(monkeypatch: pytest.MonkeyPatch) -> None:
         created = client.post("/threads")
         named = client.post("/threads", json={"name": "Trip"})
         renamed = client.patch(f"/threads/{current}", json={"name": "Trip"})
+        deleted = client.delete(f"/threads/{current}")
         assert created.status_code == 405
         assert named.status_code == 405
         assert renamed.status_code == 405
+        assert deleted.status_code == 405
         assert _thread_ids(email) == before == {uuid.UUID(current)}
         assert _thread_name(client, current) == "Folio"
     finally:
@@ -3187,7 +2937,7 @@ def test_the_thread_list_says_each_threads_bot(monkeypatch: pytest.MonkeyPatch) 
     _remove(email)
     try:
         client = _sign_in(monkeypatch, email)
-        current, second, older = _older_threads(email)
+        current = _folio_id(email)
         made = client.post("/bots", json={"name": "Ann", "job": ""})
         assert made.status_code == 200
         ann = made.json()
@@ -3195,8 +2945,6 @@ def test_the_thread_list_says_each_threads_bot(monkeypatch: pytest.MonkeyPatch) 
         listed = {item["id"]: item["bot_id"] for item in client.get("/threads").json()}
         assert listed == {
             current: folio,
-            second: folio,
-            older: folio,
             ann["current_thread_id"]: ann["id"],
         }
     finally:

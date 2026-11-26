@@ -5,7 +5,7 @@ import pytest
 from app.account import ensure_account
 from app.bot import default_bot
 from app.db import connect
-from app.thread import apply, create_thread, get_thread, list_threads
+from app.thread import apply, create_thread, get_thread, list_threads_with_latest
 
 ALLOWED_EMAIL = "khamseaffan@gmail.com"
 
@@ -110,36 +110,19 @@ def test_create_thread_uses_the_default_name(accounts) -> None:
     assert stored == created
 
 
-def test_list_threads_returns_only_that_account_oldest_first(accounts) -> None:
+def test_the_list_holds_only_each_bots_current_thread_of_that_account(accounts) -> None:
     owner_id, allowed_id = accounts
     with connect() as connection:
-        newer = create_thread(
-            connection, owner_id, name=None, bot_id=default_bot(connection, owner_id)[0]
-        )
-        older = create_thread(
-            connection, owner_id, name=None, bot_id=default_bot(connection, owner_id)[0]
-        )
-        allowed_thread = create_thread(
-            connection, allowed_id, name=None, bot_id=default_bot(connection, allowed_id)[0]
-        )
-        connection.execute(
-            "UPDATE thread SET created_at = timestamptz '2020-01-02' WHERE id = %s",
-            (newer[0],),
-        )
-        connection.execute(
-            "UPDATE thread SET created_at = timestamptz '2020-01-01' WHERE id = %s",
-            (older[0],),
-        )
-        owner_threads = list_threads(connection, owner_id)
-        own_folio = default_bot(connection, owner_id)[6]
-        allowed_threads = list_threads(connection, allowed_id)
-    # Every account starts with Folio's own thread, which is newer than these.
-    assert [row[0] for row in owner_threads if row[0] != own_folio] == [older[0], newer[0]]
-    assert len(owner_threads) == 3
-    assert all(row[1] == owner_id for row in owner_threads)
-    assert allowed_thread[0] in {row[0] for row in allowed_threads}
-    assert newer[0] not in {row[0] for row in allowed_threads}
-    assert older[0] not in {row[0] for row in allowed_threads}
+        owner_bot = default_bot(connection, owner_id)
+        allowed_bot = default_bot(connection, allowed_id)
+        # A thread that is no bot's current one is not listed.
+        stray = create_thread(connection, owner_id, name=None, bot_id=owner_bot[0])
+        owner_threads = list_threads_with_latest(connection, owner_id)
+        allowed_threads = list_threads_with_latest(connection, allowed_id)
+    assert [row[0] for row in owner_threads] == [owner_bot[6]]
+    assert [row[0] for row in allowed_threads] == [allowed_bot[6]]
+    assert stray[0] not in {row[0] for row in owner_threads}
+    assert owner_threads[0][4] == owner_bot[0]
 
 
 def test_get_thread_for_another_account_is_missing(accounts) -> None:
