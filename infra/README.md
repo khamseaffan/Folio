@@ -77,6 +77,44 @@ The Tavily key is added once by hand, in the same way as the OpenAI key, so it n
 grep '^TAVILY_API_KEY=' ../.env | cut -d= -f2- | gcloud secrets versions add tavily-api-key --data-file=-
 ```
 
+## Google Drive
+
+Drive needs three public values and one secret. Only the API uses them. Without them the Connect button fails at once, because the API does not send the person to Google.
+
+| Value | Where it lives | What it is |
+| --- | --- | --- |
+| `drive_client_id` | Terraform variable, sets `DRIVE_CLIENT_ID` | The client ID of the OAuth client |
+| `drive_picker_api_key` | Terraform variable, sets `DRIVE_PICKER_API_KEY` | An API key for Google's file picker |
+| `drive_app_id` | Terraform variable, sets `DRIVE_APP_ID` | The Cloud project number, `789764397116` |
+| the client secret | Secret Manager secret `drive-client-secret` | The secret of the same OAuth client |
+
+The Drive API and the Picker API are enabled by Terraform (`registry.tf`). Folio asks for one scope, `https://www.googleapis.com/auth/drive.file`. It lets the app read the files a person picks and create the files and the Folio folder it writes. It does not let the app see the rest of the person's Drive.
+
+Steps, in the Google Cloud console for project `khamsebot`:
+
+1. **OAuth consent screen.** Choose the app's name and support email. Add the scope `.../auth/drive.file`. While the app is in testing, add each person's Google account as a test user. To let any invited person connect without being listed, publish the app. The scope is not a sensitive one.
+2. **OAuth client.** Under APIs and Services, Credentials, create an OAuth client ID of type Web application. Add this authorized redirect URI: `https://folio.khamseaffan.com/api/integrations/drive/callback`. Add `https://folio.khamseaffan.com` as an authorized JavaScript origin, because the picker runs in the browser. Copy the client ID and the client secret.
+3. **Picker API key.** Create an API key. Restrict it to the Google Picker API and to the website `https://folio.khamseaffan.com/*`.
+4. **Put the client secret in Secret Manager.** The secret exists after the first apply. Add the value once by hand so it never enters Terraform state:
+
+```bash
+printf '%s' 'THE-CLIENT-SECRET' | gcloud secrets versions add drive-client-secret --data-file=-
+```
+
+5. **Put the three public values in `infra/terraform.tfvars`.** `*.tfvars` is git-ignored, so the file stays on the machine.
+
+```hcl
+drive_client_id      = "1234567890-example.apps.googleusercontent.com"
+drive_picker_api_key = "THE-PICKER-API-KEY"
+drive_app_id         = "789764397116"
+```
+
+6. **Apply Terraform** as above. The plan changes the environment of the API service only. Cloud Run starts a new revision with the values.
+
+To check it, open Integrations and choose Connect Google Drive. Google shows its consent screen and returns to Folio. Then open Files and choose Import from Google Drive. A Save to Drive button on a report creates a folder called Folio in the person's Drive.
+
+If Connect returns to Folio with "Google Drive could not be connected", look at the API logs for a request to `/integrations/drive/callback`. No request means the API never sent the person to Google, so a value above is empty. A request that is followed by the same message means Google refused the code. Check that the redirect URI, the client ID and the client secret all belong to the same OAuth client.
+
 ## Deploying
 
 Nothing in `infra/` is specific to bots. The migration job runs `python -m app.migrate`, which holds the final table definitions and constraints and is safe to run again, on a new database or on one that already ran it. It has no backfill: every thread and schedule needs its bot, and the migration makes `thread.bot_id` and `schedule.bot_id` required, so it fails on a database where a row lacks one.
