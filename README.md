@@ -3,49 +3,20 @@
 [![CI](https://github.com/khamseaffan/Folio/actions/workflows/ci.yml/badge.svg)](https://github.com/khamseaffan/Folio/actions/workflows/ci.yml)
 [![Vercel](https://img.shields.io/github/deployments/khamseaffan/Folio/Production?label=vercel&logo=vercel)](https://folio.khamseaffan.com)
 
-A private AI assistant. Talk to it in chat, ask for a researched report with cited sources, let it remember how you like to work, and have it do tasks on a schedule while you are away.
+Folio is a private AI assistant for a small group of invited people. You talk to a team of bots in chat. Each bot has a name, a job and one long conversation. Ask a bot for a researched report with cited sources, let it remember how you like to work, and have it do tasks on a schedule while you are away.
 
-**Live:** https://folio.khamseaffan.com (invite only) · [Privacy policy](https://folio.khamseaffan.com/privacy)
-
-The agent is built for this project: its own chat loop, tools, memory, and limits, and a LangGraph graph for research. It does not host an existing agent.
+Live at https://folio.khamseaffan.com (invite only). [Privacy policy](https://folio.khamseaffan.com/privacy).
 
 ## What it does
 
-- **Bots.** A team of bots, each with a name, a job, and one continuous conversation. The sidebar is "Your team", with a face and a status line for each bot. A bot has its own notes and abilities and the account shares some. A bot can message another bot to pass work on, and a bot works while you are away through schedules and handoffs. A handoff shows as a card in the conversation. Work a bot starts on its own cannot delete or share notes, and the bot sees its own results in later turns.
-- **Chat.** One continuous conversation per bot, replies that stream as they are written, a stop button, and no limit on message length. A long answer is a serif reading card.
-- **Deep research.** Ask for a report. The agent shows its plan as a card with a few questions, you confirm it, and a graph of three steps, plan, research, and write, searches the web, opens up to 20 pages in its own browser, and writes a report with a numbered source list. A work card above the message box shows which bot is working, who asked, the current step, up to four earlier steps, and the time.
-- **Reports.** A Reports screen lists each report and opens it on a reading page with linked citations and an outline. A report downloads as Markdown, PDF, or DOCX, and you can save it to a Folio folder in your Google Drive, where the DOCX opens as a Google Doc. A Delete button removes a report after you confirm.
-- **Files.** Upload files, import one file at a time from Google Drive, and download or delete a file after you confirm. The assistant reads them and writes task files.
-- **Models.** Each step uses one of three tiers, strong, standard, or light, so a small job does not use the most expensive model. A tier maps to an OpenAI, Anthropic, or xAI model. The work card names the model that runs a research step, and you do not choose it.
-- **Theme.** Settings has a Light, Dark, or System switch. Light is the default, and the choice is kept in the browser.
-- **Memory.** Each bot keeps notes about you as Markdown and reads its profile and the shared profile on every message. You read them on the Profile page and change them by telling Folio.
-- **Schedules.** Say when, in the chat. A worker runs the task while you are away and the result lands in the bot's conversation. A schedule can start research and can message another bot.
-- **Private accounts.** Sign in with Google or an email link. Only approved addresses can join. Each account has a token limit, and deleting an account removes its data at once.
+- **Bots.** Each bot has its own conversation and notes. A bot can hand work to another bot, and the handoff shows as a card.
+- **Chat.** Replies appear as they are written. You can stop a reply at any time.
+- **Deep research.** The bot shows a plan card, you confirm it, and it searches the web and writes a report with numbered sources.
+- **Reports.** Read a report in the app, download it as Markdown, PDF or Word, or save it to Google Drive.
+- **Files and voice.** Upload files, import one from Google Drive, or speak instead of typing.
+- **Schedules.** Say when, in the chat. The bot does the task while you are away and leaves the result in its conversation.
 
-## Status
-
-| Area | State |
-| --- | --- |
-| Accounts, chat, memory, schedules | Live |
-| Deep research and reports, with the work card | Live |
-| Bots: the team list, one conversation each, settings | Live |
-| Handoff between bots | Live |
-| The Team design and the graphite dark palette | Live |
-| Files: upload, download, and the model reading an upload | Live |
-| Files written by the assistant | Built and tested. Not yet tried live. |
-| Voice input | Live |
-| Report export: download as PDF and DOCX | Live |
-| The research plan as a card to edit and confirm (A2UI) | Built and tested with fake models. Not yet tried live. |
-| The Reports screen with the Download menu, outline, and Delete | Built and tested. Not yet tried live. |
-| The Light, Dark, and System switch in Settings | Built and tested. Not yet tried live. |
-| Delete buttons for reports and files | Built and tested. Not yet tried live. |
-| Connecting Google Drive, importing a file, and the assistant reading it | Live |
-| Saving a report to Drive | Built and tested with fakes. Not yet tried live. |
-| Web access for scheduled tasks | Built and tested. Not yet tried live. |
-| Anthropic and Grok models | In the catalog. Not yet run against the real APIs. |
-| Confirmed website sends, choosing the model, alerts, a stop control and live steps for handoff and scheduled runs, agent search of Drive | Not built |
-
-The full requirement list is in [docs/product/mvp-mlp.md](docs/product/mvp-mlp.md).
+Folio picks the AI model for each job from OpenAI, Anthropic and xAI models. You see which one runs but you do not choose it. Only approved email addresses can sign in, and deleting an account deletes its data. Settings has a light and dark theme, and light is the default.
 
 ## How it fits together
 
@@ -53,39 +24,27 @@ The full requirement list is in [docs/product/mvp-mlp.md](docs/product/mvp-mlp.m
 flowchart LR
   person[Person] --> web["Website<br/>Next.js on Vercel"]
   web -->|"/api/*"| api["API<br/>FastAPI on Cloud Run"]
-  api --> sql[("Cloud SQL<br/>PostgreSQL")]
-  api --> bucket[("Cloud Storage<br/>files")]
-  api --> tasks["Cloud Tasks"]
-  clock["Cloud Scheduler<br/>every minute"] --> worker
+  api --> sql[("PostgreSQL")]
+  api --> bucket[("File storage")]
+  api --> tasks["Task queue"]
   tasks --> worker["Worker<br/>schedules and handoffs"]
   tasks --> research["Research service<br/>with Chrome"]
-  worker --> sql
-  research --> sql
-  api --> model["Model provider"]
+  api --> model["Model providers"]
   worker --> model
   research --> model
 ```
 
-A short chat is answered on the request. Research, scheduled runs, and handoffs go on a queue, and a service picks them up, so a half-hour report does not hold a connection open. The plan card is a message of its own kind, stored in the `plan_card` table. A report saved to Drive and a Drive import go from the API to Google with the narrow `drive.file` permission. The database is on a private address and only the services reach it. [docs/architecture.md](docs/architecture.md) has the full diagram.
-
-## Repository
-
-| Folder | What is in it |
-| --- | --- |
-| `backend/` | Python 3.13 API, worker, and research service (FastAPI) |
-| `frontend/` | The Next.js website |
-| `infra/` | Terraform for Google Cloud. See [infra/README.md](infra/README.md). |
-| `docs/` | Product rules, decisions, diagrams, and the hand-in report |
+The website forwards `/api/*` to the API. A short chat is answered on the request. Research, scheduled tasks and handoffs go on a queue and a separate service runs them, so a half-hour report does not hold a connection open. The database is only reachable from the services. [docs/architecture.md](docs/architecture.md) has the full picture.
 
 ## Run it locally
 
-You need [uv](https://docs.astral.sh/uv/), Node 20 or newer, and a PostgreSQL database. The API looks for `postgresql://folio:folio@localhost:5432/folio` unless `DATABASE_URL` says otherwise. For example, with Docker:
+You need [uv](https://docs.astral.sh/uv/), Node 20 or newer, and a PostgreSQL database. The API connects to `postgresql://folio:folio@localhost:5432/folio` unless `DATABASE_URL` says otherwise. With Docker:
 
 ```bash
 docker run --name folio-db -e POSTGRES_USER=folio -e POSTGRES_PASSWORD=folio -e POSTGRES_DB=folio -p 5432:5432 -d postgres:18
 ```
 
-**API**, from `backend/`:
+API, from `backend/`:
 
 ```bash
 uv sync --all-groups
@@ -93,34 +52,21 @@ uv run python -m app.migrate
 uv run uvicorn app.main:app --reload
 ```
 
-**Worker**, from `backend/`. It serves the one-minute tick and the run route.
+Worker, from `backend/`:
 
 ```bash
 uv run uvicorn app.worker:app --port 8001
 curl -X POST localhost:8001/tick
 ```
 
-**Website**, from `frontend/`:
+Website, from `frontend/`:
 
 ```bash
 npm ci
 npm run dev
 ```
 
-**Settings.** The code reads these from the environment.
-
-| Variable | Used for |
-| --- | --- |
-| `OPENAI_API_KEY` | OpenAI models, the default for all three tiers. Without a key for any provider the tiers map to, the API gives a fixed placeholder reply. |
-| `ANTHROPIC_API_KEY` | Anthropic models, when a tier is mapped to one |
-| `GROK_AI_API_KEY` | xAI models, when a tier is mapped to one |
-| `FOLIO_MODEL_STRONG`, `FOLIO_MODEL_STANDARD`, `FOLIO_MODEL_LIGHT` | Which catalog model each tier uses, as `provider:model_id`. Defaults are in [docs/product/models.md](docs/product/models.md). |
-| `TAVILY_API_KEY` | Web search for research |
-| `DATABASE_URL` | The database, if it is not the default above |
-| `FIREBASE_SERVICE_ACCOUNT_PATH` | Sign-in on the API side |
-| `NEXT_PUBLIC_FIREBASE_*` | Sign-in on the website side, in `frontend/.env.local` |
-
-`app.migrate` creates and updates the tables. A request creates a table only when it is missing, so run `app.migrate` again after a change to a file in `backend/migrations`.
+Run `app.migrate` again after a change in `backend/migrations`. The settings the code reads, such as the model keys, are listed in [infra/README.md](infra/README.md).
 
 ## Checks
 
@@ -134,32 +80,20 @@ npm test                # frontend, from frontend/
 
 Install the commit hook once with `uvx pre-commit install`. It runs the same checks before a commit.
 
-## Deploy
+## Folders
 
-- **Pull request:** GitHub Actions runs `backend`, `frontend`, `terraform`, and `docker`. All four must pass before a merge into `main`.
-- **Merge to `main`:** Vercel builds the website. `deploy.yml` builds the images tagged with the commit, runs the migration job, deploys the Cloud Run services (the worker before the API), and checks that the live site answers. Only the newest commit is deployed. Vercel is faster, so a change the website needs from the API ships as two merges, the backend first.
-- **Infrastructure:** `infra/` is applied by a person after reading the plan. CI only checks the formatting and the syntax.
-- **Same origin:** the website forwards `/api/*` to the API, so the session cookie is first-party.
+- `backend/` is the Python API, worker and research service.
+- `frontend/` is the Next.js website.
+- `infra/` is the Terraform for Google Cloud.
+- `docs/` holds the product rules, decisions and diagrams.
 
-## Docs
+## Other documents
 
-**Start here**
-- [Goal](Goal.md), the requirement list
-- [Decisions](docs/decisions.md)
-- [Architecture](docs/architecture.md) and the [system map](docs/diagrams/system-map.html)
-- [Hand-in report](docs/hand-in/report.md)
-
-**Product rules**
-- Accounts and control: [Access](docs/product/access.md), [Control](docs/product/control.md), [Models](docs/product/models.md)
-- Using Folio: [Bots](docs/product/bots.md), [Screens](docs/product/screens.md), [Conversations](docs/product/conversations.md), [Profile](docs/product/profile.md), [Abilities](docs/product/abilities.md)
-- Work it does: [Research](docs/product/research.md), [Schedules](docs/product/schedules.md), [Files](docs/product/files.md), [Drive](docs/product/drive.md), [Browser](docs/product/browser.md), [Voice](docs/product/voice.md), [Submit confirmations](docs/product/confirmations.md)
-- When things go wrong: [Failure](docs/product/failure.md)
-- Data: [Records](docs/product/records.md) and the [schema picture](docs/diagrams/schema.html)
-- What is next: [MVP and MLP](docs/product/mvp-mlp.md), [Later](docs/product/later.md)
-
-**Design**
-- [Design notes](docs/design/README.md): the [A2UI note](docs/design/a2ui.md) and the dated [UX audit](docs/design/ux-audit.md)
-
-**Working on the code**
-- [Working rules](AGENTS.md)
-- [How docs are written](docs/conventions.md)
+- [Goal](Goal.md): the requirements.
+- [Product rules](docs/product/bots.md): how each part behaves. The other files are in `docs/product/`.
+- [Architecture](docs/architecture.md) and the [system map](docs/diagrams/system-map.html).
+- [Decisions](docs/decisions.md).
+- [Infrastructure and settings](infra/README.md).
+- [Design notes](docs/design/README.md).
+- [Hand-in report](docs/hand-in/report.md).
+- [Working rules](AGENTS.md) and [how docs are written](docs/conventions.md).
