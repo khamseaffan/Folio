@@ -31,22 +31,21 @@ Each person also has a cap on model usage, counted in tokens, the unit models bi
 
 There are no real usage numbers yet, so the design rests on assumptions. They are my assumptions, not measurements. Each has a source or a reason. A number marked "inferred" is my own calculation.
 
-- **About 25 invited people today**, designed to grow to a few hundred. This is the size of a private group I can invite myself.
+- **A private group of about 100 invited people.** This is the size I designed for, with room to grow to a few hundred. Only a few people use Folio today, so none of these numbers are measurements.
 - **30 percent of them are active on a given day.** For business software the usual share is 10 to 25 percent, median about 13. I chose more because this is a small group using a daily tool.
 - **10 chat messages per active person per day.** ChatGPT serves about 2.5 billion messages a day to about 700 million weekly users, which is 3 to 4 each (inferred). An assistant with notes and tools gets more use, so I took about three times that.
 - **4 research reports per person per month, about one a week.** ChatGPT Plus allows about 25 a month at most, which is a ceiling and not typical use.
 - **A busy hour is 3 times the average hour for chat and 5 times for research.** Traffic falls in about 8 working hours. People cluster around mornings and announcements, so research gets the larger factor.
 
-A worked example for 25 people. Chat: 25 x 30 percent x 10 is about 75 messages a day, less than one a minute. Research: 25 x 4 is 100 reports a month, about 3 a day. Spread over 8 hours that is under one an hour, and in the busiest hour with the factor of 5, about 2. The system can run about 22 reports an hour, so it is far below its limit.
+A worked example for 100 people. Chat: 100 x 30 percent x 10 is about 300 messages a day, less than one a minute. Research: 100 x 4 is 400 reports a month, about 13 a day. Spread over 8 hours that is under 2 an hour, and in the busiest hour with the factor of 5, about 8. The system can run about 22 reports an hour, so at this size research uses about a third of its capacity.
 
 ### Where it would break
 
-Each part of the design is sized for these assumptions. The weakest part is deep research, because each report needs its own web browser and a few minutes. Research runs in instances, which are running copies of a service. At about 25 people nothing is close to a limit. Under my assumptions, research is the first part to run out, somewhere between about 250 and 500 people, depending on how long a report takes. After that the database and the clock that starts schedules are next. The reasoning and the capacity numbers are in the appendix "Capacity and where the design breaks".
+Each part of the design is sized for these assumptions. The weakest part is deep research, because each report needs its own web browser and a few minutes. Research runs in instances, which are running copies of a service. At the 100 people I designed for, nothing is close to a limit. Under my assumptions, research is the first part to run out, somewhere between about 250 and 500 people, depending on how long a report takes. After that the database and the clock that starts schedules are next. The reasoning and the capacity numbers are in the appendix "Capacity and where the design breaks".
 
 | People | Busiest hour | What breaks first | What I would change |
 | --- | --- | --- | --- |
-| About 25 (today) | About 2 reports | Nothing. | Nothing yet. |
-| About 100 | About 8 reports | Nothing. | Add alerts and a test copy of the site. |
+| About 100 (what I designed for) | About 8 reports | Nothing. | Add alerts and a test copy of the site as the group grows. |
 | About 250 to 500 | 21 to 42 reports | Research, because reports wait in a queue. | Allow more research at once. |
 | About 1,000 | About 83 reports | Research, then the database. | Many more research instances and a bigger database. |
 | About 10,000 | About 830 reports | Research, the database and one region. | A separate pool for research and a second region. |
@@ -107,7 +106,7 @@ flowchart LR
 
 | Choice | Why it fits | When I would change it |
 | --- | --- | --- |
-| Cloud Run that shrinks to nothing | Most hours are quiet with about 25 people, so paying for an idle server all month would be waste. The cost is a slow first request after a quiet period. | When people notice the slow start, I would keep one instance warm. |
+| Cloud Run that shrinks to nothing | Most hours are quiet for a group this small, so paying for an idle server all month would be waste. The cost is a slow first request after a quiet period. | When people notice the slow start, I would keep one instance warm. |
 | Three separate services | The browser that opens web pages is the riskiest part and needs more memory. Keeping it apart protects the rest, at the price of three things to deploy. | I would not merge them at any size. At large scale research gets its own pool. |
 | A queue for slow work | It retries, and it limits how much runs at once. The cost is that a busy hour makes jobs wait. | When waiting jobs start to fail, I raise the limit on parallel runs. |
 | One PostgreSQL database | One place for accounts, messages and usage is simple and consistent at this size. It is also the weakest part, because it is the smallest size, in one zone, with no standby (a second database ready to take over). | At about 1,000 people: a bigger size, a connection pooler, then a standby copy. |
@@ -226,7 +225,7 @@ Real outside services are not used in the automatic tests. I check the model, vo
 
 ### What does not exist
 
-There are no alerts, no uptime check and no dashboard of my own. Nobody is paged, and I find out about a problem by looking at the logs or from a user. With about 25 people I accepted this to keep cost and moving parts down. A failed job is always recorded and shown in the conversation, but no alert is sent yet.
+There are no alerts, no uptime check and no dashboard of my own. Nobody is paged, and I find out about a problem by looking at the logs or from a user. For a group this small I accepted this to keep cost and moving parts down. A failed job is always recorded and shown in the conversation, but no alert is sent yet.
 
 I would build the following in Terraform, in this order, before the group passes about 100 people or anyone but me depends on the site:
 
@@ -290,7 +289,7 @@ This appendix shows the arithmetic behind the table in Section 1. The assumption
 
 **Each step.**
 
-- **About 100 people.** About 8 reports in the busiest hour, well under capacity. Chat is about 300 messages a day. Nothing breaks. This is the size where I would add alerts and a test copy of the site, because more people now depend on it.
+- **About 100 people, the size I designed for.** About 8 reports in the busiest hour, well under capacity. Chat is about 300 messages a day. Nothing breaks. As the group grows past this size, I would add alerts and a test copy of the site, because more people depend on it.
 - **About 250 to 500 people.** Between 21 and 42 reports in the busiest hour. At 8 minutes per report this is at or over capacity, so reports start waiting in the queue. A report fails when it waits over 30 minutes, which is when about 11 are ahead of it at 8 minutes per report. The fix is to raise the limit on parallel research and the number of research instances, and to show "waiting in line" instead of failing. Each research instance needs 4 GiB of memory.
 - **About 1,000 people.** About 83 reports in the busiest hour, about 4 times capacity at 8 minutes. I would need about 12 research instances at 8 minutes per report, or about 6 at 4 minutes. Schedules come next. With 1 to 2 schedules each, if 20 percent of 1,500 share the 8:00 slot, that is 300. At 50 a minute the last starts about 6 minutes late. The database is close behind, and I would move to a bigger size with a connection pooler and then add a standby copy. I would keep one instance of each service warm and ask for higher limits from the model and search providers, which I have not looked up. Chat is about 3,000 messages a day and is not a problem.
 - **About 10,000 people.** About 830 reports in the busiest hour, roughly 110 browsers at 8 minutes or 55 at 4 minutes, so research needs a dedicated pool. The 8:00 schedules would start about an hour late. Chat is 30,000 messages a day, about one a second over 8 hours and about 3 a second in the busiest hour, which three API instances handle easily. The database would need a read copy and a standby, and a second region would reduce the risk of one place failing. I would add a per-person spend alert, and letting strangers sign up would need abuse controls that I have not designed.
