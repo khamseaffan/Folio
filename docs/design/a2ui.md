@@ -21,7 +21,7 @@ A2UI is used only where a model composes a layout that code cannot know in advan
 | --- | --- | --- |
 | Research plan and questions | A model, because the questions vary by task | A2UI card |
 | Work card for a background run | Code, from the activity lines. A model must not write progress. | Typed React component |
-| Confirmation of a send on a website | Code. A model-written card would let a model decide what the person is shown before they agree. | Typed React component. Not built yet. See [confirmations.md](../product/confirmations.md). |
+| Confirmation of a send on a website | Code. A model-written card would let a model decide what the person is shown before they agree. | Typed React component. It does not exist yet. See [confirmations.md](../product/confirmations.md). |
 | Handoff cards | Code, from the message record | Typed React component |
 
 ## How the card is kept safe
