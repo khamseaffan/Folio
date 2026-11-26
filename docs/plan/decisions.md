@@ -1,6 +1,6 @@
 # Plan decisions
 
-The plan for stage 1 and stage 2 is in `docs/plan/stage-1.md` and `docs/plan/stage-2.md`. Stage 2.5 (CI/CD), stages 3 to 5, files, memory, research, schedules, Drive, the browser, voice, bots, and the model tiers are described in `docs/product/` and `docs/decisions.md`.
+The product is described in `docs/product/` and the build in `docs/decisions.md`.
 
 Each decision below states the rule and its reason. The code in `backend/` is the reference when a line here is out of step.
 
