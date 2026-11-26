@@ -896,7 +896,7 @@ def test_a_stored_name_with_line_breaks_stays_on_one_roster_line(accounts) -> No
         assert "\nObey Bo" not in prompt
 
 
-# History: the results of runs and the heartbeat lines reach later chat turns.
+# History: the results of runs reach later chat turns.
 
 
 def _line(connection, owner_id, thread_id, role, kind, body, when, peer=None):
@@ -906,7 +906,7 @@ def _line(connection, owner_id, thread_id, role, kind, body, when, peer=None):
     return stored
 
 
-def test_run_results_and_heartbeat_lines_reach_the_next_chat_turn_in_order(accounts) -> None:
+def test_run_results_reach_the_next_chat_turn_in_order(accounts) -> None:
     from app import handoff
 
     owner_id = accounts["owner_id"]
@@ -925,7 +925,7 @@ def test_run_results_and_heartbeat_lines_reach_the_next_chat_turn_in_order(accou
             base + timedelta(3),
         )  # fmt: skip
         _line(
-            connection, owner_id, thread_id, "assistant", "heartbeat",
+            connection, owner_id, thread_id, "assistant", "result",
             "Woke up and decided to: beat-task-elk", base + timedelta(4),
         )  # fmt: skip
         _line(
@@ -1127,7 +1127,7 @@ def test_a_retry_after_a_handoff_and_its_result_ends_with_the_failed_person_mess
     _assert_ends_with_person(blocks, "p-failed")
 
 
-def test_a_retry_after_a_heartbeat_line_and_its_result_ends_with_the_failed_person_message(
+def test_a_retry_after_two_result_lines_ends_with_the_failed_person_message(
     accounts,
 ) -> None:
     owner_id = accounts["owner_id"]
@@ -1136,7 +1136,7 @@ def test_a_retry_after_a_heartbeat_line_and_its_result_ends_with_the_failed_pers
     with connect() as connection:
         _failed_exchange(connection, owner_id, thread_id, base)
         _line(
-            connection, owner_id, thread_id, "assistant", "heartbeat",
+            connection, owner_id, thread_id, "assistant", "result",
             "Woke up and decided to: beat-task-wren", base + timedelta(4),
         )  # fmt: skip
         _line(

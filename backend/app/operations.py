@@ -71,10 +71,9 @@ PROFILE_LIMIT = 20_000
 # person never saw (a web page in a result, another bot's message), so the operations that
 # delete or share are withheld from them and they write only the bot's own notes and
 # abilities. A decision the person has not made yet (docs/decisions.md): set this to False and
-# handoff runs get exactly what a schedule run gets again. A leftover run of the removed
-# heartbeat kind stays limited the same way, until the schema stops allowing that kind.
+# handoff runs get exactly what a schedule run gets again.
 LIMIT_AUTONOMOUS_RUNS = True
-AUTONOMOUS_KINDS = frozenset({"handoff", "heartbeat"})
+AUTONOMOUS_KINDS = frozenset({"handoff"})
 
 _NAME_LIMIT = 80
 _SCHEDULE_TEXT_LIMIT = 2_000

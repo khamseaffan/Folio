@@ -333,7 +333,7 @@ def test_apply_is_idempotent() -> None:
     assert index == ("message_thread_id_created_at",)
 
 
-NEW_KINDS = ("handoff_in", "handoff_out", "heartbeat")
+NEW_KINDS = ("handoff_in", "handoff_out")
 OLD_KIND_CHECK = "CHECK (kind IN ('chat', 'question', 'result', 'failure'))"
 
 
@@ -360,26 +360,24 @@ def test_new_kinds_and_peer_name_are_stored_and_old_shaped_rows_still_work(accou
         outgoing = insert_message(
             connection, owner_id, thread[0], "assistant", "handoff_out", "yo", peer_name="Bo"
         )
-        beat = insert_message(connection, owner_id, thread[0], "assistant", "heartbeat", "woke")
         # A row written by old code names no peer.
         connection.execute(
             "INSERT INTO message (account_id, thread_id, role, kind, body) "
             "VALUES (%s, %s, 'person', 'chat', 'old')",
             (owner_id, thread[0]),
         )
-    with pytest.raises(psycopg.errors.CheckViolation):
-        with connect() as connection:
-            insert_message(connection, owner_id, thread[0], "person", "handoff", "no")
+    for refused in ("handoff", "heartbeat"):
+        with pytest.raises(psycopg.errors.CheckViolation):
+            with connect() as connection:
+                insert_message(connection, owner_id, thread[0], "person", refused, "no")
     with connect() as connection:
         listed = list_messages(connection, owner_id, thread[0])
-    assert incoming is not None and outgoing is not None and beat is not None
+    assert incoming is not None and outgoing is not None
     assert (incoming[5], incoming[8]) == ("handoff_in", "Ann")
     assert (outgoing[5], outgoing[8]) == ("handoff_out", "Bo")
-    assert (beat[5], beat[8]) == ("heartbeat", None)
     assert listed is not None
     assert sorted((row[5], row[6], row[8]) for row in listed) == [
         ("chat", "old", None),
         ("handoff_in", "hi", "Ann"),
         ("handoff_out", "yo", "Bo"),
-        ("heartbeat", "woke", None),
     ]

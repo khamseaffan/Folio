@@ -179,7 +179,7 @@ def test_a_capped_account_makes_no_model_call(account, connection, monkeypatch):
     assert model.seen == []
 
 
-def test_the_tool_is_never_offered_or_run_in_a_scheduled_handoff_or_heartbeat_run(
+def test_the_tool_is_never_offered_or_run_in_a_scheduled_or_handoff_run(
     account, connection, monkeypatch
 ):
     account_id, _ = account
@@ -189,7 +189,7 @@ def test_the_tool_is_never_offered_or_run_in_a_scheduled_handoff_or_heartbeat_ru
 
     assert "show_research_plan" in {tool.name for tool in agent_tools()}
     assert OPERATIONS["show_research_plan"].chat_only is True
-    for kind in (None, "schedule", "handoff", "heartbeat"):
+    for kind in (None, "schedule", "handoff"):
         assert "show_research_plan" not in {
             tool.name for tool in agent_tools(in_run=True, run_kind=kind)
         }

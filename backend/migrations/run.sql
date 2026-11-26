@@ -19,7 +19,7 @@ CREATE TABLE IF NOT EXISTS run (
     started_at timestamptz,
     UNIQUE (id, account_id),
     CONSTRAINT run_kind_allowed CHECK (
-        kind IN ('research', 'schedule', 'browser', 'web', 'handoff', 'heartbeat')
+        kind IN ('research', 'schedule', 'browser', 'web', 'handoff')
     ),
     CONSTRAINT run_status_allowed CHECK (
         status IN ('queued', 'working', 'waiting', 'ready', 'failed', 'cancelled', 'dead')
@@ -68,7 +68,26 @@ CREATE INDEX IF NOT EXISTS run_handoff_by_bot
     ON run (bot_id, created_at)
     WHERE kind = 'handoff';
 
--- A bot's acting heartbeat wakes in the last day are counted for its limit.
-CREATE INDEX IF NOT EXISTS run_heartbeat_by_bot
-    ON run (bot_id, created_at)
-    WHERE kind = 'heartbeat';
+-- A table made before the heartbeat was removed still allows its run kind. Safe to run again: it
+-- does nothing once the check no longer names it. It refuses, and changes nothing, while any run
+-- still has that kind.
+DROP INDEX IF EXISTS run_heartbeat_by_bot;
+DO $$
+BEGIN
+    IF EXISTS (
+        SELECT 1
+        FROM pg_constraint
+        WHERE conrelid = 'run'::regclass
+          AND conname = 'run_kind_allowed'
+          AND pg_get_constraintdef(oid) LIKE '%''heartbeat''%'
+    ) THEN
+        IF EXISTS (SELECT 1 FROM run WHERE kind = 'heartbeat') THEN
+            RAISE EXCEPTION 'run rows still have the kind heartbeat; remove them by hand first';
+        END IF;
+        ALTER TABLE run DROP CONSTRAINT run_kind_allowed;
+        ALTER TABLE run ADD CONSTRAINT run_kind_allowed CHECK (
+            kind IN ('research', 'schedule', 'browser', 'web', 'handoff')
+        );
+    END IF;
+END
+$$;

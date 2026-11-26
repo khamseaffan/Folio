@@ -228,8 +228,6 @@
           attr("account_id", "uuid", "yes", "FK"),
           attr("name", "text", "yes", "", "1 to 40 characters, unique in the account when case is ignored."),
           attr("job", "text", "yes", "", "At most 2,000 characters. May be empty."),
-          attr("heartbeat_every_minutes", "integer", "no", "", "Not used."),
-          attr("heartbeat_next_at", "timestamptz", "no", "", "Not used."),
           attr("current_thread_id", "uuid", "no", "FK", "The bot's one continuous conversation. Cleared when that thread is deleted."),
           attr("created_at", "timestamptz", "yes")
         ]

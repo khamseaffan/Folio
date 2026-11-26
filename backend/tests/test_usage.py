@@ -547,8 +547,9 @@ def test_apply_is_idempotent() -> None:
     assert "now()" in by_name["at"][2]
     assert checks == [("usage_email_lowercase",), ("usage_operation_allowed",)]
     assert operation is not None
-    for name in ("chat", "research", "schedule", "transcription", "browser", "heartbeat"):
+    for name in ("chat", "research", "schedule", "transcription", "browser"):
         assert name in operation[0]
+    assert "heartbeat" not in operation[0]
     assert "summary" not in operation[0]
     assert message_fk is not None
     assert "FOREIGN KEY (message_id, account_id)" in message_fk[0]
