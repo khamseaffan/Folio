@@ -139,9 +139,9 @@ A deploy is a merge to `main`. The workflow runs the migration job and then depl
 
 The state holds the generated database password. Keep the bucket private.
 
-## Removing the old conversations
+## Deleting threads that are not a bot's current thread
 
-Folio no longer has older conversations, so the threads that are not a bot's current thread are deleted for good. This is a command, not a migration, because a deploy runs migrations by itself and a delete must not. Notes, reports, files, schedules, bots, usage rows and each bot's current conversation are not touched. Reports, runs and schedules that pointed at an old thread keep their rows and lose only that link.
+A bot has one conversation, so a thread that is not a bot's current thread has no place in the product. A command deletes such threads for good. It is a command, not a migration, because a deploy runs migrations by itself and a delete must not. Notes, reports, files, schedules, bots, usage rows and each bot's current conversation are not touched. Reports, runs and schedules that pointed at an old thread keep their rows and lose only that link.
 
 `python -m app.purge_older_threads` is a dry run: it prints counts per account and changes nothing. `--apply` deletes in one transaction, counts every other table before and after, and rolls back if any of them changed. It refuses to run when a bot has no current thread or a thread has no bot, and a second run deletes nothing. It prints no message text.
 
