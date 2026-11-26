@@ -6,7 +6,7 @@ Chrome runs in the research service (`folio-research`), whose image is the API i
 
 The scheduled-run worker has no browser. It fetches a page with a plain request through the proxy that refuses private and metadata addresses. Detail is in `docs/product/schedules.md`.
 
-The person watches a research run in the progress banner, and sees the searches and pages it read. A run has no time limit beyond the 30 minutes in `docs/product/research.md`. Page text goes to the model, and those calls count toward the token cap in `docs/product/models.md`.
+The person watches a research run in the work card above the message box, and sees the searches and pages it read. A run has no time limit beyond the 30 minutes in `docs/product/research.md`. Page text goes to the model, and those calls count toward the token cap in `docs/product/models.md`.
 
 ## Not built
 
