@@ -249,7 +249,7 @@
       },
       {
         id: "message", name: "message", x: 490, y: 148, pk: "id", group: "Conversation",
-        blurb: "One Enter from the person, or one reply from the assistant. A run may also leave a question, a result, or a failure line. A handoff and a heartbeat wake are plain lines.",
+        blurb: "One Enter from the person, or one reply from the assistant. A run may also leave a question, a result, or a failure line. A handoff and a heartbeat wake are plain lines. A research plan card is a message of its own kind, with the plan as plain text.",
         indexes: "Unique on id and account_id. Index on thread_id and created_at. One question, one result, and one failure message per run.",
         attrs: [
           attr("id", "uuid", "yes", "PK"),
@@ -257,7 +257,7 @@
           attr("thread_id", "uuid", "yes", "FK"),
           attr("run_id", "uuid", "no", "FK", "Set when this block belongs to a run."),
           attr("role", "text", "yes", "", "person or assistant."),
-          attr("kind", "text", "yes", "", "chat, question, result, failure, handoff_in, handoff_out, or heartbeat."),
+          attr("kind", "text", "yes", "", "chat, question, result, failure, handoff_in, handoff_out, heartbeat, or plan_card."),
           attr("peer_name", "text", "no", "", "The other bot's name at the time of a handoff line, so it survives a rename or a delete."),
           attr("body", "text", "yes", "", "No length limit."),
           attr("created_at", "timestamptz", "yes")
@@ -407,17 +407,32 @@
       },
       {
         id: "run_activity", name: "run_activity", x: 970, y: 420, pk: "id", group: "Research",
-        blurb: "One line for each search or page read of a research run, so the person can follow the run while it works. Deleting the run deletes these rows.",
+        blurb: "One line for each step of a research run: a search, a page read, the plan, or the write. The work card shows the latest line and up to four before it. Deleting the run deletes these rows.",
         indexes: "Index on run_id and id.",
         attrs: [
           attr("id", "bigint", "yes", "PK", "Generated in order."),
           attr("account_id", "uuid", "yes", "FK"),
           attr("run_id", "uuid", "yes", "FK"),
           attr("at", "timestamptz", "yes"),
-          attr("kind", "text", "yes", "", "search, read, or skipped."),
+          attr("kind", "text", "yes", "", "search, read, skipped, plan, or write."),
           attr("text", "text", "yes", "", "What the run searched or read."),
           attr("url", "text", "no", "", "The page address, when the line is about a page."),
-          attr("model", "text", "no", "", "The model that did this step, shown in the research banner.")
+          attr("model", "text", "no", "", "The model that did this step, shown on the step in the work card.")
+        ]
+      }
+      ,
+      {
+        id: "plan_card", name: "plan_card", x: 700, y: 560, pk: "message_id", group: "Conversation",
+        blurb: "The research plan card a bot shows in a thread, and what the person answered. The message of kind plan_card holds the plan as plain text, and this row holds the card. A card is answered once, by one conditional update on status. Deleting the message or the account deletes the row.",
+        indexes: "Primary key on message_id.",
+        attrs: [
+          attr("message_id", "uuid", "yes", "PK", "The plan_card message this card belongs to."),
+          attr("account_id", "uuid", "yes", "FK"),
+          attr("payload", "jsonb", "yes", "", "The card: an A2UI surface from the allow-listed catalog, checked before it is stored."),
+          attr("status", "text", "yes", "", "open or answered. The thread view also shows a card as stale when the person wrote in the chat after it or a newer card came. Stale is not stored."),
+          attr("answer", "jsonb", "no", "", "The values the person chose. Set together with answer_text and answered_at."),
+          attr("answer_text", "text", "no", "", "The answer as the message the person sent, and so the plan a research run starts from."),
+          attr("answered_at", "timestamptz", "no", "", "When the card was answered.")
         ]
       }
     ];
@@ -437,6 +452,7 @@
       { from: "account", to: "report", column: "account_id", card: "many", onDelete: "cascade", draw: "none" },
       { from: "account", to: "report_source", column: "account_id", card: "many", onDelete: "cascade", draw: "none" },
       { from: "account", to: "run_activity", column: "account_id", card: "many", onDelete: "cascade", draw: "none" },
+      { from: "account", to: "plan_card", column: "account_id", card: "many", onDelete: "cascade", draw: "none" },
       { from: "account", to: "bot", column: "account_id", card: "many", onDelete: "cascade", draw: "fan" },
       { from: "bot", to: "thread", column: "bot_id", card: "many", onDelete: "cascade", draw: "fan" },
       { from: "bot", to: "schedule", column: "bot_id, account_id", card: "many", onDelete: "cascade", draw: "none" },
@@ -455,6 +471,7 @@
       { from: "run", to: "message", column: "run_id, account_id", card: "many", onDelete: "set null", draw: "fan" },
       { from: "run", to: "usage", column: "run_id, account_id", card: "many", onDelete: "set null", draw: "fan" },
       { from: "run", to: "run_activity", column: "run_id, account_id", card: "many", onDelete: "cascade", draw: "fan" },
+      { from: "message", to: "plan_card", column: "message_id, account_id", card: "one", onDelete: "cascade", draw: "fan" },
       { from: "message", to: "usage", column: "message_id, account_id", card: "many", onDelete: "set null", draw: "fan" },
       { from: "report", to: "report_source", column: "report_id, account_id", card: "many", onDelete: "cascade", draw: "fan" },
       { from: "knowledge_file", to: "report_source", column: "knowledge_file_id, account_id", card: "many", onDelete: "set null", draw: "bus" }
@@ -510,7 +527,8 @@
       { from: "run", to: "report", card: "01", axis: "h" },
       { from: "run", to: "usage", card: "n", axis: "v" },
       { from: "report", to: "report_source", card: "n", axis: "v" },
-      { from: "run", to: "run_activity", card: "n", axis: "h" }
+      { from: "run", to: "run_activity", card: "n", axis: "h" },
+      { from: "message", to: "plan_card", card: "01", axis: "h" }
     ];
 
     function boxHeight(entity) {
@@ -553,7 +571,7 @@
       schedule.y = thread.y + thread.h / 2 - schedule.h / 2;
       message.y = schedule.y - 16 - message.h;
 
-      ["run", "usage"].forEach(function (id) {
+      ["run", "usage", "plan_card"].forEach(function (id) {
         const entity = byId(id);
         entity.w = BOX_W;
         entity.h = boxHeight(entity);
@@ -563,6 +581,8 @@
       const usage = byId("usage");
       run.y = schedule.y + schedule.h / 2 - run.h / 2;
       usage.y = run.y + run.h + 16;
+      const card = byId("plan_card");
+      card.y = usage.y + usage.h + 16;
 
       ["report", "report_source", "run_activity"].forEach(function (id) {
         const entity = byId(id);
