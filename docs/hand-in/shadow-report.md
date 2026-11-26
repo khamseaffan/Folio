@@ -1,10 +1,8 @@
 # Shadow hand-in
 
-A short copy of the hand-in report (`report.md`), in the order of the assignment. The last section is a note on reliability, consistency, availability, scale, and security. The note does not change the design. Where this copy and `report.md` differ, `report.md` is the one to read.
+Live site: https://folio.khamseaffan.com (invite only). Date: 2026-11-26.
 
-Live site: https://folio.khamseaffan.com (invite only). Date: 2026-11-25.
-
-Sign-in, chat, research, bots in the sidebar, a handoff between two bots, the Team design with its graphite dark palette, voice input, uploading and downloading a file, the model reading uploaded files, and downloading a report as PDF and DOCX are checked on the live site. The research plan card, the new Reports screen layout and menus, the delete buttons, the theme switch, schedules made by a bot, and the Anthropic and xAI tiers are built and tested with fakes, and are not yet tried live. Google Drive (import and save) is built and tested with fakes but blocked on the Google console setup: it cannot connect until three Google values are set in production, so it is not verified. `report.md` lists each check in Appendix A.
+A short copy of the hand-in report (`report.md`), in the order of `Goal.md`, followed by a note on reliability, consistency, availability, scale and security.
 
 ## Service overview
 
@@ -187,7 +185,7 @@ Not built, and not required by the assignment. One email stays one private accou
 
 A change reaches the main branch through a pull request. GitHub Actions runs Ruff and pytest against a real PostgreSQL, lint, type check and build for the website, Terraform format and validate, a Docker build, and a Chrome test job. The same checks run before a commit. The main branch is protected. A merge deploys by itself.
 
-1,292 backend tests pass, and 17 are skipped locally because they need Chrome (1,309 in all). The website has lint, a type check, a build, and 32 unit tests of message parsing and the plan card check. It has no screen tests and no end to end tests.
+1,296 backend tests pass and 17 are skipped locally because they need Chrome (1,313 in all). The website has lint, a type check, a build, and 32 unit tests of message parsing and the plan card check. It has no screen tests and no end to end tests.
 
 **Checks I do not leave to the model**
 
@@ -202,9 +200,9 @@ A change reaches the main branch through a pull request. GitHub Actions runs Ruf
 - Deleting a bot deletes its threads, schedules, and own notes. Deleting an account deletes that person's bots, threads, files, and reports, and leaves the usage rows.
 - A call with no usage figure is stored as missing, not as zero.
 
-**Not yet checked on the live site**
+**Not yet tried on the live site**
 
-The research plan card, the new Reports screen layout and menus, the delete buttons, the theme switch, a schedule made by a bot, the Anthropic and xAI tiers, and Google Drive import and save (blocked until three Google values are set in production).
+The research plan card, the new Reports screen layout and menus, the delete buttons, the theme switch, saving a report to Drive, and the Anthropic and xAI tiers. `report.md` lists each check in Appendix A.
 
 ## Monitoring and logging
 

@@ -1,23 +1,8 @@
 # Folio: hand-in report
 
-Live site: https://folio.khamseaffan.com (invite only). Report date: 2026-11-25.
+Live site: https://folio.khamseaffan.com (invite only). Report date: 2026-11-26.
 
-Folio is a private AI assistant that I built from scratch. This report follows the seven sections in `Goal.md`. Each section says what I chose, why, and when I would change it. Extra highlights are in the Appendix.
-
-## How to read the states
-
-I use three states and no others.
-
-| State | Meaning |
-| --- | --- |
-| **Live** | Built, and I have used it on the live site. |
-| **Tested only** | Built, and covered by automated tests that use fakes for outside services. I have not yet tried it on the live site. The live check is listed in Appendix A. |
-| **Not built** | Not in the product. Section 4 says why. |
-
-Facts used in this report:
-
-- 1,292 backend tests pass and 17 are skipped, out of 1,309. The 17 need Chrome, which the CI browser job provides. I ran the suite with `uv run pytest -q` on 2026-11-26.
-- The frontend has lint, a type check, a build and 32 unit tests (`npm test`), which cover how the chat messages are read and how the research plan card is validated. The type check, the lint and the 32 tests pass. It has no tests of the screens and no end to end tests. This is a known gap.
+Folio is a private AI assistant built from scratch, with a team of bots, deep research, schedules and Google Drive. Each section says what was chosen, why, and when it would change. Extra highlights are in the Appendix.
 
 ## 1. Service overview
 
@@ -35,7 +20,7 @@ Folio is an assistant for one person at a time. Each account is private. You sig
 | Handoff: a bot sends a message to another bot (`message_bot`) and the other bot answers in its own conversation | Live (Folio to a second bot, which answered) |
 | Memory: a profile and knowledge notes in Markdown, and "abilities" (ways of working the assistant remembers) | Live |
 | Deep research: a graph that plans, reads and writes, and a report with a numbered source list. A work card shows which bot works, who asked, the current step, up to four earlier steps, the time and, on a research step, the model | Live for a research run. The handoff variant is in Appendix A. |
-| Reports screen: a list, a reading page with linked citations and an "On this page" outline, Download as Markdown, PDF or DOCX, Save to Drive, and Delete after a confirmation | Tested only |
+| Reports screen: a list, a reading page with linked citations and an "On this page" outline, Download as Markdown, PDF or DOCX, Save to Drive, and Delete after a confirmation | Live for the PDF and DOCX download. The new layout and Delete are tested only. |
 | The research plan as a card the person edits and confirms, made from an allow-listed A2UI catalog, with a plain text fallback | Tested with fake models only (the check is in Appendix A) |
 | Model tiers (strong, standard, light) that an administrator maps to OpenAI, Anthropic or xAI models | OpenAI defaults live. Anthropic and xAI mappings tested only |
 | Schedules: you say when, in the chat, and a worker runs the task | Live |
@@ -227,7 +212,7 @@ A bot is a named member of the person's team with a job, one continuous conversa
 
 - **Handoff.** A bot sends text to another bot of the same account with `message_bot`. The receiving bot gets a run in its own conversation and replies the same way if it wants to. Both conversations show the message as a plain line. Only the text moves, never the sender's notes. The text reaches the receiving bot between markers, labeled as from another bot, so it cannot pass for the person. A message from a bot is never the person's approval.
 - **Handoff limits in code.** A chain is at most 3 deep. A run or chat turn sends at most 5. A bot receives at most 20 an hour. An account has at most 8 waiting or running at once and at most 60 sent an hour. A message is 1 to 4,000 characters. A stopped account or one at its cap cannot send.
-- **Away rules.** A run started by a schedule or a handoff never stops to ask a question. A bot works while the person is away through schedules and handoffs. A handoff run cannot delete or share notes or abilities, and write only the bot's own notes.
+- **Away rules.** A run started by a schedule or a handoff never stops to ask a question. A bot works while the person is away through schedules and handoffs. A handoff run cannot delete or share notes or abilities, and can write only the bot's own notes.
 
 | Choice | Why | When I would change it |
 | --- | --- | --- |
@@ -279,7 +264,7 @@ For each item: why it is not built, and the trigger that would make me build it.
 | Code execution in a sandbox | A large security surface. | A task needs computation that tools cannot do. Use a separate sandbox service with no network. |
 | A staging environment | One person, one pipeline. A merge to `main` deploys to the one live site. | A second developer joins, or a change needs a trial with real data. Add a second Terraform environment and deploy `main` there first. |
 | Alerts, dashboards, an uptime check | Section 6. | Section 6. |
-| Frontend screen tests and end to end tests | Time. The 31 unit tests cover message parsing and the plan card check, and nothing tests a screen. | Before the next feature with client logic. Start with a browser test of sign-in and chat. |
+| Frontend screen tests and end to end tests | Time. The 32 unit tests cover message parsing and the plan card check, and nothing tests a screen. | Before the next feature with client logic. Start with a browser test of sign-in and chat. |
 | A warm instance and database failover | Cost, a deliberate choice (Section 1). | Section 1. |
 
 ### Where I was creative
@@ -312,10 +297,14 @@ For each item: why it is not built, and the trigger that would make me build it.
 | One pipeline, merge deploys | One developer, small risk. | Add staging when a second developer joins (Section 4). |
 | Required checks plus path filtering | Fast feedback, and no waiting on checks that cannot fail. | None. |
 
+### Test counts
+
+On 2026-11-26 the backend suite (`uv run pytest -q`) ran 1,296 tests that pass and 17 that are skipped (1,313 in all). The 17 need Chrome, which the CI browser job provides. The frontend has lint, a type check, a build and 32 unit tests (`npm test`) of how chat messages are read and how the research plan card is checked.
+
 ### Honest limits
 
 - **Real outside services are not exercised in CI.** The model, Google Drive, voice transcription, Cloud KMS and the real bucket are tested with fakes. Appendix A lists what I still have to check by hand on the live site.
-- **The frontend has 31 unit tests and no screen tests or end to end tests.** The tests cover how messages are read and how the plan card is checked. The screens have lint, a type check and a build. This is the weakest part of the test setup.
+- **The frontend has 32 unit tests and no screen tests or end to end tests.** The tests cover how messages are read and how the plan card is checked. The screens have lint, a type check and a build. This is the weakest part of the test setup.
 - **No load test has been run.** The sizing in Section 1 comes from settings and one measured research run.
 
 ### Where I was creative
@@ -413,32 +402,29 @@ The design I would add in Terraform:
 
 ### A. Live checks
 
-**Checked on the live site:** sign-in, chat, a research run, bots in the sidebar, a handoff from Folio to a second bot called Voyager, which answered, the Team design with its graphite dark palette, voice input (the transcribed text appears in the message box), uploading and downloading a file, the model reading uploaded files, and downloading a report as PDF and as DOCX.
+**Checked on the live site:** sign-in, chat, a research run, bots in the sidebar, a handoff from Folio to a second bot called Voyager, which answered, the Team design with its graphite dark palette, voice input (the transcribed text appears in the message box), uploading and downloading a file, the model reading uploaded files, and downloading a report as PDF and as DOCX, schedules that run and write their result in the thread, connecting Google Drive, and importing a file from Drive that the assistant then reads.
 
-**Not yet checked on the live site.** These items are built and tested with fakes. The Result column is for me to fill in.
+**Not yet checked on the live site.** These items are built and tested with fakes.
 
 | What | How to check | Result |
 | --- | --- | --- |
-| A bot creates a schedule in the chat | Ask a bot to schedule a task, then confirm the run happens and the result lands in that bot's thread. | Checked on the live site: schedules run and the result lands in the thread. |
-| Anthropic tier | Map one tier to an Anthropic model, send one chat and run one report, and check the usage rows name that model. | to fill in |
-| xAI (Grok) tier | The same check with a Grok model, including tool calls. | to fill in |
-| Ask a question about an uploaded file of each kind (text, CSV, spreadsheet, PDF, image) | Upload on the Files page, then ask in chat. Confirm the answer uses the file. Done for the kinds I tried. The other kinds are to fill in. | partly done |
-| Upload a 50 MB file, then a file over the limit | The first works. The second is refused with a clear line. | to fill in |
-| Ask the assistant to write a Markdown, CSV and PDF file | The file appears in Files and downloads. | to fill in |
-| Voice usage row | Voice works on the live site. Still check one usage row for transcription and that no audio is kept. | to fill in |
-| Connect Google Drive | Integrations page, grant access. | Checked on the live site: it connects. |
-| Import from Google Drive | Files page, "Import from Google Drive", pick one file in Google's picker, see a read-only copy marked "Imported from Drive", and ask the assistant about it. | Checked on the live site: the file imports and the assistant reads it. |
-| Save a report to Drive | Reports screen, Save to Drive, As DOCX and As PDF. Confirm the Folio folder, that the DOCX opens as a Google Doc, and that the link works. | to fill in |
-| Disconnect Google Drive | Disconnect, confirm the token row is gone, and that a later import asks again. | to fill in |
-| Scheduled task that uses the web | Schedule a task such as "every morning, find news on a topic". Confirm the result cites pages and the usage rows show the searches. | to fill in |
-| A schedule that starts a research run | Schedule a task that asks for a report. Confirm one run starts and a second is not started while it works. | to fill in |
-| The work card | Start research and confirm the card shows the bot, "Asked by you", the time, the current step, earlier steps and the model. Then trigger a handoff and confirm the card shows the request, no steps, and no stop control. | to fill in |
-| The Reports screen | Open a finished report. Confirm the reading page, the linked citations, the "On this page" outline on a report with three or more headings, the Show more button on a long question, and the "All reports" button on a phone. Download Markdown, PDF and DOCX. | to fill in |
-| Delete a report and delete a file | Delete each with its confirmation. Confirm the row goes, the byte count falls, and a copy in Drive stays. | to fill in |
-| The theme switch | In Settings choose Dark, Light and System. Reload and confirm the choice stays and no flash of the other theme shows. Change the device setting while System is chosen. | to fill in |
-| Research plan card | Ask for a report. Confirm a card appears with the plan and questions, change a line and press Confirm, and confirm the run starts with the plan you confirmed and the card then shows as answered. Reply in the chat instead and confirm the card shows as replaced. | to fill in |
-| Delete an account that has files | Create an account, upload a file, delete the account, confirm the bucket folder is empty. | to fill in |
-| The privacy page | Open `/privacy` while signed out. | to fill in |
+| Anthropic tier | Map one tier to an Anthropic model, send one chat and run one report, and check the usage rows name that model. | Not yet tried |
+| xAI (Grok) tier | The same check with a Grok model, including tool calls. | Not yet tried |
+| Ask a question about an uploaded file of each kind (text, CSV, spreadsheet, PDF, image) | Upload on the Files page, then ask in chat. Confirm the answer uses the file. Done for the kinds I tried. | Partly tried |
+| Upload a 50 MB file, then a file over the limit | The first works. The second is refused with a clear line. | Not yet tried |
+| Ask the assistant to write a Markdown, CSV and PDF file | The file appears in Files and downloads. | Not yet tried |
+| Voice usage row | Voice works on the live site. Still check one usage row for transcription and that no audio is kept. | Not yet tried |
+| Save a report to Drive | Reports screen, Save to Drive, As DOCX and As PDF. Confirm the Folio folder, that the DOCX opens as a Google Doc, and that the link works. | Not yet tried |
+| Disconnect Google Drive | Disconnect, confirm the token row is gone, and that a later import asks again. | Not yet tried |
+| Scheduled task that uses the web | Schedule a task such as "every morning, find news on a topic". Confirm the result cites pages and the usage rows show the searches. | Not yet tried |
+| A schedule that starts a research run | Schedule a task that asks for a report. Confirm one run starts and a second is not started while it works. | Not yet tried |
+| The work card | Start research and confirm the card shows the bot, "Asked by you", the time, the current step, earlier steps and the model. Then trigger a handoff and confirm the card shows the request, no steps, and no stop control. | Not yet tried |
+| The Reports screen | Open a finished report. Confirm the reading page, the linked citations, the "On this page" outline on a report with three or more headings, the Show more button on a long question, and the "All reports" button on a phone. Download Markdown, PDF and DOCX. | Not yet tried |
+| Delete a report and delete a file | Delete each with its confirmation. Confirm the row goes, the byte count falls, and a copy in Drive stays. | Not yet tried |
+| The theme switch | In Settings choose Dark, Light and System. Reload and confirm the choice stays and no flash of the other theme shows. Change the device setting while System is chosen. | Not yet tried |
+| Research plan card | Ask for a report. Confirm a card appears with the plan and questions, change a line and press Confirm, and confirm the run starts with the plan you confirmed and the card then shows as answered. Reply in the chat instead and confirm the card shows as replaced. | Not yet tried |
+| Delete an account that has files | Create an account, upload a file, delete the account, confirm the bucket folder is empty. | Not yet tried |
+| The privacy page | Open `/privacy` while signed out. | Not yet tried |
 
 ### B. How to run it
 
@@ -455,7 +441,7 @@ See [README.md](../../README.md), section "Run it locally". It covers the API, t
 | Functional: inputs other than text, files | 1 | Live |
 | Functional: inputs other than text, Google Drive | 1 | Live for connecting, importing a file and reading it. Saving a report to Drive is tested only. |
 | Functional: two or more original features, long-term memory | 3 | Live |
-| Functional: two or more original features, periodic autonomous execution | 3 | Live. The `Goal.md` example, Heart Beat, is met by schedules (Feature 2). |
+| Functional: two or more original features, periodic autonomous execution | 3 | Live. The `Goal.md` example of periodic autonomous execution is met by schedules (Feature 2) and by handoff between bots (Feature 3). |
 | Functional: two or more original features, a team of bots with handoff | 3 | Live. |
 | Non-functional: usable as a web application | 1, 2 | Live |
 | Non-functional: access only for specific users | 1, 7 | Live |
