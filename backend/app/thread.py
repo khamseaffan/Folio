@@ -85,38 +85,6 @@ def rename_if_default(
     return row is not None
 
 
-def delete_thread(
-    connection: psycopg.Connection,
-    account_id: uuid.UUID,
-    thread_id: uuid.UUID,
-) -> bool:
-    apply(connection)
-    deleted = connection.execute(
-        """
-        DELETE FROM thread
-        WHERE id = %s
-          AND account_id = %s
-        RETURNING id
-        """,
-        (thread_id, account_id),
-    ).fetchone()
-    return deleted is not None
-
-
-def list_threads(connection: psycopg.Connection, account_id: uuid.UUID) -> list[ThreadRow]:
-    apply(connection)
-    rows = connection.execute(
-        """
-        SELECT id, account_id, name, summary, created_at
-        FROM thread
-        WHERE account_id = %s
-        ORDER BY created_at ASC
-        """,
-        (account_id,),
-    ).fetchall()
-    return list(rows)
-
-
 def list_threads_with_latest(
     connection: psycopg.Connection, account_id: uuid.UUID
 ) -> list[tuple[uuid.UUID, str, datetime, datetime | None, uuid.UUID | None]]:
@@ -139,6 +107,7 @@ def list_threads_with_latest(
                ),
                t.bot_id
         FROM thread t
+        JOIN bot b ON b.current_thread_id = t.id AND b.account_id = t.account_id
         WHERE t.account_id = %s
         ORDER BY t.created_at ASC
         """,

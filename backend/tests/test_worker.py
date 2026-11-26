@@ -255,10 +255,9 @@ def test_schedules_and_working_show_only_the_callers_rows(
         assert threads.status_code == 200
         with connect() as connection:
             own_folio = str(default_bot(connection, account_id)[6])
-        # Folio's own thread is there too, and idle. A foreign thread would add a row.
+        # Only Folio's own current thread is listed, and idle. A foreign thread would add a row.
         marks = {item["id"]: item["working"] for item in threads.json()}
-        assert marks == {own_folio: False, str(mine[0]): True, str(quiet[0]): False}
-        assert len(threads.json()) == 3
+        assert marks == {own_folio: False}
     finally:
         _remove(other_id, other_email)
 
@@ -373,7 +372,7 @@ def test_a_schedule_stays_listed_after_its_thread_is_deleted(
     client = _signed_in(monkeypatch, email)
     soon = datetime.now(UTC) + timedelta(hours=1)
 
-    from app.thread import delete_thread
+    from tests.thread_helpers import delete_thread
 
     with connect() as connection:
         folio = default_bot(connection, account_id)

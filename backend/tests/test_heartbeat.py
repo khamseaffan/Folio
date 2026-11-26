@@ -467,7 +467,7 @@ def test_the_acting_run_is_told_the_task_is_its_own_decision_and_keeps_the_away_
     chat_only = {name for name, op in operations.OPERATIONS.items() if op.chat_only}
     assert chat_only.isdisjoint(standard.tool_names[0])
     denied = {name for name, op in operations.OPERATIONS.items() if op.autonomous_denied}
-    assert len(denied) == 8
+    assert len(denied) == 7
     assert denied.isdisjoint(standard.tool_names[0])
 
 

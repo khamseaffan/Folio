@@ -9,11 +9,10 @@ from app import card_store
 from app.bot import default_bot
 from app.db import connect
 from app.main import app
-from app.message import insert_message, list_messages
+from app.message import insert_message
 from app.model import FakeModel
 from app.plan_card import initial_values, parse_card, render_answer
 from app.sign_in_proof import VerifiedSignIn
-from app.thread import create_thread
 from fastapi.testclient import TestClient
 
 GOOD = json.loads(
@@ -231,22 +230,6 @@ def test_bad_values_are_refused_and_the_card_stays_open(who, monkeypatch, values
     assert who.answer(card_id, values).status_code == 400
     assert model.seen == []
     assert who.messages()[0]["card"]["state"] == "open"
-
-
-def test_a_turn_that_cannot_start_leaves_the_card_open(who, monkeypatch):
-    model = _model(monkeypatch)
-    # A thread that is not the bot's current conversation takes no message.
-    with connect() as connection:
-        old = create_thread(
-            connection, who.account_id, name=None, bot_id=default_bot(connection, who.account_id)[0]
-        )[0]
-    card_id = who.card(old)
-
-    assert who.answer(card_id, thread_id=old).status_code == 409
-    assert model.seen == []
-    assert who.messages(old)[0]["card"]["state"] == "open"
-    with connect() as connection:
-        assert len(list_messages(connection, who.account_id, old)) == 1
 
 
 def test_a_capped_account_leaves_the_card_open(who, monkeypatch):

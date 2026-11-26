@@ -9,7 +9,7 @@ from typing import Any, Literal
 import psycopg
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from app import ability, bot, handoff, knowledge_file, live, report, schedule, thread
+from app import ability, bot, handoff, knowledge_file, report, schedule, thread
 from app import file as stored_file
 from app import queue as run_queue
 from app import run as run_table
@@ -19,7 +19,6 @@ from app.storage import open_storage
 from app.text_pdf import make_pdf
 
 NOT_FOUND = "Thread not found."
-CURRENT_KEPT = "A bot's current conversation cannot be deleted. Delete the bot instead."
 BAD_INPUT = "That input is not valid."
 UNKNOWN = "Unknown operation."
 NO_FILE = "File not found."
@@ -152,10 +151,6 @@ class _NoInput(_Input):
     pass
 
 
-class _DeleteThread(_Input):
-    thread_id: uuid.UUID | None = None
-
-
 class _CreateBot(_Input):
     name: str
     job: str
@@ -270,10 +265,6 @@ def _refused(code: str, error: str) -> Result:
     return {"ok": False, "code": code, "error": error}
 
 
-def _item(row: thread.ThreadRow) -> dict[str, str]:
-    return {"id": str(row[0]), "name": row[2], "created_at": row[4].isoformat()}
-
-
 def _clean(raw: str) -> bool:
     # Postgres text cannot hold a null character, and a lone surrogate cannot be encoded.
     if "\x00" in raw:
@@ -301,36 +292,6 @@ def _name(raw: str) -> str | None:
     if len(name) < 1 or len(name) > _NAME_LIMIT or not _clean(name):
         return None
     return name
-
-
-def _list_threads(
-    connection: psycopg.Connection,
-    account_id: uuid.UUID,
-    context: Context,
-    given: _NoInput,
-) -> Result:
-    rows = thread.list_threads(connection, account_id)
-    return {"ok": True, "threads": [_item(row) for row in rows]}
-
-
-def _delete_thread(
-    connection: psycopg.Connection,
-    account_id: uuid.UUID,
-    context: Context,
-    given: _DeleteThread,
-) -> Result:
-    thread_id = given.thread_id or context.thread_id
-    if thread_id is None:
-        return _refused("not_found", NOT_FOUND)
-    if thread.get_thread(connection, account_id, thread_id) is None:
-        return _refused("not_found", NOT_FOUND)
-    # A bot is one conversation: its current thread goes only with the bot itself.
-    if bot.is_current_thread(connection, account_id, thread_id):
-        return _refused("current", CURRENT_KEPT)
-    live.stop_reply(account_id, thread_id)
-    if not thread.delete_thread(connection, account_id, thread_id):
-        return _refused("not_found", NOT_FOUND)
-    return {"ok": True, "thread_id": str(thread_id)}
 
 
 def bot_item(row: bot.BotRow) -> dict[str, object]:
@@ -1281,23 +1242,6 @@ OPERATIONS: dict[str, Operation] = {
             _delete_bot,
             True,
             True,
-        ),
-        Operation(
-            "list_threads",
-            "List the person's threads with their ids and names: each bot's current "
-            "conversation and the older conversations.",
-            _NoInput,
-            _list_threads,
-            True,
-        ),
-        Operation(
-            "delete_thread",
-            "Delete an older conversation with its messages. It cannot be restored. A bot's "
-            "current conversation cannot be deleted.",
-            _DeleteThread,
-            _delete_thread,
-            True,
-            autonomous_denied=True,
         ),
         Operation(
             "list_knowledge",

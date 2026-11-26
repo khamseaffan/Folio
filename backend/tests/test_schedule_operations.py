@@ -22,6 +22,7 @@ from app.operations import (
 )
 from app.schedule import get_schedule, list_schedules
 from app.thread import create_thread
+from tests.thread_helpers import delete_thread
 
 
 def _new_account() -> tuple[uuid.UUID, str]:
@@ -395,15 +396,7 @@ def test_deleting_the_thread_keeps_its_schedules(connection, account):
         == 1
     )
 
-    deleted = call(
-        connection,
-        account_id,
-        Context(thread[0], bot_id=default_bot(connection, account_id)[0]),
-        "delete_thread",
-        {"thread_id": str(thread[0])},
-    )
-
-    assert deleted["ok"] is True
+    assert delete_thread(connection, account_id, thread[0]) is True
     kept = list_schedules(connection, account_id, bot_id=default_bot(connection, account_id)[0])
     assert len(kept) == 1 and kept[0][2] is None
     listed = call(

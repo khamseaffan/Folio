@@ -17,8 +17,9 @@ from app.research import FAILED_LINE as RESEARCH_FAILED_LINE
 from app.run import create_run, get_run, start_attempt
 from app.schedule import create_schedule, get_schedule, list_schedules
 from app.scheduled import FAILED_LINE, MAX_ATTEMPTS, NO_NEXT_LINE, execute, next_time, tick
-from app.thread import create_thread, delete_thread
+from app.thread import create_thread
 from app.usage import tokens_for_email
+from tests.thread_helpers import delete_thread
 
 LOGGER = "folio.worker"
 TASK = "secret-task-wording-lantern"

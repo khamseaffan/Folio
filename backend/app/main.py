@@ -111,7 +111,7 @@ from app.sign_in_proof import (
 from app.storage import open_storage
 from app.thread import ThreadRow, get_thread, list_threads_with_latest
 from app.transcribe import open_transcriber
-from app.turn import NO_FAILURE, OLDER, start_reply, start_retry
+from app.turn import NO_FAILURE, start_reply, start_retry
 from app.usage import token_totals_for_email
 
 app = FastAPI(lifespan=check_at_start)
@@ -1231,21 +1231,6 @@ def delete_report_route(request: Request, report_id: str) -> Response:
     return Response(status_code=204)
 
 
-@app.delete("/threads/{thread_id}")
-def delete_thread(request: Request, thread_id: str) -> Response:
-    opened = _open_account(request)
-    if isinstance(opened, JSONResponse):
-        return opened
-    _, account_id = opened
-    parsed_thread = _parse_uuid(thread_id)
-    if parsed_thread is None:
-        return _error(404, _NOT_FOUND)
-    result = _operate(account_id, parsed_thread, "delete_thread", {"thread_id": thread_id})
-    if isinstance(result, JSONResponse):
-        return result
-    return Response(status_code=204)
-
-
 @app.get("/threads/{thread_id}")
 def read_thread(request: Request, thread_id: str) -> Response:
     opened = _open_account(request)
@@ -1325,8 +1310,6 @@ async def post_message(request: Request, thread_id: str) -> Response:
         return _down()
     except Exception:
         return _down()
-    if started == OLDER:
-        return _error(409, OLDER)
     if isinstance(started, str):
         return _error(403, started)
     if started is None:
@@ -1386,8 +1369,6 @@ async def answer_card(request: Request, thread_id: str, message_id: str) -> Resp
         return _down()
     except Exception:
         return _down()
-    if started == OLDER:
-        return _error(409, OLDER)
     if isinstance(started, str):
         return _error(403, started)
     if started is None:
@@ -1427,8 +1408,6 @@ async def retry_message(request: Request, thread_id: str) -> Response:
         return _down()
     if started == NO_FAILURE:
         return _error(400, NO_FAILURE)
-    if started == OLDER:
-        return _error(409, OLDER)
     if isinstance(started, str):
         return _error(403, started)
     if started is None:

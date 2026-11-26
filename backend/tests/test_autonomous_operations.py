@@ -22,7 +22,6 @@ DENIED = (
     "delete_profile",
     "delete_knowledge",
     "delete_ability",
-    "delete_thread",
     "share_note",
     "make_note_private",
     "share_ability",

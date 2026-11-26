@@ -258,7 +258,7 @@ def rename_bot(
         (clean, bot_id, account_id),
     ).fetchone()
     # A bot is one conversation, named after the bot, so its current thread takes the new name
-    # in the same transaction. Older conversations keep theirs.
+    # in the same transaction.
     if renamed is not None and renamed[6] is not None:
         thread.rename_thread(connection, account_id, renamed[6], clean)
     return renamed
@@ -342,25 +342,6 @@ def bot_for_thread(
         """,
         (thread_id, account_id),
     ).fetchone()
-
-
-def is_current_thread(
-    connection: psycopg.Connection, account_id: uuid.UUID, thread_id: uuid.UUID
-) -> bool:
-    """True when the thread is some bot's current conversation.
-
-    Every other thread is an older conversation: readable and deletable, not writable."""
-    apply(connection)
-    found = connection.execute(
-        """
-        SELECT 1
-        FROM bot
-        WHERE account_id = %s
-          AND current_thread_id = %s
-        """,
-        (account_id, thread_id),
-    ).fetchone()
-    return found is not None
 
 
 def current_thread(

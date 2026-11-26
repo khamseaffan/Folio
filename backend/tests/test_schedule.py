@@ -16,7 +16,8 @@ from app.schedule import (
     set_next_run,
     update_schedule,
 )
-from app.thread import create_thread, delete_thread
+from app.thread import create_thread
+from tests.thread_helpers import delete_thread
 
 
 def _new_account() -> tuple[uuid.UUID, str]:
