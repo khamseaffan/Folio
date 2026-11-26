@@ -119,8 +119,8 @@ def test_the_list_holds_only_each_bots_current_thread_of_that_account(accounts) 
         stray = create_thread(connection, owner_id, name=None, bot_id=owner_bot[0])
         owner_threads = list_threads_with_latest(connection, owner_id)
         allowed_threads = list_threads_with_latest(connection, allowed_id)
-    assert [row[0] for row in owner_threads] == [owner_bot[6]]
-    assert [row[0] for row in allowed_threads] == [allowed_bot[6]]
+    assert [row[0] for row in owner_threads] == [owner_bot[4]]
+    assert [row[0] for row in allowed_threads] == [allowed_bot[4]]
     assert stray[0] not in {row[0] for row in owner_threads}
     assert owner_threads[0][4] == owner_bot[0]
 

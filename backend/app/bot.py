@@ -11,23 +11,16 @@ from app.db import table_exists
 
 _MIGRATION = Path(__file__).resolve().parent.parent / "migrations" / "bot.sql"
 
-# id, account_id, name, job, heartbeat_every_minutes, heartbeat_next_at, current_thread_id,
-# created_at.
-BotRow = tuple[
-    uuid.UUID, uuid.UUID, str, str, int | None, datetime | None, uuid.UUID | None, datetime
-]
+# id, account_id, name, job, current_thread_id, created_at.
+BotRow = tuple[uuid.UUID, uuid.UUID, str, str, uuid.UUID | None, datetime]
 
 MAX_BOTS = 20
 NAME_LIMIT = 40
 # A job is read in every call of its bot and in the other bots' prompts, so it is bounded.
 JOB_LIMIT = 2_000
 DEFAULT_NAME = "Folio"
-HEARTBEAT_CHOICES = (30, 60, 180, 360, 720, 1440)
 
-_COLUMNS = (
-    "id, account_id, name, job, heartbeat_every_minutes, heartbeat_next_at, "
-    "current_thread_id, created_at"
-)
+_COLUMNS = "id, account_id, name, job, current_thread_id, created_at"
 
 
 ROSTER_JOB_CHARS = 120
@@ -47,7 +40,7 @@ class BotContext:
 class BotError(Exception):
     def __init__(self, code: str) -> None:
         super().__init__(code)
-        # One of bad_name, bad_job, name_taken, limit, bad_heartbeat, last_bot.
+        # One of bad_name, bad_job, name_taken, limit, last_bot.
         self.code = code
 
 
@@ -144,7 +137,7 @@ def _with_current_thread(connection: psycopg.Connection, row: BotRow) -> BotRow:
     The pointer is null after its thread was deleted. The bot row is locked, so two callers
     do not both create a thread.
     """
-    if row[6] is not None:
+    if row[4] is not None:
         return row
     # The account row first, then the bot row: the one lock order of every writer (send,
     # create, rename, delete). Taking the bot row first would deadlock with a
@@ -163,7 +156,7 @@ def _with_current_thread(connection: psycopg.Connection, row: BotRow) -> BotRow:
     ).fetchone()
     if locked is None:
         return row
-    if locked[6] is not None:
+    if locked[4] is not None:
         return locked
     made = thread.create_thread(connection, row[1], locked[2], locked[0])
     fixed = connection.execute(
@@ -259,8 +252,8 @@ def rename_bot(
     ).fetchone()
     # A bot is one conversation, named after the bot, so its current thread takes the new name
     # in the same transaction.
-    if renamed is not None and renamed[6] is not None:
-        thread.rename_thread(connection, account_id, renamed[6], clean)
+    if renamed is not None and renamed[4] is not None:
+        thread.rename_thread(connection, account_id, renamed[4], clean)
     return renamed
 
 
@@ -281,31 +274,6 @@ def set_job(
         RETURNING {_COLUMNS}
         """,  # noqa: S608
         (clean_job, bot_id, account_id),
-    ).fetchone()
-
-
-def set_heartbeat(
-    connection: psycopg.Connection,
-    account_id: uuid.UUID,
-    bot_id: uuid.UUID,
-    every_minutes: int | None,
-) -> BotRow | None:
-    apply(connection)
-    if every_minutes is not None and every_minutes not in HEARTBEAT_CHOICES:
-        raise BotError("bad_heartbeat")
-    return connection.execute(
-        f"""
-        UPDATE bot
-        SET heartbeat_every_minutes = %(every)s::integer,
-            heartbeat_next_at = CASE
-                WHEN %(every)s::integer IS NULL THEN NULL
-                ELSE now() + make_interval(mins => %(every)s::integer)
-            END
-        WHERE id = %(id)s
-          AND account_id = %(account)s
-        RETURNING {_COLUMNS}
-        """,  # noqa: S608
-        {"every": every_minutes, "id": bot_id, "account": account_id},
     ).fetchone()
 
 
@@ -333,8 +301,7 @@ def bot_for_thread(
     apply(connection)
     return connection.execute(
         """
-        SELECT b.id, b.account_id, b.name, b.job, b.heartbeat_every_minutes,
-               b.heartbeat_next_at, b.current_thread_id, b.created_at
+        SELECT b.id, b.account_id, b.name, b.job, b.current_thread_id, b.created_at
         FROM bot b
         JOIN thread t ON t.bot_id = b.id AND t.account_id = b.account_id
         WHERE t.id = %s
@@ -353,9 +320,9 @@ def current_thread(
         return None
     # The pointer is null once the bot's current thread was deleted, so it is made again.
     fixed = _with_current_thread(connection, found)
-    if fixed[6] is None:
+    if fixed[4] is None:
         return None
-    return thread.get_thread(connection, account_id, fixed[6])
+    return thread.get_thread(connection, account_id, fixed[4])
 
 
 def delete_bot(connection: psycopg.Connection, account_id: uuid.UUID, bot_id: uuid.UUID) -> bool:

@@ -95,7 +95,6 @@ def test_agent_tools_never_expose_an_account_id() -> None:
         "create_bot",
         "rename_bot",
         "set_bot_job",
-        "set_heartbeat",
         "delete_bot",
         "list_knowledge",
         "search_knowledge",
@@ -189,7 +188,7 @@ def test_create_thread_and_rename_thread_are_not_agent_tools(connection, account
     names = {spec.name for spec in agent_tools()} | {spec.name for spec in agent_tools(True)}
     assert {"create_thread", "rename_thread"} & names == set()
     assert {"create_thread", "rename_thread"} & set(OPERATIONS) == set()
-    current = default_bot(connection, account_id)[6]
+    current = default_bot(connection, account_id)[4]
     before = connection.execute(
         "SELECT id, name FROM thread WHERE account_id = %s", (account_id,)
     ).fetchall()

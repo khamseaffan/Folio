@@ -31,7 +31,6 @@ from app.account import (
     set_display_name,
 )
 from app.bot import (
-    HEARTBEAT_CHOICES,
     BotError,
     BotRow,
     bot_for_thread,
@@ -40,7 +39,6 @@ from app.bot import (
     get_bot,
     list_bots,
     rename_bot,
-    set_heartbeat,
     set_job,
 )
 from app.bot import current_thread as bot_current_thread
@@ -512,7 +510,7 @@ def _thread_item(row: ThreadRow) -> dict[str, str]:
 
 
 def _message_item(row: MessageRow) -> dict[str, str | None]:
-    # A handoff or heartbeat line keeps its true kind and role; peer_name is the other bot's
+    # A handoff line keeps its true kind and role; peer_name is the other bot's
     # name at the time, and null on every other line.
     return {
         "id": str(row[0]),
@@ -694,13 +692,13 @@ def get_abilities(request: Request, bot: str | None = None) -> Response:
 
 
 _NO_BOT = "Bot not found."
-_BOT_KEYS = {"name", "job", "heartbeat_every_minutes"}
+_BOT_KEYS = {"name", "job"}
 
 
 def _bot_view(row: BotRow, working: set[uuid.UUID]) -> dict[str, object]:
     return {
         **operations.bot_item(row),
-        "current_thread_id": str(row[6]) if row[6] is not None else None,
+        "current_thread_id": str(row[4]) if row[4] is not None else None,
         "working": row[0] in working,
     }
 
@@ -733,7 +731,7 @@ def get_bots(request: Request) -> Response:
             # bot without a current thread (its thread was deleted) takes the repair path, which
             # locks rows and writes, and this connection commits it.
             rows = list_bots(connection, account_id)
-            if any(row[6] is None for row in rows):
+            if any(row[4] is None for row in rows):
                 for row in rows:
                     bot_current_thread(connection, account_id, row[0])
                 rows = list_bots(connection, account_id)
@@ -777,21 +775,12 @@ async def patch_bot(request: Request, bot_id: str) -> Response:
         return _error(404, _NO_BOT)
     body = await _bot_body(request)
     if body is None or not body or set(body) - _BOT_KEYS:
-        return _error(400, "Give a name, a job, or a heartbeat to change.")
+        return _error(400, "Give a name or a job to change.")
     name, job = body.get("name"), body.get("job")
     if "name" in body and not isinstance(name, str):
         return _error(400, operations.BOT_REFUSALS["bad_name"])
     if "job" in body and not isinstance(job, str):
         return _error(400, operations.BOT_REFUSALS["bad_job"])
-    every = body.get("heartbeat_every_minutes")
-    if (
-        every is not None
-        and "heartbeat_every_minutes" in body
-        and (
-            isinstance(every, bool) or not isinstance(every, int) or every not in HEARTBEAT_CHOICES
-        )
-    ):
-        return _error(400, operations.BOT_REFUSALS["bad_heartbeat"])
     try:
         # One transaction: when a change is refused, none of them is kept.
         with connect() as connection:
@@ -802,10 +791,6 @@ async def patch_bot(request: Request, bot_id: str) -> Response:
                 row = rename_bot(connection, account_id, parsed, name)
             if isinstance(job, str):
                 row = set_job(connection, account_id, parsed, job)
-            if "heartbeat_every_minutes" in body:
-                row = set_heartbeat(
-                    connection, account_id, parsed, every if isinstance(every, int) else None
-                )
             if row is None:
                 return _error(404, _NO_BOT)
             working = run.bots_in_flight(connection, account_id)

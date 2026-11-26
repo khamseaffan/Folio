@@ -110,24 +110,13 @@ def test_set_bot_job_operation(account_id, folio):
     )
 
 
-def test_set_heartbeat_operation_takes_the_choices_and_null(account_id, folio):
+def test_the_removed_set_heartbeat_operation_is_unknown(account_id, folio):
     with connect() as connection:
         bot.create_bot(connection, account_id, "Scout")
-    on = _call(account_id, folio, "set_heartbeat", {"bot": "Scout", "every_minutes": 60})
-    assert on["ok"] is True
-    assert on["bot"]["heartbeat_every_minutes"] == 60
-    off = _call(account_id, folio, "set_heartbeat", {"bot": "Scout", "every_minutes": None})
-    assert off["ok"] is True
-    assert off["bot"]["heartbeat_every_minutes"] is None
-    for bad in (45, 0, -30):
-        refused = _call(account_id, folio, "set_heartbeat", {"bot": "Scout", "every_minutes": bad})
-        assert refused["ok"] is False
-        assert refused["code"] == "invalid"
-    assert _call(account_id, folio, "set_heartbeat", {"bot": "Scout"})["code"] == "invalid"
-    assert (
-        _call(account_id, folio, "set_heartbeat", {"bot": "Nobody", "every_minutes": 30})["code"]
-        == "not_found"
-    )
+    refused = _call(account_id, folio, "set_heartbeat", {"bot": "Scout", "every_minutes": 60})
+    assert refused["ok"] is False
+    assert refused["code"] == "unknown"
+    assert "set_heartbeat" not in {tool.name for tool in operations.agent_tools()}
 
 
 def test_delete_bot_operation(account_id, folio):
@@ -152,7 +141,7 @@ def test_a_bot_cannot_delete_itself_through_chat(account_id, folio):
 
 
 def test_a_run_cannot_create_or_delete_a_bot(account_id, folio):
-    chat_only = {"create_bot", "rename_bot", "set_bot_job", "set_heartbeat", "delete_bot"}
+    chat_only = {"create_bot", "rename_bot", "set_bot_job", "delete_bot"}
     in_chat = {tool.name for tool in operations.agent_tools()}
     in_run = {tool.name for tool in operations.agent_tools(in_run=True)}
     assert chat_only <= in_chat
@@ -165,7 +154,6 @@ def test_a_run_cannot_create_or_delete_a_bot(account_id, folio):
         "create_bot": {"name": "New", "job": ""},
         "rename_bot": {"bot": "Scout", "name": "Other"},
         "set_bot_job": {"bot": "Scout", "job": "x"},
-        "set_heartbeat": {"bot": "Scout", "every_minutes": 30},
         "delete_bot": {"bot": "Scout"},
     }
     for name, given in arguments.items():
@@ -186,7 +174,6 @@ def test_another_accounts_bot_is_not_found_by_any_operation(account_id, folio):
         arguments: dict[str, dict[str, object]] = {
             "rename_bot": {"bot": "Secret", "name": "Mine"},
             "set_bot_job": {"bot": "Secret", "job": "x"},
-            "set_heartbeat": {"bot": "Secret", "every_minutes": 30},
             "delete_bot": {"bot": "Secret"},
         }
         for name, given in arguments.items():

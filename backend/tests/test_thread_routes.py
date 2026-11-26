@@ -1453,7 +1453,7 @@ def test_retry_without_a_failure_line_does_not_call_or_insert(
 def _folio_id(email: str) -> str:
     """The id of the account's own Folio thread, the only one an account starts with."""
     with connect() as connection:
-        return str(default_bot(connection, _account_id(email))[6])
+        return str(default_bot(connection, _account_id(email))[4])
 
 
 def _account_id(email: str) -> uuid.UUID:

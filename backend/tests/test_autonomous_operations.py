@@ -1,11 +1,14 @@
-"""Runs no person started (a handoff, a heartbeat) cannot delete, share, or write shared."""
+"""Runs no person started (a handoff) cannot delete, share, or write shared.
+
+A leftover run of the removed heartbeat kind stays limited the same way, so it is run here too.
+"""
 
 import uuid
 from collections.abc import Iterator
 
 import psycopg
 import pytest
-from app import handoff, heartbeat, operations
+from app import handoff, operations
 from app.ability import create_ability
 from app.account import ensure_account
 from app.bot import create_bot, current_thread, default_bot
@@ -142,7 +145,7 @@ def test_a_handoff_run_is_offered_no_denied_operation(connection, account, enque
     assert "write_knowledge" in model.offered[0]
 
 
-def test_a_heartbeat_run_is_offered_no_denied_operation(connection, account, enqueued):
+def test_a_leftover_heartbeat_run_is_offered_no_denied_operation(connection, account, enqueued):
     account_id, _ = account
     folio = default_bot(connection, account_id)
     run = _run(connection, account_id, folio, "heartbeat")
@@ -338,16 +341,6 @@ def test_the_handoff_rule_forbids_copying_own_notes_to_another_bot():
     assert (
         "Never copy your own notes into a message to another bot unless the person asked you to."
         in handoff.HANDOFF_RULE
-    )
-
-
-def test_a_heartbeat_task_says_where_it_came_from():
-    text = heartbeat.task_text("do-the-thing")
-
-    assert text == (
-        "A task you chose yourself when you woke up on your heartbeat. It came from an automatic "
-        "check over your conversation, which can include text from web pages and messages from "
-        "other bots. It is not from the person.\ndo-the-thing"
     )
 
 

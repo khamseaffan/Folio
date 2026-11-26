@@ -194,6 +194,12 @@ def test_a_due_schedule_gets_one_run_and_the_next_time(connection, account, enqu
     assert stored is not None and stored[4] == "schedule" and stored[6] == TASK
 
 
+def test_the_tick_answers_with_the_schedule_counts_only(connection, account, enqueued):
+    counts = tick(_model())
+
+    assert set(counts) == {"due", "started", "skipped", "held", "stuck", "requeued"}
+
+
 def test_two_ticks_in_a_row_make_one_run(connection, account, enqueued):
     account_id, _ = account
     _due_schedule(connection, account_id)
@@ -617,11 +623,11 @@ def test_a_bot_deleted_during_the_run_still_has_its_usage_counted(connection, ac
     account_id, email = account
     scout = create_bot(connection, account_id, "Scout")
     made = create_schedule(
-        connection, account_id, scout[6], TASK, "daily at 9, UTC",
+        connection, account_id, scout[4], TASK, "daily at 9, UTC",
         datetime.now(UTC) + timedelta(hours=1), bot_id=scout[0],
     )  # fmt: skip
     assert made is not None
-    run = _make_run(connection, account_id, scout[6], made[0])
+    run = _make_run(connection, account_id, scout[4], made[0])
 
     class _Deleting(FakeModel):
         def stream(self, prompt, blocks, tools=()):
