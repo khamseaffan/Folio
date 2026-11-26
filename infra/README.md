@@ -92,7 +92,7 @@ model_standard = "openai:gpt-6.1-terra"
 model_light    = "xai:grok-4.3"
 ```
 
-Put them in the git-ignored `terraform.tfvars` and apply. An empty or missing variable keeps the default. A value outside the catalog stops the service at start, so read the plan and check the logs after the apply. Every service can read the keys for all three providers, so a tier can move to any provider with no other change. The person using Folio sees which model runs and cannot choose it.
+Put them in the git-ignored `terraform.tfvars` and apply. An empty or missing variable keeps the default. A value outside the catalog stops the service at start, so read the plan and check the logs after the apply. Every service can read the keys for all three providers, so a tier can move to any provider with no other change. The live tiers are the OpenAI defaults. A research step names the model that ran. The person cannot choose it.
 
 ## Google Drive
 

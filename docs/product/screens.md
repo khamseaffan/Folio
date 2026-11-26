@@ -14,7 +14,7 @@ The interface reads as a team of agents.
 
 - Each bot has a face: a round avatar with its initial, in one of four colors.
 - The bot list is titled "Your team". A reply shows the bot's face beside it.
-- A handoff is a card between chat messages, with the faces of the bots it names.
+- A handoff is a line between chat messages, with the faces of the bots it names.
 - A long answer (600 characters or more) is a reading card in a serif typeface.
 - On a phone the bots are a row of chips above the conversation.
 
@@ -32,7 +32,7 @@ Choosing a bot opens its one conversation. An empty conversation shows the bot's
 
 In a conversation:
 
-- A message to or from another bot is a handoff card with both faces and an arrow.
+- A message to or from another bot is a handoff line with both faces and an arrow.
 - A research plan is a card the person edits and confirms ([research.md](research.md)).
 - The paperclip attaches files, up to 5 per message. They are uploaded to Files, and the message names them so the assistant opens exactly those files.
 - While a reply is being written, the Send button is a Stop button.

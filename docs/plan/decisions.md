@@ -9,10 +9,10 @@ This file records smaller decisions about how Folio is built, each with its reas
 - **Cookies and origins.** The browser calls the API through the Next.js server, so the cookie is same-origin. It is httpOnly with SameSite=Lax. A POST, PUT, PATCH or DELETE that names a different origin is refused with 403 before any route runs.
 - **Session length.** A session ends after 24 hours of silence, because a person who returns the next day expects to be signed in.
 - **Display name.** Chat is refused until the name is set, because the agent needs it.
-- **Database.** PostgreSQL 18, and tests run against real PostgreSQL. CI runs it as a service. The backend uses psycopg 3 and plain SQL migration files. Frontend tests use Vitest and Testing Library.
+- **Database.** PostgreSQL 18, and tests run against real PostgreSQL. CI runs it as a service. The backend uses psycopg 3 and plain SQL migration files. Frontend unit tests run with `node --test`. CI does not run them.
 - **Table creation.** A request creates a table only when it is missing, because CREATE statements take locks that block other writers. The migration job always runs them.
 - **Delete rules.** A "set null" key clears only its own id column and never the account id. Deleting a conversation must not clear a usage record's account.
-- **Names.** A bot, note or ability name is trimmed and is 1 to 80 characters, with no null character. The check is in the operation, not the table. An ability is addressed by its id, because names are not unique.
+- **Names.** A name is trimmed and has no null character. A bot name is 1 to 40 characters. A note or ability name is 1 to 80. The check is in the operation, not the table. An ability is addressed by its id, because names are not unique.
 - **One operation per action.** An action on a record is one operation in `backend/app/operations.py`. A route and the agent both call it. Account actions are routes only.
 - **Logs.** A failed chat turn, failed save, refused tool call and refused origin are logged. The person sees only the fixed sentence.
 
@@ -25,7 +25,7 @@ This file records smaller decisions about how Folio is built, each with its reas
 - **Summaries.** Folding old messages into the summary is a model call. It is recorded as a usage row with the operation `chat`.
 - **Profile size.** `profile.md` holds at most 20,000 characters (8,000 for a bot's own). A write that would pass it is refused and the agent is told, because it is sent on every call and an unlimited file could outgrow the model's context and stop every turn.
 - **Notes.** A knowledge note has no copy in Cloud Storage. The row holds the text.
-- **Models and keys.** The catalog holds each model's id, provider, context window and price per token in `backend/app/catalog.py`. Model keys are encrypted with Cloud KMS.
+- **Models and keys.** The catalog holds each model's id, provider, context window and price per token in `backend/app/catalog.py`. Model keys are in Secret Manager. Cloud KMS encrypts the Drive refresh token.
 - **Settings totals.** They are per email, because the cap sums per email.
 
 ## Schedules and runs
@@ -37,7 +37,7 @@ This file records smaller decisions about how Folio is built, each with its reas
 - **Dead runs.** The line in the conversation is "A scheduled run failed."
 - **One-time schedules.** A one-time schedule stays listed with no next time after it runs. The agent deletes it when asked.
 - **Polling.** The app asks for the bot list again every 20 seconds while a run is working.
-- **Handoffs.** A handoff uses the existing queue, and the existing every-minute tick queues it again if it was never queued. A handoff run is not offered the operations that delete or share, and writes only its bot's own notes and abilities. `LIMIT_AUTONOMOUS_RUNS` in `operations.py` turns the rule off, and the owner has not yet confirmed it ([../decisions.md](../decisions.md)).
+- **Handoffs.** A handoff uses `folio-runs`, and the every-minute tick queues it again if it was never queued. A handoff run is not offered the operations that delete or share, and writes only its bot's own notes and abilities. `LIMIT_AUTONOMOUS_RUNS` in `operations.py` turns the rule off, and the owner has not yet confirmed it ([../decisions.md](../decisions.md)).
 
 ## Research
 

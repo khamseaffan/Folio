@@ -1,6 +1,6 @@
 # Models and usage
 
-Folio calls AI models from OpenAI, Anthropic and xAI. Folio holds the provider keys. A person never brings, stores or replaces a key.
+Folio holds the provider keys. A person never brings, stores or replaces a key. The live tiers are OpenAI. The catalog also has Anthropic and xAI.
 
 ## Tiers
 
@@ -8,7 +8,7 @@ Folio does not use one model for everything. It uses three tiers, and a small jo
 
 | Tier | Used for |
 | --- | --- |
-| Strong | Planning a scheduled research run, and writing the report |
+| Strong | Planning research when no plan was given, and writing the report. A scheduled run always plans on this tier. |
 | Standard | Chat, scheduled runs, handoffs, and the searching and deciding inside research |
 | Light | Summarizing each page a research run opens |
 
