@@ -42,12 +42,13 @@ Folio is an assistant for one person at a time. Each account is private. You sig
 | Model tiers (strong, standard, light) that an administrator maps to OpenAI, Anthropic or xAI models | OpenAI defaults live. Anthropic and xAI mappings tested only |
 | Schedules: you say when, in the chat, and a worker runs the task | Live |
 | A scheduled task can start a research run (one at a time per bot conversation) | Tested only |
-| Files: upload, list and download | Live |
-| Files: the model reads an upload, and the assistant writes task files | Tested only |
+| Files: upload, list and download, and the model reading an upload | Live |
+| Files: the assistant writes task files | Tested only |
 | Delete buttons for reports and files, each with a confirmation | Tested only |
-| Voice input: microphone to text | Tested only |
-| Google Drive import: "Import from Google Drive" on the Files page, one file you pick, stored as a read-only copy | Tested only. The connection needs three Google values that are not set yet (`infra/README.md`). |
-| Report export: download as PDF or DOCX, and save to a Folio folder in Drive | Tested only |
+| Voice input: microphone to text | Live |
+| Google Drive import: "Import from Google Drive" on the Files page, one file you pick, stored as a read-only copy | Built and tested with fakes, but blocked on the Google console setup. Connecting fails with "Google Drive could not be connected. Try again." because `DRIVE_CLIENT_ID`, `DRIVE_APP_ID` and `DRIVE_PICKER_API_KEY` are empty in production (`infra/README.md`). Not verified live. |
+| Report export: download as PDF or DOCX | Live |
+| Save a report to a Folio folder in Drive | Built and tested with fakes, but blocked on the same Google console setup. Not verified live. |
 | The web for scheduled tasks, with a small budget | Tested only |
 | An Integrations page (connect, disconnect, and a way to Files) | Tested only |
 | A privacy page | Live |
@@ -244,12 +245,12 @@ A bot is a named member of the person's team with a job, one continuous conversa
 | Feature | State | Reason |
 | --- | --- | --- |
 | The work card (which bot works, who asked, the current step, four earlier steps, the time, and the model on a research step) | Live for a research run | A 7 minute job needs a sign of life. |
-| Report reading page, outline, export and delete | Tested only | A report is the main thing a research run makes, so it gets a page made for reading. |
+| Report reading page, outline, export menus and delete | Tested only. The PDF and DOCX downloads are Live. | A report is the main thing a research run makes, so it gets a page made for reading. |
 | Light, Dark and System theme | Tested only | A dark room and a bright room need different screens. |
 | Research as a graph: plan, research loop, write, with the plan and the report on the strong tier | Live | A fixed plan step and a separate write step keep a run from drifting, and the cheap tiers do the reading. |
 | The web for scheduled tasks: 6 searches, 8 pages, 5 minutes, fetched through the safe proxy without Chrome | Tested only | A "morning briefing" task needs the web, but a scheduled task should stay cheap. A task that needs many sources starts research instead. |
 | The assistant can write Markdown, text, CSV and PDF files | Tested only | A task result is often a file. |
-| Files the model can read: text, CSV, spreadsheets, PDF, images | Tested only | Reading is what makes uploads useful. |
+| Files the model can read: text, CSV, spreadsheets, PDF, images | Live | Reading is what makes uploads useful. |
 | Token totals and file space in settings, a per-email cap and a stop. One cap covers all the bots of an account. | Tokens live. Files tested only. | Control of spend. |
 | Integrations page (connect, disconnect) | Tested only | A later integration is another row with its own secret and tools. |
 
@@ -417,7 +418,7 @@ The design I would add in Terraform:
 
 ### A. Live checks
 
-**Checked on the live site:** sign-in, chat, a research run, bots in the sidebar, a handoff from Folio to a second bot called Voyager, which answered, the Team design with its graphite dark palette, and uploading, listing and downloading a file on the Files page.
+**Checked on the live site:** sign-in, chat, a research run, bots in the sidebar, a handoff from Folio to a second bot called Voyager, which answered, the Team design with its graphite dark palette, voice input (the transcribed text appears in the message box), uploading and downloading a file, the model reading uploaded files, and downloading a report as PDF and as DOCX.
 
 **Not yet checked on the live site.** These items are built and tested with fakes. The Result column is for me to fill in.
 
@@ -428,10 +429,10 @@ The design I would add in Terraform:
 | Older conversations are read-only | Open an older thread of a bot, confirm it can be read and a message to it is refused. | to fill in |
 | Anthropic tier | Map one tier to an Anthropic model, send one chat and run one report, and check the usage rows name that model. | to fill in |
 | xAI (Grok) tier | The same check with a Grok model, including tool calls. | to fill in |
-| Ask a question about an uploaded file of each kind (text, CSV, spreadsheet, PDF, image) | Upload on the Files page, then ask in chat. Confirm the answer uses the file. | to fill in |
+| Ask a question about an uploaded file of each kind (text, CSV, spreadsheet, PDF, image) | Upload on the Files page, then ask in chat. Confirm the answer uses the file. Done for the kinds I tried. The other kinds are to fill in. | partly done |
 | Upload a 50 MB file, then a file over the limit | The first works. The second is refused with a clear line. | to fill in |
 | Ask the assistant to write a Markdown, CSV and PDF file | The file appears in Files and downloads. | to fill in |
-| Voice input | Press the microphone, speak, see text in the composer. Check one usage row for transcription and that no audio is kept. | to fill in |
+| Voice usage row | Voice works on the live site. Still check one usage row for transcription and that no audio is kept. | to fill in |
 | Connect Google Drive | First fill in the three Google values (`infra/README.md`), because the connect fails without them. Then connect on the Integrations page and grant access. | to fill in |
 | Import from Google Drive | Files page, "Import from Google Drive", pick one file in Google's picker, see a read-only copy marked "Imported from Drive". | to fill in |
 | Save a report to Drive | Reports screen, Save to Drive, As DOCX and As PDF. Confirm the Folio folder, that the DOCX opens as a Google Doc, and that the link works. | to fill in |
@@ -457,9 +458,9 @@ See [README.md](../../README.md), section "Run it locally". It covers the API, t
 | Functional: instruct any LLM in conversation and receive responses | 1, 2 | Live with the OpenAI defaults. Three tiers map to OpenAI, Anthropic or xAI by configuration and deploy (Anthropic and xAI tested only). No picker. |
 | Functional: deep research reports | 1, 3 | Live |
 | Functional: create, log in, log out and delete own account | 1, 7 | Live (delete with files: Appendix A) |
-| Functional: inputs other than text, voice | 1 | Tested only |
-| Functional: inputs other than text, files | 1 | Live for upload, list and download. The model reading a file is tested only. |
-| Functional: inputs other than text, Google Drive | 1 | Tested only |
+| Functional: inputs other than text, voice | 1 | Live |
+| Functional: inputs other than text, files | 1 | Live |
+| Functional: inputs other than text, Google Drive | 1 | Built and tested with fakes. Blocked on the Google console setup, not verified live. |
 | Functional: two or more original features, long-term memory | 3 | Live |
 | Functional: two or more original features, periodic autonomous execution | 3 | Live for schedules. Heartbeat tested only. |
 | Functional: two or more original features, a team of bots with handoff | 3 | Live. Heartbeat tested only. |

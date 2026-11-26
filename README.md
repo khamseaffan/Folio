@@ -31,15 +31,16 @@ The agent is built for this project: its own chat loop, tools, memory, and limit
 | Bots: the team list, one conversation each, settings, older conversations | Live |
 | Handoff between bots | Live |
 | The Team design and the graphite dark palette | Live |
-| Files: upload, read by the model, written by the assistant, download | Live (upload and listing used on the live site) |
+| Files: upload, download, and the model reading an upload | Live |
+| Files written by the assistant | Built and tested. Not yet tried live. |
+| Voice input | Live |
+| Report export: download as PDF and DOCX | Live |
 | The research plan as a card to edit and confirm (A2UI) | Built and tested with fake models. Not yet tried live. |
 | The heartbeat | Built and tested with fake models. Not yet tried live. |
 | The Reports screen with the Download menu, outline, and Delete | Built and tested. Not yet tried live. |
 | The Light, Dark, and System switch in Settings | Built and tested. Not yet tried live. |
 | Delete buttons for reports and files | Built and tested. Not yet tried live. |
-| Google Drive import and saving a report to Drive | Built and tested. Not yet tried live. The connection needs three Google values, see [infra/README.md](infra/README.md). |
-| Report export: PDF and DOCX | Built and tested. Not yet tried live. |
-| Voice input | Built and tested. Not yet tried live. |
+| Google Drive import and saving a report to Drive | Built and tested with fakes, not verified live. Drive cannot be connected until `DRIVE_CLIENT_ID`, `DRIVE_APP_ID` and `DRIVE_PICKER_API_KEY` are set in production, see [infra/README.md](infra/README.md). |
 | Web access for scheduled tasks | Built and tested. Not yet tried live. |
 | Anthropic and Grok models | In the catalog. Not yet run against the real APIs. |
 | Confirmed website sends, choosing the model, alerts, a stop control and live steps for handoff and heartbeat runs, agent search of Drive | Not built |

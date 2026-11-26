@@ -4,7 +4,7 @@ A short copy of the hand-in report (`report.md`), in the order of the assignment
 
 Live site: https://folio.khamseaffan.com (invite only). Date: 2026-11-25.
 
-Sign-in, chat, research, bots in the sidebar, a handoff between two bots, the Team design with its graphite dark palette, and uploading, listing and downloading a file are checked on the live site. The heartbeat, the research plan card, the Reports screen, the delete buttons, the theme switch, schedules made by a bot, the Anthropic and xAI tiers, the model reading a file, voice, and Google Drive (import and save) are built and tested with fakes, and are not yet checked live. Google Drive also needs three Google values that are not set yet. `report.md` lists each check in Appendix A.
+Sign-in, chat, research, bots in the sidebar, a handoff between two bots, the Team design with its graphite dark palette, voice input, uploading and downloading a file, the model reading uploaded files, and downloading a report as PDF and DOCX are checked on the live site. The heartbeat, the research plan card, the new Reports screen layout and menus, the delete buttons, the theme switch, schedules made by a bot, and the Anthropic and xAI tiers are built and tested with fakes, and are not yet tried live. Google Drive (import and save) is built and tested with fakes but blocked on the Google console setup: it cannot connect until three Google values are set in production, so it is not verified. `report.md` lists each check in Appendix A.
 
 ## Service overview
 
@@ -206,7 +206,7 @@ A change reaches the main branch through a pull request. GitHub Actions runs Ruf
 
 **Not yet checked on the live site**
 
-Heartbeat, the research plan card, the Reports screen and report export, the delete buttons, the theme switch, a schedule made by a bot, the Anthropic and xAI tiers, the model reading a file, voice, and Google Drive import and save (which needs three Google values first).
+Heartbeat, the research plan card, the new Reports screen layout and menus, the delete buttons, the theme switch, a schedule made by a bot, the Anthropic and xAI tiers, and Google Drive import and save (blocked until three Google values are set in production).
 
 ## Monitoring and logging
 
