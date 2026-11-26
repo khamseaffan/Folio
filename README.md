@@ -11,11 +11,13 @@ The agent is built for this project: its own chat loop, tools, memory, and limit
 
 ## What it does
 
-- **Bots.** A team of bots, each with a name, a job, and one continuous conversation. A bot has its own notes and abilities and the account shares some. A bot can message another bot, and can wake on a heartbeat to do work on its own. Work a bot starts on its own cannot delete or share notes, and the bot sees its own results in later turns.
-- **Chat.** One continuous conversation per bot, replies that stream as they are written, a stop button, and no limit on message length.
-- **Reports.** A report downloads as Markdown, PDF, or DOCX, and you can save it to a Folio folder in your Google Drive, where the DOCX opens as a Google Doc.
-- **Deep research.** Ask for a report. A graph of three steps, plan, research, and write, searches the web, opens up to 20 pages in its own browser, and writes a report with a numbered source list. A banner in the thread shows what it is doing while it works.
-- **Models.** Each step uses one of three tiers, strong, standard, or light, so a small job does not use the most expensive model. A tier maps to an OpenAI, Anthropic, or xAI model. You see which model runs and you do not choose it.
+- **Bots.** A team of bots, each with a name, a job, and one continuous conversation. The sidebar is "Your team", with a face and a status line for each bot. A bot has its own notes and abilities and the account shares some. A bot can message another bot, and can wake on a heartbeat to do work on its own. Handoffs and heartbeat wakes show as cards in the conversation. Work a bot starts on its own cannot delete or share notes, and the bot sees its own results in later turns.
+- **Chat.** One continuous conversation per bot, replies that stream as they are written, a stop button, and no limit on message length. A long answer is a serif reading card.
+- **Deep research.** Ask for a report. The agent shows its plan as a card with a few questions, you confirm it, and a graph of three steps, plan, research, and write, searches the web, opens up to 20 pages in its own browser, and writes a report with a numbered source list. A work card above the message box shows which bot is working, who asked, the current step, up to four earlier steps, and the time.
+- **Reports.** A Reports screen lists each report and opens it on a reading page with linked citations and an outline. A report downloads as Markdown, PDF, or DOCX, and you can save it to a Folio folder in your Google Drive, where the DOCX opens as a Google Doc. A Delete button removes a report after you confirm.
+- **Files.** Upload files, import one file at a time from Google Drive, and download or delete a file after you confirm. The assistant reads them and writes task files.
+- **Models.** Each step uses one of three tiers, strong, standard, or light, so a small job does not use the most expensive model. A tier maps to an OpenAI, Anthropic, or xAI model. The work card names the model that runs a research step, and you do not choose it.
+- **Theme.** Settings has a Light, Dark, or System switch. Light is the default, and the choice is kept in the browser.
 - **Memory.** Each bot keeps notes about you as Markdown and reads its profile and the shared profile on every message. You read them on the Profile page and change them by telling Folio.
 - **Schedules.** Say when, in the chat. A worker runs the task while you are away and the result lands in the bot's conversation. A schedule can start research and can message another bot.
 - **Private accounts.** Sign in with Google or an email link. Only approved addresses can join. Each account has a token limit, and deleting an account removes its data at once.
@@ -25,18 +27,22 @@ The agent is built for this project: its own chat loop, tools, memory, and limit
 | Area | State |
 | --- | --- |
 | Accounts, chat, memory, schedules | Live |
-| Deep research and reports, with a progress banner | Live |
-| The research plan as a card to edit and confirm (A2UI) | Built and tested with fake models. Not yet tried live. |
-| Bots: the list, one conversation each, settings, older conversations | Live |
+| Deep research and reports, with the work card | Live |
+| Bots: the team list, one conversation each, settings, older conversations | Live |
 | Handoff between bots | Live |
+| The Team design and the graphite dark palette | Live |
+| Files: upload, read by the model, written by the assistant, download | Live (upload and listing used on the live site) |
+| The research plan as a card to edit and confirm (A2UI) | Built and tested with fake models. Not yet tried live. |
 | The heartbeat | Built and tested with fake models. Not yet tried live. |
-| Files: upload, read by the model, written by the assistant, download | Built and tested. Not yet tried live. |
+| The Reports screen with the Download menu, outline, and Delete | Built and tested. Not yet tried live. |
+| The Light, Dark, and System switch in Settings | Built and tested. Not yet tried live. |
+| Delete buttons for reports and files | Built and tested. Not yet tried live. |
+| Google Drive import and saving a report to Drive | Built and tested. Not yet tried live. The connection needs three Google values, see [infra/README.md](infra/README.md). |
+| Report export: PDF and DOCX | Built and tested. Not yet tried live. |
 | Voice input | Built and tested. Not yet tried live. |
-| Google Drive import | Built and tested. Not yet tried live. |
-| Report export: PDF, DOCX, and save to Drive | Built and tested. Not yet tried live. |
 | Web access for scheduled tasks | Built and tested. Not yet tried live. |
 | Anthropic and Grok models | In the catalog. Not yet run against the real APIs. |
-| Confirmed website sends, choosing the model from settings, alerts | Not built |
+| Confirmed website sends, choosing the model, alerts, a stop control and live steps for handoff and heartbeat runs, agent search of Drive | Not built |
 
 The full requirement list is in [docs/product/mvp-mlp.md](docs/product/mvp-mlp.md).
 
@@ -59,7 +65,7 @@ flowchart LR
   research --> model
 ```
 
-A short chat is answered on the request. Research, scheduled runs, handoffs, and heartbeat work go on a queue, and a service picks them up, so a half-hour report does not hold a connection open. The database is on a private address and only the services reach it. [docs/architecture.md](docs/architecture.md) has the full diagram.
+A short chat is answered on the request. Research, scheduled runs, handoffs, and heartbeat work go on a queue, and a service picks them up, so a half-hour report does not hold a connection open. The plan card is a message of its own kind, stored in the `plan_card` table. A report saved to Drive and a Drive import go from the API to Google with the narrow `drive.file` permission. The database is on a private address and only the services reach it. [docs/architecture.md](docs/architecture.md) has the full diagram.
 
 ## Repository
 
@@ -122,6 +128,7 @@ uv run ruff check .     # backend, from backend/
 uv run pytest           # backend, from backend/
 npm run lint            # frontend, from frontend/
 npm run typecheck       # frontend, from frontend/
+npm test                # frontend, from frontend/
 ```
 
 Install the commit hook once with `uvx pre-commit install`. It runs the same checks before a commit.
@@ -148,6 +155,9 @@ Install the commit hook once with `uvx pre-commit install`. It runs the same che
 - When things go wrong: [Failure](docs/product/failure.md)
 - Data: [Records](docs/product/records.md) and the [schema picture](docs/diagrams/schema.html)
 - What is next: [MVP and MLP](docs/product/mvp-mlp.md), [Later](docs/product/later.md)
+
+**Design**
+- [Design notes](docs/design/README.md): the [A2UI note](docs/design/a2ui.md) and the dated [UX audit](docs/design/ux-audit.md)
 
 **Working on the code**
 - [Working rules](AGENTS.md)

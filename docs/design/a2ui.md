@@ -7,7 +7,7 @@ A2UI is an open protocol in which an agent describes a user interface as data an
 - The research agent shows its plan, and the questions it needs answered, as a card made of eight allow-listed components: Text, Column, Row, Divider, CheckBox, TextField, ChoicePicker and Button. The person picks the depth, ticks the focus areas, edits or drops a sub-question, adds a note, picks the report length, and presses Confirm. The answer returns as a normal person message built by code from the card, and the run starts with that plan. The flow is in [Research](../product/research.md), the design in `docs/superpowers/specs/2026-11-25-a2ui-research-plan-design.md`.
 - The wire format is A2UI v1.0: a `createSurface` message with a flat list of components, a data model, `{"@path": "/name"}` bindings and a Button with a named action. Folio uses a subset and its own catalog id (`https://folio.khamseaffan.com/a2ui/catalogs/plan-v1`).
 - Folio renders the card with its own React component (`frontend/app/a2ui/plan-card.tsx`). It does not use `@a2ui/react` or `@a2ui/web_core`.
-- Cards that code can build, the progress card for a background run and the confirmation of a send, are typed React components. A model does not write them. A2UI is used only where a model composes a layout that code cannot know in advance.
+- Cards that code builds are typed React components. The work card for a background run is one. A model does not write them. The confirmation card for a send on a website is not built, and when it is, code writes it. A2UI is used only where a model composes a layout that code cannot know in advance.
 
 What does not ship: streaming card updates (`updateDataModel`), data model functions, list templates, images, media, links, modals, tabs, cards in scheduled, handoff and heartbeat runs, and any action other than "submit answers".
 
@@ -95,9 +95,9 @@ Folio does not constrain the model's output with a schema. It validates it, repa
 | Case | Who generates it | Format |
 | --- | --- | --- |
 | Research plan and clarifying questions | A model, because the questions vary by task | A2UI card (shipped) |
-| Progress card for a background run | Code, from the activity lines. A model must not write progress | Typed React |
-| Confirmation of a send on a website | Code, from the stored submit. A model-written card would let a model decide what the person is shown | Typed React, with the server rule in [confirmations](../product/confirmations.md) |
-| Report and handoff cards | Code, from the message record | Typed React |
+| Work card for a background run | Code, from the activity lines. A model must not write progress | Typed React (the work card, shipped) |
+| Confirmation of a send on a website | Code, from the stored submit. A model-written card would let a model decide what the person is shown | Typed React, with the server rule in [confirmations](../product/confirmations.md). Not built. |
+| Handoff and heartbeat cards | Code, from the message record | Typed React (shipped). A report is a page on the Reports screen. |
 
 A2UI pays only where a model composes a layout that code cannot know, and the plan card is the one place.
 
