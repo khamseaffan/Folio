@@ -91,6 +91,13 @@ flowchart LR
 - A run's kind decides its tools. A `handoff` or `heartbeat` run is not offered the operations that delete or share, and writes only its bot's own notes and abilities (`LIMIT_AUTONOMOUS_RUNS` in `operations.py`). A schedule run has every operation a run has.
 - A chat turn's history holds the chat lines, the handoff lines, the `result` and `heartbeat` lines, and the plan card lines (shown as their plain text), within the same token budget.
 
+## The interface
+
+- The website is the Next.js app. It calls `/api/*` only. The theme is a per-browser choice stored under the key `folio-theme` (`light`, `dark`, or `system`). A script in the page head sets `data-theme` on the page before the first paint, and the colour tokens for both themes are in `frontend/app/globals.css`. Light is the default, and the device setting is read only for `system`. The API never sees the theme.
+- The work card polls `GET /threads/{id}/activity` every 5 seconds. The route returns whether a run is in flight in that thread, its kind, when it started, and the `run_activity` lines of that run. Only a research run writes `run_activity` rows, so a handoff, heartbeat, or scheduled run has a card with no steps. `POST /threads/{id}/stop` stops a reply that is streaming on a request and does not reach a queued run.
+- A report is read with `GET /reports` and `GET /reports/{id}`, downloaded with `GET /reports/{id}/download` as Markdown, PDF, or DOCX (the PDF and DOCX are built when asked and not stored), saved to Drive with `POST /reports/{id}/drive`, and deleted with `DELETE /reports/{id}`. A file is deleted with `DELETE /files/{id}`. Neither delete touches Drive.
+- Google Drive uses the narrow `drive.file` permission. The Files page asks `GET /integrations/drive/token` for a short-lived token for Google's picker, and `POST /integrations/drive/import` copies the one picked file. Only the routes behind the person's session write to Drive.
+
 ## The research plan card
 
 - A `plan_card` message holds the card's plain text, and a row in `plan_card` holds the A2UI card, its status (`open` or `answered`), and the answer. The thread view adds the card and its state (`open`, `answered` or `stale`) to that message only.

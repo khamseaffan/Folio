@@ -9,14 +9,16 @@
 - The two original features are long-term memory and the scheduled run.
 - What is built (the MVP) and what is not (the MLP) are listed in `docs/product/mvp-mlp.md`.
 
-## Color
+## Interface
 
-The colors are a cherry blossom morning in front of Mount Fuji.
-
-- Ink is `#243140`. Muted text is `#6e7d8c`.
-- Snow is `#f4f1ef`. Sky is `#d7e4ee`. Petal is `#f6d5d8`.
-- Fuji is `#3d5872`. It is the mountain and the solid button. Text on the button is `#f7f4f1`.
-- Blossom is `#d98996`. An error is `#9b4454`.
+- The product reads as a team of agents. The direction is Team: a "Your team" sidebar with a face and a status line for each bot, handoff and heartbeat cards, a serif reading card for long answers, an empty state for each bot, and a row of bot chips on a phone. The gallery of the three directions that were weighed is `docs/design/directions.html`.
+- There are two designed themes, not one palette swapped. Light is the default, because a person who has not chosen should get the same screen on every device. Dark is a neutral graphite, so the page does not glare and the accent does not vibrate.
+- Light: paper `#faf8ff`, raised `#ffffff`, ink `#231f33`, accent violet `#5b3fd9`, with white text on the accent.
+- Dark: paper `#1b1c1f`, raised `#26272b`, ink `#dcdde0`, accent `#9aa7f0`, with `#1b1c1f` text on the accent.
+- Four bot colours, each a pale fill with a dark ink in Light and a dark fill with a pale ink in Dark. Text is Figtree, and reading surfaces are Newsreader. The tokens are in `frontend/app/globals.css`, and text pairs are held to 4.5 to 1 and control edges to 3 to 1.
+- The theme is a per-browser choice (Light, Dark, or System), stored in the browser and not on the account. It is a display preference, so it needs no row and no route, and another browser starts in Light. System is the only choice that reads the device setting. A script in the page head applies the choice before the first paint, so there is no flash of the other theme.
+- A card the code can build is a typed React component: the work card, and later the confirmation card. A2UI is used only for a card a model composes where code cannot know the layout, which today is the research plan card. A model never writes progress, and it never writes what a confirmation shows, because then a model would decide what the person is shown before they agree. The reasons are in `docs/design/a2ui.md`.
+- The work card tells the person which bot works, who asked, the current step, up to four earlier steps, and the time, and it names the model on a research step. It has a slot for a confirmation card. It shows live steps only for research, because only research writes them, and it has no stop control. A person cancels a research run by telling the bot, and the Stop button reaches only a reply that is streaming. Giving the other runs steps and a stop is a later change that needs a cancel route that works on a run row (`docs/product/later.md`).
 
 ## People
 
@@ -33,7 +35,7 @@ The colors are a cherry blossom morning in front of Mount Fuji.
 ## Models
 
 - The platform holds the provider keys.
-- Folio has three model tiers, strong, standard, and light, each mapped to an entry in a model catalog by `FOLIO_MODEL_STRONG`, `FOLIO_MODEL_STANDARD`, and `FOLIO_MODEL_LIGHT`. The defaults are `gpt-6.1-sol`, `gpt-6.1-terra`, and `gpt-6-luna`, all OpenAI. The catalog also holds Anthropic and xAI models. Chat and scheduled runs use the standard tier to keep everyday cost down. Research uses all three. The admin sets the mapping in configuration. The person cannot choose a model and only sees the running model in the research banner. A settings screen is not built. Tools, memory, and the loop stay the same. Detail is in `docs/product/models.md`.
+- Folio has three model tiers, strong, standard, and light, each mapped to an entry in a model catalog by `FOLIO_MODEL_STRONG`, `FOLIO_MODEL_STANDARD`, and `FOLIO_MODEL_LIGHT`. The defaults are `gpt-6.1-sol`, `gpt-6.1-terra`, and `gpt-6-luna`, all OpenAI. The catalog also holds Anthropic and xAI models. Chat and scheduled runs use the standard tier to keep everyday cost down. Research uses all three. The admin sets the mapping in configuration. The person cannot choose a model and only sees the running model on the research steps of the work card. A settings screen is not built. Tools, memory, and the loop stay the same. Detail is in `docs/product/models.md`.
 - The call goes through a LangChain chat model inside the LangGraph loop. The website does not call the model.
 - Each email stops at 10 million recorded total tokens unless that cap is raised. The cap and the stop stay with the email after the account is deleted. The person sees tokens and the file byte count.
 
@@ -87,6 +89,9 @@ To revert it, set `LIMIT_AUTONOMOUS_RUNS = False` in `backend/app/operations.py`
 - Voice is speech turned into a chat message. Detail is in `docs/product/voice.md`.
 - A Drive import is read-only and private.
 - A Drive import is a copy from that moment. Later Drive edits wait for another import. Detail is in `docs/product/drive.md`.
+- Folio asks Google only for the narrow `drive.file` permission. It reaches the files the person picks and the files Folio saves, and the agent cannot search or list Drive. The person picks each file in Google's picker. A broader permission would let a bot read files nobody chose.
+- A report leaves Folio as a download in Markdown, PDF, or DOCX, or as a save to a folder called "Folio" in the person's My Drive. The DOCX is converted on upload and opens as a Google Doc, and the PDF stays a PDF. Only the person's click saves, so the agent, a schedule, and a run cannot write to Drive. The PDF and DOCX are built when asked and not stored, so the row stays the one copy of the text.
+- A Delete button for a report or a file runs the same operation as telling the agent to delete it. It asks first and says that a copy in Google Drive stays in Drive. No delete touches Drive, because Folio holds only the copy it made and does not own the original.
 
 ## Data
 

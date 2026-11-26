@@ -1,10 +1,11 @@
-# Design discovery
+# Design notes
 
-The design work for a full UI and UX redesign of Folio. It contains no product code.
+Design work for the interface and for model-composed cards. The first two files are record and reference, and the code is the truth for how a screen works. How each screen works is in [screens](../product/screens.md).
 
 | File | What it is |
 |------|------------|
-| [ux-audit.md](ux-audit.md) | Findings by screen, ranked, with measured colour contrast and a short survey of how comparable products handle the same problems. |
-| [directions.html](directions.html) | A self-contained gallery of three visual directions: Press (calm, editorial), Bench (dense workspace with an activity rail) and Team (friendly, rounded, bots with faces). Each shows the landing page, the signed-in app with a bot conversation and a work card, and the settings and profile panel, on desktop and phone, in light and dark. It ends with a comparison and one pick. |
+| [a2ui.md](a2ui.md) | How Folio uses the A2UI message format for the research plan card, why it renders the card itself, how the card is kept safe, and what the protocol does and does not do. |
+| [ux-audit.md](ux-audit.md) | A dated record of the findings from 2026-11-25, with a Status section that maps each finding to fixed, partly fixed, or open. |
+| [directions.html](directions.html) | A self-contained gallery of three visual directions: Press (calm, editorial), Bench (dense workspace with an activity rail) and Team (friendly, rounded, bots with faces). The product ships the Team direction. The gallery shows the landing page, the signed-in app and the settings on desktop and phone, in light and dark, and ends with a comparison. |
 
-To view the gallery, open `directions.html` in a browser. It needs no build step. Fonts load from Google Fonts and fall back to system fonts when offline. Use the bar at the top to switch direction, theme, screen and device. The contrast tables are computed from the same tokens the preview uses, and a line under the preview reports a measured check of every text run it shows.
+To view the gallery, open `directions.html` in a browser. It needs no build step. Fonts load from Google Fonts and fall back to system fonts when offline. Use the bar at the top to switch direction, theme, screen and device.

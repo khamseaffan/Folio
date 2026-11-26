@@ -1,5 +1,7 @@
 # Folio UI and UX audit
 
+> Findings from 2026-11-25, before the redesign shipped. This is a dated record of what the screens did then. The Status section at the end says what the product does for each finding. For how the screens work now, read [screens](../product/screens.md).
+
 This audit covers the frontend as it stands on `main`. It is evidence first: code read, real screens looked at, colour contrast measured. Findings are ranked by how much each hurts a first-time visitor and a daily user.
 
 ## How it was done
@@ -148,3 +150,20 @@ What comparable products do, from the sources read for this effort. Product clai
 `directions.html` answers findings 1 to 9 in three ways. Each direction has a designed light and dark theme with a wider surface step, edges at 3.3 to 1 or more for inputs, a work card that shows the bot, the person who asked, the step and the elapsed time, a bot list that shows state in words, and a phone layout that keeps the current bot and activity in view. Each settings panel includes the Light, Dark, System control that Settings lacks today.
 
 The conversation reserves a card slot for richer work-in-progress and confirmation cards. Cards that code builds (progress, confirmation) are plain React components. A2UI is used only for the research plan card that a model composes, in `docs/design/a2ui.md`.
+
+## Status
+
+Each finding above is mapped to the product as it is on `main`. Fixed means the code does what the finding asked. Colour figures were not measured again for this status. `globals.css` states that its text pairs are checked at 4.5 to 1 for body text and 3 to 1 for control edges.
+
+| # | Finding | Status | What the product has |
+|---|---------|--------|----------------------|
+| 1 | The dark theme is flat, glaring and saturated | Fixed | A graphite dark palette: paper `#1b1c1f`, raised `#26272b`, a darker wash `#151618`, ink `#dcdde0` and a softer periwinkle accent `#9aa7f0`. The light and dark themes are two designed token sets, not one swap. |
+| 2 | There is no theme control, and no light default | Fixed | Settings has an Appearance section with Light, Dark and System. Light is the default, the choice is stored in the browser, and the device setting applies only for System. A script in the page head sets the theme before the first paint. |
+| 3 | The work banner says almost nothing | Partly fixed | A work card shows which bot works, who asked, the current step, up to four earlier steps that can be hidden, and the elapsed time, which is outside the live region. Open: it has no stop control, no progress figure, and no link to the bot. Handoff, heartbeat and scheduled runs show no live steps, because only research writes them. |
+| 4 | The landing page asks for a sign-in before it shows the product | Fixed | The page has the sign-in and then an example team of three bots with a handoff, and an example report with numbered sources. |
+| 5 | The bots do not read as a team | Partly fixed | The sidebar is "Your team", with a face and a status line for each bot ("Working", "Ready", or when it wakes). A handoff and a heartbeat wake are cards with the bots' faces. Open: the end of a research answer is the plain sentence that the report is ready, not a card with the export actions, and no screen shows every bot's running work together. |
+| 6 | Inputs and panel edges are too faint | Fixed | An `--edge` token for the edges of inputs and controls, separate from the hairline `--line` token. |
+| 7 | The empty state is the same for every bot | Fixed | An empty conversation shows the bot's face, its name, its job, and whether its heartbeat is on. A bot with no job says so. |
+| 8 | The type and radius scales have drifted | Partly fixed | Type, radius and spacing tokens exist and most rules use them. A few size and radius values are written out in `globals.css`, and the file is one stylesheet. |
+| 9 | Phone navigation takes over the whole page | Fixed | A row of bot chips sits above the conversation on a phone. One tap switches bot and a working bot shows "Working". The sidebar is a menu on a phone. |
+| 10 | Focus and motion are mostly sound, with two exceptions | Partly fixed | The elapsed time is outside the live region. The composer removes the textarea outline and relies on the container's focus style. A screen reader run of the signed-in app has not been done. |

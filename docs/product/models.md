@@ -16,7 +16,7 @@ The admin maps a tier to a catalog entry with an environment variable on the ser
 
 The keys are `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, and `GROK_AI_API_KEY`. When none of the providers the tiers map to has a key, a development run uses fake models. On Cloud Run the service still starts, but every model call fails with a plain error that names the missing key, so a canned reply never passes for a real answer. When a key is missing for only some of those providers, the service stops at start with a plain error that names the provider and the tier. The chat service, the schedule worker, and the research service each check this when they start. If a model still cannot be opened for a chat message, the error is logged without any key and the person sees that Folio is down.
 
-The person sees the model that is running in the research progress banner. The person cannot choose it. Admin control is configuration only. No settings screen or route changes the model or the provider.
+The person sees the model that is running in the work card during a research run, on each step it shows. The person cannot choose it. Admin control is configuration only. No settings screen or route changes the model or the provider.
 
 Expected cost uses the published price of the entry that made the call. The prices come from third-party price pages and use the short-context list price. A request above the long-context threshold costs more, so the expected cost can be understated.
 
