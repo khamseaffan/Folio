@@ -11,7 +11,7 @@ Each item below exists in the code, except where an item says it is not built.
 5. The person can end a session. A session also ends after 24 hours of silence from the person and the assistant, and an account has at most two sessions.
 6. Deleting an account is immediate and cannot be restored. The usage rows, the token cap, and the stop for that email stay.
 7. Folio uses three model tiers, strong, standard, and light, that the admin maps to a model catalog of OpenAI, Anthropic, and xAI models in configuration. The person cannot choose a model and sees only the running model on the steps of the work card. The defaults are OpenAI `gpt-6.1-sol`, `gpt-6.1-terra`, and `gpt-6-luna`. The call goes through a LangChain chat model. LangGraph is the loop, and research is a graph of plan, research, and write.
-8. The person has bots, each one continuous conversation, with its own notes, abilities, schedules, an optional heartbeat, and `message_bot` handoff to the other bots. A bot is created, renamed, and deleted by a control or by the agent when told. Detail is in `docs/product/bots.md`.
+8. The person has bots, each one continuous conversation, with its own notes, abilities, and schedules, and `message_bot` handoff to the other bots. A bot is created, renamed, and deleted by a control or by the agent when told. Detail is in `docs/product/bots.md`.
 9. A message has no length limit, and a call includes the newest blocks that fit, including the latest 10 person blocks and the latest 10 assistant blocks.
 10. A reply streams, the person can stop it, and the partial reply is kept.
 11. Knowledge is English Markdown files, a bot's own profile.md and the shared profile.md are included in every model call, and a search opens at most five other files.
@@ -47,6 +47,6 @@ Nothing below exists yet.
 7. Exporting an account's data.
 8. Grouping accounts in an organization.
 9. The browser task, the send on a website with its confirmation card, and the owner screen named in the MVP items 23 and 25.
-10. A stop control on the work card, and live steps on it for handoff, heartbeat, and scheduled runs. Today only a research run writes steps and only a streaming chat reply can be stopped.
+10. A stop control on the work card, and live steps on it for handoff and scheduled runs. Today only a research run writes steps and only a streaming chat reply can be stopped.
 11. Choosing the model, by a person or a bot.
 12. Searching Google Drive by the agent. The person picks each file.

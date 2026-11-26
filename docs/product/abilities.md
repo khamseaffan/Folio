@@ -8,7 +8,7 @@ An ability has a name and a text. The agent creates it, and changes or removes i
 
 An account may have any number of abilities. The profile panel lists them for reading. Detail is in `docs/product/screens.md`.
 
-A schedule the person told the agent to run may use a remembered ability. A handoff run and an acting heartbeat run may use the bot's own abilities and the shared ones in the same way. An ability runs while the person is away only as part of a schedule, a handoff run, or an acting heartbeat run.
+A schedule the person told the agent to run may use a remembered ability. A handoff run may use the bot's own abilities and the shared ones in the same way. An ability runs while the person is away only as part of a schedule or a handoff run.
 
 A remembered ability that would submit still requires the confirmation in `docs/product/confirmations.md`.
 

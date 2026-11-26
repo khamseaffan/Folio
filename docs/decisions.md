@@ -11,7 +11,7 @@
 
 ## Interface
 
-- The product reads as a team of agents. The direction is Team: a "Your team" sidebar with a face and a status line for each bot, handoff and heartbeat cards, a serif reading card for long answers, an empty state for each bot, and a row of bot chips on a phone. The gallery of the three directions that were weighed is `docs/design/directions.html`.
+- The product reads as a team of agents. The direction is Team: a "Your team" sidebar with a face and a status line for each bot, handoff cards, a serif reading card for long answers, an empty state for each bot, and a row of bot chips on a phone. The gallery of the three directions that were weighed is `docs/design/directions.html`.
 - There are two designed themes, not one palette swapped. Light is the default, because a person who has not chosen should get the same screen on every device. Dark is a neutral graphite, so the page does not glare and the accent does not vibrate.
 - Light: paper `#faf8ff`, raised `#ffffff`, ink `#231f33`, accent violet `#5b3fd9`, with white text on the accent.
 - Dark: paper `#1b1c1f`, raised `#26272b`, ink `#dcdde0`, accent `#9aa7f0`, with `#1b1c1f` text on the accent.
@@ -24,7 +24,7 @@
 
 - A person on the allowlist creates an account by signing in. The allowlist, sign-in, and sessions are in `docs/product/access.md`.
 - Each person has a private account.
-- An account has bots. A bot is a name, a job, and one continuous conversation, with its own notes, abilities, schedules, and an optional heartbeat. Detail is in `docs/product/bots.md`.
+- An account has bots. A bot is a name, a job, and one continuous conversation, with its own notes, abilities, and schedules. Detail is in `docs/product/bots.md`.
 - The person changes product records by telling the agent in the chat. The direct controls are in `docs/product/control.md`.
 - The screens are chat, reports, files, a profile panel, integrations, and settings. Detail is in `docs/product/screens.md`.
 - A new account asks for a display name. The agent uses that name. Detail is in `docs/product/access.md`.
@@ -50,15 +50,14 @@
 - Research runs on the worker and writes one report. It is a LangGraph graph of three nodes, plan, research, and write, and each node runs on the tier that suits it: strong plans and writes, standard searches and decides, light digests pages. The model ends reading with the `finish_reading` tool. Code enforces the limits. Detail is in `docs/product/research.md`.
 - A scheduled run uses the same worker. It runs the task the person described and writes a message or a report. Detail is in `docs/product/schedules.md`.
 - The worker drives the browser. Detail is in `docs/product/browser.md`.
-- A scheduled run, a handoff run, and a heartbeat run never stop to ask a question. A scheduled run does not send email or write to Drive. It may open the web when the task needs it. A send on a website runs only after the person confirms that exact send. Detail is in `docs/product/confirmations.md`.
+- A scheduled run and a handoff run never stop to ask a question. A scheduled run does not send email or write to Drive. It may open the web when the task needs it. A send on a website runs only after the person confirms that exact send. Detail is in `docs/product/confirmations.md`.
 
 ## Bots
 
 - The `bot` table holds a bot. A thread, schedule, run, report, usage row, note, and ability carries a `bot_id`. A note or ability with no bot is shared. A bot's deletion removes its threads, schedules, own notes, and own abilities, and clears the tag on reports, runs, and usage.
 - A bot is one continuous conversation through `bot.current_thread_id`. The person does not make threads, and the app has no thread list: the sidebar lists bots, and choosing a bot opens its one conversation. A conversation goes only with its bot.
 - A handoff is a message line in each bot's conversation and a queued `handoff` run for the receiver on the existing queue. The limits are in code and are listed in `docs/product/bots.md`.
-- The heartbeat runs on the existing once-a-minute tick, after the schedules and the recovery of stuck runs, within a 40 second budget counted from the start of the tick. The check uses the light tier, and an acting run uses the standard tier.
-- A bot's chat history includes the result of every run in its conversation (schedule, handoff, heartbeat, research) and the heartbeat lines, as the bot's own words, so it knows what it already did on its own. Failure and question lines stay out. The person message being answered or retried is always the last block, so a result written after it is shown just before it and no prompt ends with an assistant block (on Anthropic that would be a prefill).
+- A bot's chat history includes the result of every run in its conversation (schedule, handoff, research), as the bot's own words, so it knows what it already did on its own. Failure and question lines stay out. The person message being answered or retried is always the last block, so a result written after it is shown just before it and no prompt ends with an assistant block (on Anthropic that would be a prefill).
 - An account's handoffs are bounded as a whole as well as per bot, because every account shares one run queue: at most 8 handoff runs queued or working, and at most 60 created in an hour.
 - Privacy between bots is enforced by the queries that read notes and abilities, not by the model.
 - The migrations hold only the final table definitions. No compatibility code for an older shape exists.
@@ -77,12 +76,12 @@ A scheduled run has operations that cannot be undone: `delete_knowledge`, `delet
 
 Whether to withhold the destructive operations from runs is for the person to decide. Today the rule is narrow and covers the two kinds of run no person starts:
 
-- A `handoff` run and a `heartbeat` run are not offered, and are refused as unknown, `delete_profile`, `delete_knowledge`, `delete_ability`, `share_note`, `make_note_private`, `share_ability`, and `make_ability_private`.
+- A `handoff` run is not offered, and are refused as unknown, `delete_profile`, `delete_knowledge`, `delete_ability`, `share_note`, `make_note_private`, `share_ability`, and `make_ability_private`.
 - In those runs `write_knowledge`, `append_knowledge`, `edit_knowledge`, and `write_ability` change only the bot's own notes and abilities. A shared write, or a change to a shared note or ability, is refused. Shared notes can still be read.
 - A scheduled run keeps every operation: the person set its task in the chat.
-- The prompts say it too: the handoff rule says never to copy the bot's own notes into a message to another bot unless the person asked, a received message is shown between begin and end markers on one JSON line in the run and in later turns, and a heartbeat task says it came from an automatic check over text that can include web pages and other bots' messages.
+- The prompts say it too: the handoff rule says never to copy the bot's own notes into a message to another bot unless the person asked, a received message is shown between begin and end markers on one JSON line in the run and in later turns.
 
-To revert it, set `LIMIT_AUTONOMOUS_RUNS = False` in `backend/app/operations.py`. Handoff and heartbeat runs then get exactly what a scheduled run gets. The prompt wording stays.
+To revert it, set `LIMIT_AUTONOMOUS_RUNS = False` in `backend/app/operations.py`. Handoff runs then get exactly what a scheduled run gets. The prompt wording stays.
 
 ## Inputs
 
@@ -102,7 +101,7 @@ To revert it, set `LIMIT_AUTONOMOUS_RUNS = False` in `backend/app/operations.py`
 - A file is visible after the bytes are stored and the database row commits. Upload and task-file bytes are counted per account. The model reads the opened file. A file that fits is sent whole. A file that does not fit is read in successive parts in that same run. Folio keeps no embedding index. Detail is in `docs/product/files.md`.
 - A report's question, its text, how the run stopped, its source list, and its ready status commit together.
 - Memory rows commit with the chat turn that created them.
-- A schedule, a handoff run, and a heartbeat run are tagged with their bot, and the usage of each counts toward the one account cap.
+- A schedule and a handoff run are tagged with their bot, and the usage of each counts toward the one account cap.
 
 ## Security
 
@@ -135,7 +134,7 @@ Folio has five stages plus a deployment pipeline. Each stage below states what i
 - Stage 3 is files and memory.
 - Stage 4 is research and schedules. These are the first jobs on the queue.
 - Stage 5 is one Drive copy, dictation, token totals, and the public page. The browser task and the send on a website are not built (`docs/product/browser.md`).
-- Bots, handoff, the heartbeat, and the model tiers follow the five stages. They are described in `docs/product/bots.md` and `docs/product/models.md`.
+- Bots, handoff, and the model tiers follow the five stages. They are described in `docs/product/bots.md` and `docs/product/models.md`.
 - No further stage is planned.
 
 ## Hand-in

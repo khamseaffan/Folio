@@ -221,15 +221,15 @@
       },
       {
         id: "bot", name: "bot", x: 24, y: 420, pk: "id", group: "Conversation",
-        blurb: "A member of the person's team: a name, a job, one continuous conversation, and an optional heartbeat. Deleting it deletes its threads, schedules, own notes, and own abilities, and clears the tag on its runs, reports, and usage. The last bot of an account cannot be deleted.",
-        indexes: "Unique on id and account_id. Unique on account_id and lower(name). Index on account_id and created_at. Index on heartbeat_next_at where a heartbeat is set.",
+        blurb: "A member of the person's team: a name, a job, and one continuous conversation. Deleting it deletes its threads, schedules, own notes, and own abilities, and clears the tag on its runs, reports, and usage. The last bot of an account cannot be deleted.",
+        indexes: "Unique on id and account_id. Unique on account_id and lower(name). Index on account_id and created_at.",
         attrs: [
           attr("id", "uuid", "yes", "PK"),
           attr("account_id", "uuid", "yes", "FK"),
           attr("name", "text", "yes", "", "1 to 40 characters, unique in the account when case is ignored."),
           attr("job", "text", "yes", "", "At most 2,000 characters. May be empty."),
-          attr("heartbeat_every_minutes", "integer", "no", "", "Null means the heartbeat is off. 30, 60, 180, 360, 720, or 1440."),
-          attr("heartbeat_next_at", "timestamptz", "no", "", "When the tick next wakes this bot."),
+          attr("heartbeat_every_minutes", "integer", "no", "", "Not used."),
+          attr("heartbeat_next_at", "timestamptz", "no", "", "Not used."),
           attr("current_thread_id", "uuid", "no", "FK", "The bot's one continuous conversation. Cleared when that thread is deleted."),
           attr("created_at", "timestamptz", "yes")
         ]
@@ -249,7 +249,7 @@
       },
       {
         id: "message", name: "message", x: 490, y: 148, pk: "id", group: "Conversation",
-        blurb: "One Enter from the person, or one reply from the assistant. A run may also leave a question, a result, or a failure line. A handoff and a heartbeat wake are plain lines. A research plan card is a message of its own kind, with the plan as plain text.",
+        blurb: "One Enter from the person, or one reply from the assistant. A run may also leave a question, a result, or a failure line. A handoff is a plain line. A research plan card is a message of its own kind, with the plan as plain text.",
         indexes: "Unique on id and account_id. Index on thread_id and created_at. One question, one result, and one failure message per run.",
         attrs: [
           attr("id", "uuid", "yes", "PK"),
@@ -257,7 +257,7 @@
           attr("thread_id", "uuid", "yes", "FK"),
           attr("run_id", "uuid", "no", "FK", "Set when this block belongs to a run."),
           attr("role", "text", "yes", "", "person or assistant."),
-          attr("kind", "text", "yes", "", "chat, question, result, failure, handoff_in, handoff_out, heartbeat, or plan_card."),
+          attr("kind", "text", "yes", "", "chat, question, result, failure, handoff_in, handoff_out, or plan_card."),
           attr("peer_name", "text", "no", "", "The other bot's name at the time of a handoff line, so it survives a rename or a delete."),
           attr("body", "text", "yes", "", "No length limit."),
           attr("created_at", "timestamptz", "yes")
@@ -282,7 +282,7 @@
       {
         id: "run", name: "run", x: 730, y: 212, pk: "id", group: "Work",
         blurb: "The job. Its id is the job id. delivered_at is set in the same transaction as the one result, so a second delivery writes nothing.",
-        indexes: "Unique on id and account_id. Index on status where queued. Index on bot_id. One queued, working, or waiting run per schedule. Partial indexes on bot_id and created_at for handoff and heartbeat runs.",
+        indexes: "Unique on id and account_id. Index on status where queued. Index on bot_id. One queued, working, or waiting run per schedule. A partial index on bot_id and created_at for handoff runs.",
         attrs: [
           attr("id", "uuid", "yes", "PK", "Also the queue job id."),
           attr("account_id", "uuid", "yes", "FK"),
@@ -291,7 +291,7 @@
           attr("bot_id", "uuid", "no", "FK", "The bot the run belongs to. Cleared when the bot is deleted."),
           attr("from_bot_id", "uuid", "no", "FK", "The bot that handed the run over. Cleared when that bot is deleted."),
           attr("depth", "integer", "yes", "", "Default 0. The number of handoffs the run came through."),
-          attr("kind", "text", "yes", "", "research, schedule, browser, web, handoff, or heartbeat."),
+          attr("kind", "text", "yes", "", "research, schedule, browser, web, or handoff."),
           attr("status", "text", "yes", "", "queued, working, waiting, ready, failed, cancelled, or dead."),
           attr("task", "text", "yes"),
           attr("plan", "text", "no", "", "The confirmed plan of a research run."),
@@ -323,7 +323,7 @@
           attr("message_id", "uuid", "no", "FK", "The assistant message, when the call is a chat turn."),
           attr("run_id", "uuid", "no", "FK"),
           attr("bot_id", "uuid", "no", "FK", "The bot whose call this is. Cleared when the bot is deleted."),
-          attr("operation", "text", "yes", "", "chat, research, schedule, transcription, browser, or heartbeat.")
+          attr("operation", "text", "yes", "", "chat, research, schedule, transcription, or browser.")
         ]
       },
       {

@@ -10,7 +10,7 @@ Knowledge files and abilities are separate tables. Deleting the profile removes 
 
 A research run's activity is its own table, `run_activity`. It has one row for each search or page read of the run. Deleting the run deletes its rows.
 
-A queued run is its own row in `run`, of kind research, schedule, web, handoff, or heartbeat. Its id is the job id. A handoff run records the sending bot in `from_bot_id` and its chain depth in `depth`. The report or the message it writes points at that run. A second delivery cannot write a second result.
+A queued run is its own row in `run`, of kind research, schedule, web, or handoff. Its id is the job id. A handoff run records the sending bot in `from_bot_id` and its chain depth in `depth`. The report or the message it writes points at that run. A second delivery cannot write a second result.
 
 A usage record is its own table, one row per model call. The row points at the chat turn or the run that caused it. The row keeps the email. Deleting the account clears the account id and leaves the row. Deleting a thread, a message, or a run leaves the account id set. The cap for that email is the sum of these rows. The token cap and the stop are one row for that email. Deleting the account leaves that row. A new account for that email keeps the cap and the stop.
 

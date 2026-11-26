@@ -12,7 +12,7 @@ A queued run retries a dead provider three times after the first attempt. A stop
 
 A scheduled run is tried up to four times, and each try adds one to `attempt_count`. After the fourth failure the run is marked `dead`, the thread shows "A scheduled run failed.", and the failure is logged with the run id. The dead run stays in the `run` table with its task and attempt count. That table is the dead letter record.
 
-A handoff run that fails the same way shows "A message from another bot could not be answered." in the receiving bot's conversation. A run a heartbeat started shows "A task this bot started on its own could not be finished." A failed heartbeat check writes nothing and is tried again at the next wake.
+A handoff run that fails the same way shows "A message from another bot could not be answered." in the receiving bot's conversation.
 
 A run that fails because the account is stopped or at its limit is marked `cancelled` and is not tried again. A run whose thread was deleted is cancelled, or finishes with no message when the thread goes during the run.
 

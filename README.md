@@ -11,7 +11,7 @@ The agent is built for this project: its own chat loop, tools, memory, and limit
 
 ## What it does
 
-- **Bots.** A team of bots, each with a name, a job, and one continuous conversation. The sidebar is "Your team", with a face and a status line for each bot. A bot has its own notes and abilities and the account shares some. A bot can message another bot, and can wake on a heartbeat to do work on its own. Handoffs and heartbeat wakes show as cards in the conversation. Work a bot starts on its own cannot delete or share notes, and the bot sees its own results in later turns.
+- **Bots.** A team of bots, each with a name, a job, and one continuous conversation. The sidebar is "Your team", with a face and a status line for each bot. A bot has its own notes and abilities and the account shares some. A bot can message another bot to pass work on, and a bot works while you are away through schedules and handoffs. A handoff shows as a card in the conversation. Work a bot starts on its own cannot delete or share notes, and the bot sees its own results in later turns.
 - **Chat.** One continuous conversation per bot, replies that stream as they are written, a stop button, and no limit on message length. A long answer is a serif reading card.
 - **Deep research.** Ask for a report. The agent shows its plan as a card with a few questions, you confirm it, and a graph of three steps, plan, research, and write, searches the web, opens up to 20 pages in its own browser, and writes a report with a numbered source list. A work card above the message box shows which bot is working, who asked, the current step, up to four earlier steps, and the time.
 - **Reports.** A Reports screen lists each report and opens it on a reading page with linked citations and an outline. A report downloads as Markdown, PDF, or DOCX, and you can save it to a Folio folder in your Google Drive, where the DOCX opens as a Google Doc. A Delete button removes a report after you confirm.
@@ -36,7 +36,6 @@ The agent is built for this project: its own chat loop, tools, memory, and limit
 | Voice input | Live |
 | Report export: download as PDF and DOCX | Live |
 | The research plan as a card to edit and confirm (A2UI) | Built and tested with fake models. Not yet tried live. |
-| The heartbeat | Built and tested with fake models. Not yet tried live. |
 | The Reports screen with the Download menu, outline, and Delete | Built and tested. Not yet tried live. |
 | The Light, Dark, and System switch in Settings | Built and tested. Not yet tried live. |
 | Delete buttons for reports and files | Built and tested. Not yet tried live. |
@@ -44,7 +43,7 @@ The agent is built for this project: its own chat loop, tools, memory, and limit
 | Saving a report to Drive | Built and tested with fakes. Not yet tried live. |
 | Web access for scheduled tasks | Built and tested. Not yet tried live. |
 | Anthropic and Grok models | In the catalog. Not yet run against the real APIs. |
-| Confirmed website sends, choosing the model, alerts, a stop control and live steps for handoff and heartbeat runs, agent search of Drive | Not built |
+| Confirmed website sends, choosing the model, alerts, a stop control and live steps for handoff and scheduled runs, agent search of Drive | Not built |
 
 The full requirement list is in [docs/product/mvp-mlp.md](docs/product/mvp-mlp.md).
 
@@ -58,7 +57,7 @@ flowchart LR
   api --> bucket[("Cloud Storage<br/>files")]
   api --> tasks["Cloud Tasks"]
   clock["Cloud Scheduler<br/>every minute"] --> worker
-  tasks --> worker["Worker<br/>schedules, handoffs, heartbeats"]
+  tasks --> worker["Worker<br/>schedules and handoffs"]
   tasks --> research["Research service<br/>with Chrome"]
   worker --> sql
   research --> sql
@@ -67,7 +66,7 @@ flowchart LR
   research --> model
 ```
 
-A short chat is answered on the request. Research, scheduled runs, handoffs, and heartbeat work go on a queue, and a service picks them up, so a half-hour report does not hold a connection open. The plan card is a message of its own kind, stored in the `plan_card` table. A report saved to Drive and a Drive import go from the API to Google with the narrow `drive.file` permission. The database is on a private address and only the services reach it. [docs/architecture.md](docs/architecture.md) has the full diagram.
+A short chat is answered on the request. Research, scheduled runs, and handoffs go on a queue, and a service picks them up, so a half-hour report does not hold a connection open. The plan card is a message of its own kind, stored in the `plan_card` table. A report saved to Drive and a Drive import go from the API to Google with the narrow `drive.file` permission. The database is on a private address and only the services reach it. [docs/architecture.md](docs/architecture.md) has the full diagram.
 
 ## Repository
 

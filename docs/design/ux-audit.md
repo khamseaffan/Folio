@@ -79,7 +79,7 @@ The banner is a `--accent-wash` bar with a 3 px accent edge. It carries no step 
 At 1440 px the first screen is a headline, a lead, a Google button, an email form and a sample report on the right. On a phone the sample report is hidden (`.landing-sample` is `display: none` below 900 px), so the first screen is text and a form with no picture of the product.
 
 - The page below the fold is 3,352 px tall on a phone. It is nine text cards of equal weight, then two paragraphs, with no screenshot, no diagram and no sign of a bot.
-- The headline says "a team of bots" but nothing shows a bot, a handoff or a heartbeat.
+- The headline says "a team of bots" but nothing shows a bot or a handoff.
 - Small text is 14.1 to 14.7 px (`.fine`, `.landing-foot`, `.divider`). The headline is 33.6 px on a phone, which is fine.
 - The dark landing page is the same navy slab as the app, so it looks heavier than the product warrants.
 - With no backend running, the page shows a red "This could not be completed." notice above the button. That is an artifact of the local setup, but it shows the notice sits between the lead and the first action, which pushes the button down.
@@ -88,7 +88,7 @@ At 1440 px the first screen is a headline, a lead, a Google button, an email for
 
 The brief for the redesign is a team of agents. The screens show a list of names.
 
-- The sidebar lists bots as plain text with one pulsing dot for "working". There is no avatar, no role line, no status in words, no hint that a bot is on a heartbeat or asleep.
+- The sidebar lists bots as plain text with one pulsing dot for "working". There is no avatar, no role line, no status in words, no hint of what a bot is doing.
 - A handoff shows as a quoted grey block, "Message from Folio", in the same weight as body text. Who sent it and who it is for are not visible at a glance.
 - When a report finishes, the answer ends with a plain sentence, "Your report ... is ready. Open Reports to read or download it." It is not a card and not a link, and the PDF, DOCX and Drive actions exist only inside the Reports page.
 - Five utility links (Reports, Files, Profile, Integrations, Settings) have the same weight as the bots, and they take the lower third of the sidebar.
@@ -126,7 +126,7 @@ Below 900 px the sidebar is a menu that replaces the page (`.desk[data-rail="ope
 
 **Signed-in shell.** A 17 rem sidebar, a 56 px header and a 44 rem reading column. The column width and line height are good. The sidebar is the weakest part: findings 1, 5 and 9.
 
-**Message list.** The person's message is a bordered bubble on `--wash` (1.09 to 1 on paper, so it is the hairline that draws it). The bot's reply is unframed full-width text, which is right for long answers. Handoff and heartbeat lines share one `event-line` style (a 2 px left rule, 0.92 rem text) so a handoff, a heartbeat wake and a quoted request all look alike.
+**Message list.** The person's message is a bordered bubble on `--wash` (1.09 to 1 on paper, so it is the hairline that draws it). The bot's reply is unframed full-width text, which is right for long answers. Handoff lines use one `event-line` style (a 2 px left rule, 0.92 rem text) so a handoff and a quoted request look alike.
 
 **Composer.** A 12 px radius container with an attach button, a voice button and Send. Good touch targets (44 px). Edge contrast: finding 6.
 
@@ -159,11 +159,11 @@ Each finding above is mapped to the product as it is on `main`. Fixed means the 
 |---|---------|--------|----------------------|
 | 1 | The dark theme is flat, glaring and saturated | Fixed | A graphite dark palette: paper `#1b1c1f`, raised `#26272b`, a darker wash `#151618`, ink `#dcdde0` and a softer periwinkle accent `#9aa7f0`. The light and dark themes are two designed token sets, not one swap. |
 | 2 | There is no theme control, and no light default | Fixed | Settings has an Appearance section with Light, Dark and System. Light is the default, the choice is stored in the browser, and the device setting applies only for System. A script in the page head sets the theme before the first paint. |
-| 3 | The work banner says almost nothing | Partly fixed | A work card shows which bot works, who asked, the current step, up to four earlier steps that can be hidden, and the elapsed time, which is outside the live region. Open: it has no stop control, no progress figure, and no link to the bot. Handoff, heartbeat and scheduled runs show no live steps, because only research writes them. |
+| 3 | The work banner says almost nothing | Partly fixed | A work card shows which bot works, who asked, the current step, up to four earlier steps that can be hidden, and the elapsed time, which is outside the live region. Open: it has no stop control, no progress figure, and no link to the bot. Handoff and scheduled runs show no live steps, because only research writes them. |
 | 4 | The landing page asks for a sign-in before it shows the product | Fixed | The page has the sign-in and then an example team of three bots with a handoff, and an example report with numbered sources. |
-| 5 | The bots do not read as a team | Partly fixed | The sidebar is "Your team", with a face and a status line for each bot ("Working", "Ready", or when it wakes). A handoff and a heartbeat wake are cards with the bots' faces. Open: the end of a research answer is the plain sentence that the report is ready, not a card with the export actions, and no screen shows every bot's running work together. |
+| 5 | The bots do not read as a team | Partly fixed | The sidebar is "Your team", with a face and a status line for each bot ("Working" or "Ready"). A handoff is a card with the bots' faces. Open: the end of a research answer is the plain sentence that the report is ready, not a card with the export actions, and no screen shows every bot's running work together. |
 | 6 | Inputs and panel edges are too faint | Fixed | An `--edge` token for the edges of inputs and controls, separate from the hairline `--line` token. |
-| 7 | The empty state is the same for every bot | Fixed | An empty conversation shows the bot's face, its name, its job, and whether its heartbeat is on. A bot with no job says so. |
+| 7 | The empty state is the same for every bot | Fixed | An empty conversation shows the bot's face, its name, and its job. A bot with no job says so. |
 | 8 | The type and radius scales have drifted | Partly fixed | Type, radius and spacing tokens exist and most rules use them. A few size and radius values are written out in `globals.css`, and the file is one stylesheet. |
 | 9 | Phone navigation takes over the whole page | Fixed | A row of bot chips sits above the conversation on a phone. One tap switches bot and a working bot shows "Working". The sidebar is a menu on a phone. |
 | 10 | Focus and motion are mostly sound, with two exceptions | Partly fixed | The elapsed time is outside the live region. The composer removes the textarea outline and relies on the container's focus style. A screen reader run of the signed-in app has not been done. |

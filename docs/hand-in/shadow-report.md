@@ -4,7 +4,7 @@ A short copy of the hand-in report (`report.md`), in the order of the assignment
 
 Live site: https://folio.khamseaffan.com (invite only). Date: 2026-11-25.
 
-Sign-in, chat, research, bots in the sidebar, a handoff between two bots, the Team design with its graphite dark palette, voice input, uploading and downloading a file, the model reading uploaded files, and downloading a report as PDF and DOCX are checked on the live site. The heartbeat, the research plan card, the new Reports screen layout and menus, the delete buttons, the theme switch, schedules made by a bot, and the Anthropic and xAI tiers are built and tested with fakes, and are not yet tried live. Google Drive (import and save) is built and tested with fakes but blocked on the Google console setup: it cannot connect until three Google values are set in production, so it is not verified. `report.md` lists each check in Appendix A.
+Sign-in, chat, research, bots in the sidebar, a handoff between two bots, the Team design with its graphite dark palette, voice input, uploading and downloading a file, the model reading uploaded files, and downloading a report as PDF and DOCX are checked on the live site. The research plan card, the new Reports screen layout and menus, the delete buttons, the theme switch, schedules made by a bot, and the Anthropic and xAI tiers are built and tested with fakes, and are not yet tried live. Google Drive (import and save) is built and tested with fakes but blocked on the Google console setup: it cannot connect until three Google values are set in production, so it is not verified. `report.md` lists each check in Appendix A.
 
 ## Service overview
 
@@ -22,7 +22,7 @@ Folio is a private assistant for one person.
 - A bot sends text to another bot with `message_bot`. The other bot answers in its own conversation.
 - A chain is at most 3 deep. A run sends at most 5. A bot receives at most 20 an hour. An account has at most 8 waiting at once and 60 sent an hour.
 - A message from a bot is never your approval.
-- A bot can wake on its own, when you turn on its heartbeat. A cheap check chooses to sleep or to act. A bot has at most 6 acting wakes in 24 hours.
+- A bot works while you are away through schedules and handoffs.
 
 **Model**
 
@@ -32,8 +32,8 @@ Folio is a private assistant for one person.
 **The interface**
 
 - The product reads as a team. The sidebar is "Your team", with a face and a status line for each bot, and a phone shows the bots as chips above the conversation.
-- A handoff and a heartbeat wake are cards. A long answer is a serif reading card. An empty conversation shows the bot's face, name and job.
-- A work card shows what a running bot is doing. Only research writes steps. A handoff, heartbeat or scheduled run shows no steps and has no stop control. The Stop button reaches only a streaming reply, and a research run is cancelled by telling the bot.
+- A handoff is a card. A long answer is a serif reading card. An empty conversation shows the bot's face, name and job.
+- A work card shows what a running bot is doing. Only research writes steps. A handoff or scheduled run shows no steps and has no stop control. The Stop button reaches only a streaming reply, and a research run is cancelled by telling the bot.
 - There are two designed themes, Light and Dark, with a graphite dark palette. Settings has a Light, Dark or System choice. Light is the default and the choice stays in the browser.
 - The Reports screen is a list and a reading page, with a Download menu (Markdown, PDF, DOCX), Save to Drive and a Delete button that asks first. A delete never touches a copy in Drive.
 
@@ -100,7 +100,7 @@ You use a website. Longer work runs in the background.
 | Piece | Choice |
 | --- | --- |
 | Website | Next.js on Vercel |
-| API and worker | Python 3.13, FastAPI, on Cloud Run. The worker runs schedules, handoffs, and heartbeats. |
+| API and worker | Python 3.13, FastAPI, on Cloud Run. The worker runs schedules and handoffs. |
 | Research service | The same code plus Chrome, on Cloud Run, one run per instance |
 | Account record | PostgreSQL 18 on Cloud SQL |
 | Files | Cloud Storage, one folder per person |
@@ -114,7 +114,7 @@ You use a website. Longer work runs in the background.
 **How a request moves**
 
 - A short chat is answered on the API request.
-- Research, a scheduled run, a handoff, and a heartbeat run go on a queue. A worker or the research service picks them up.
+- Research, a scheduled run, and a handoff go on a queue. A worker or the research service picks them up.
 - A failed run is tried four times in all. The run is then marked dead in the database, and the thread shows one line.
 - Google Drive is the first integration. It is one file you pick. Folio keeps a private copy from that moment. A later integration is another row, with its own secret and tools.
 
@@ -146,8 +146,8 @@ The assignment asks for two features of my own. Folio has three.
 
 **3. A team of bots**
 
-- Handoff and the heartbeat, as in the service overview.
-- A run that no person started (a schedule, a handoff, a heartbeat) never stops to ask a question. A handoff run and a heartbeat run cannot delete or share notes or abilities.
+- Handoff, as in the service overview.
+- A run that no person started (a schedule or a handoff) never stops to ask a question. A handoff run cannot delete or share notes or abilities.
 
 **Beyond the assignment**
 
@@ -167,7 +167,7 @@ Not built, and not required by the assignment. One email stays one private accou
 
 - A send on a website with a confirmation card. The design is in `docs/product/confirmations.md`.
 - A choice of model for a person or a bot, and a screen to map tiers.
-- A stop control on the work card, and live steps for handoff, heartbeat and scheduled runs.
+- A stop control on the work card, and live steps for handoff and scheduled runs.
 - Searching Google Drive by the agent.
 - Bots that create bots, and sharing a bot between people.
 - Search across old threads, and editing a message you already sent.
@@ -187,7 +187,7 @@ Not built, and not required by the assignment. One email stays one private accou
 
 A change reaches the main branch through a pull request. GitHub Actions runs Ruff and pytest against a real PostgreSQL, lint, type check and build for the website, Terraform format and validate, a Docker build, and a Chrome test job. The same checks run before a commit. The main branch is protected. A merge deploys by itself.
 
-1,344 backend tests pass, and 17 are skipped locally because they need Chrome (1,361 in all). The website has lint, a type check, a build, and 31 unit tests of message parsing and the plan card check. It has no screen tests and no end to end tests.
+1,296 backend tests pass, and 17 are skipped locally because they need Chrome (1,313 in all). The website has lint, a type check, a build, and 32 unit tests of message parsing and the plan card check. It has no screen tests and no end to end tests.
 
 **Checks I do not leave to the model**
 
@@ -198,14 +198,13 @@ A change reaches the main branch through a pull request. GitHub Actions runs Ruf
 - A schedule does not start a second copy of itself while the first is still going.
 - A handoff chain deeper than 3 is refused, and the other caps on count and rate are enforced in code.
 - A bot does not get another bot's own notes.
-- A heartbeat wake is skipped while the bot has a run, and an acting wake is capped at 6 a day.
 - A tier mapped to a model outside the catalog stops the service at start.
 - Deleting a bot deletes its threads, schedules, and own notes. Deleting an account deletes that person's bots, threads, files, and reports, and leaves the usage rows.
 - A call with no usage figure is stored as missing, not as zero.
 
 **Not yet checked on the live site**
 
-Heartbeat, the research plan card, the new Reports screen layout and menus, the delete buttons, the theme switch, a schedule made by a bot, the Anthropic and xAI tiers, and Google Drive import and save (blocked until three Google values are set in production).
+The research plan card, the new Reports screen layout and menus, the delete buttons, the theme switch, a schedule made by a bot, the Anthropic and xAI tiers, and Google Drive import and save (blocked until three Google values are set in production).
 
 ## Monitoring and logging
 
@@ -217,7 +216,7 @@ Heartbeat, the research plan card, the new Reports screen layout and menus, the 
 
 **Usage**
 
-- One row per model call, search, and transcription: when, which operation, which provider and model, token counts, and the expected cost. A heartbeat check is a row with the operation `heartbeat`.
+- One row per model call, search, and transcription: when, which operation, which provider and model, token counts, and the expected cost.
 - That is how I watch the bill and raise one account's limit.
 - No separate analytics product. The request log, the run, and the usage row are enough.
 
@@ -286,7 +285,7 @@ Five questions for a service of about 25 people, with room for a few hundred. Th
 In place:
 
 - Chat is answered on the request. Research and every other run use a queue.
-- The same job delivered twice writes one result. A handoff or a heartbeat run is its own row, and its id is the job id.
+- The same job delivered twice writes one result. A handoff run is its own row, and its id is the job id.
 - A failed run is tried four times in all. The person then sees one line, and the run is marked dead.
 - A run stuck as working for 90 minutes, or queued for 30, is marked dead by a later tick.
 - A report is saved as one set: the question, the writing, how it stopped, and the sources.
@@ -296,7 +295,6 @@ To watch:
 
 - A database outage is a wait. It is not one of the four tries.
 - A schedule moves its next time in the same save that starts the run. A second delivery of that fire does nothing.
-- A heartbeat tick stops starting wakes after 40 seconds, and the bots it did not reach stay due for the next tick.
 
 **Consistency. Two records of the same thing agree.**
 
@@ -338,7 +336,7 @@ In place:
 - An email stops at 10 million tokens unless that cap is raised, across all its bots.
 - A reply opens at most five notes. A large file is read in parts.
 - At most two sessions. Only an allowed email can join. At most 20 bots per account.
-- Bots are capped by depth, count, and rate, and a heartbeat by 6 acting wakes a day. One account cannot fill the run queue.
+- Bots are capped by depth, count, and rate. One account cannot fill the run queue.
 
 To watch:
 
@@ -358,7 +356,7 @@ In place:
 
 To watch:
 
-- Page text, a bot's message, and a heartbeat's view of a conversation can carry instructions. The labels, the proxy, the digest call with no tools, and the caps limit the damage, and I cannot prove a model never follows one.
+- Page text, and a bot's message can carry instructions. The labels, the proxy, the digest call with no tools, and the caps limit the damage, and I cannot prove a model never follows one.
 - The three model keys sit in three services.
 - A Drive import holds up to 50 MB in memory.
 - Nobody else has tested the service.

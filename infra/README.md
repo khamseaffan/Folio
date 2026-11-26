@@ -14,11 +14,11 @@ Read the plan before applying. CI only runs `terraform fmt -check` and `terrafor
 
 ## Schedules
 
-Three things run schedules, handoffs, and heartbeats. All of them are in `worker.tf`.
+Three things run schedules and handoffs. All of them are in `worker.tf`.
 
 - `folio-worker` is a second Cloud Run service. It uses the same image as the API but starts `app.worker:app`. It is not public. Only the `folio-invoker` account may call it. A call can last up to 30 minutes.
-- `folio-runs` is a Cloud Tasks queue. The worker and the API put one task on it for each schedule, handoff, or heartbeat run. It tries a task up to 4 times and runs at most 3 at once.
-- `folio-tick` is a Cloud Scheduler job. It calls the worker's `/tick` route every minute. The tick fires due schedules, frees stuck runs, puts unqueued runs on the queue, and wakes due bots.
+- `folio-runs` is a Cloud Tasks queue. The worker and the API put one task on it for each schedule or handoff run. It tries a task up to 4 times and runs at most 3 at once.
+- `folio-tick` is a Cloud Scheduler job. It calls the worker's `/tick` route every minute. The tick fires due schedules, frees stuck runs, and puts unqueued runs on the queue.
 
 `folio-invoker` is the account that Cloud Tasks and Cloud Scheduler call the worker as. It can do one thing: call the worker. The worker's own account, `folio-worker`, has the same secrets as the API, may put tasks on the queue, and may act as the invoker.
 
@@ -133,8 +133,8 @@ Nothing in `infra/` is specific to bots. The migration job runs `python -m app.m
 
 A deploy is a merge to `main`. The workflow runs the migration job and then deploys the worker, the API, and the research service, in that order. Keep that order.
 
-1. **Worker before API.** The API queues `handoff` runs, so a worker that runs them must be live first. An old worker would run a handoff without the "not from the person" label. While the worker rolls out, a new instance's tick can queue a `heartbeat` or `handoff` run that an old instance, still draining, picks up and runs without the rule. That ends when the old instances stop.
-2. **The tick.** The heartbeat check has no timeout of its own on the light model client. The tick stops starting new wakes 40 seconds after the tick itself started, so the schedules and the recovery count toward the 40 seconds. The `folio-tick` job in `worker.tf` has `attempt_deadline = "120s"`, the 40 second budget plus one slow call.
+1. **Worker before API.** The API queues `handoff` runs, so a worker that runs them must be live first. An old worker would run a handoff without the "not from the person" label. While the worker rolls out, a new instance's tick can queue a `handoff` run that an old instance, still draining, picks up and runs without the rule. That ends when the old instances stop.
+2. **The tick.** The `folio-tick` job in `worker.tf` has `attempt_deadline = "120s"`. The tick fires the due schedules, frees stuck runs, and puts unqueued runs on the queue, and each of those takes a short database call and a queue call.
 3. **Locks.** A migration that changes a constraint on `message`, `run`, or `usage` takes brief table locks. That is fine at the current size.
 
 The state holds the generated database password. Keep the bucket private.

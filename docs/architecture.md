@@ -32,7 +32,7 @@ flowchart LR
   api -->|"handoff runs"| runs
   api -->|"research runs"| researchq
   scheduler -->|"every minute"| worker
-  worker -->|"schedule, handoff and heartbeat runs"| runs
+  worker -->|"schedule and handoff runs"| runs
   worker -->|"research runs"| researchq
   runs -->|"deliver, retry"| worker
   researchq -->|"deliver, retry"| research
@@ -46,7 +46,7 @@ flowchart LR
 ```
 
 - Chat returns on the API request.
-- Three services put runs on Cloud Tasks. The API puts handoff runs on `folio-runs` and research runs on `folio-research`. The worker puts the runs that the tick starts (schedules, heartbeat acts, recovered runs) and the handoffs that a run sends on `folio-runs`, and research runs on `folio-research`. The research service takes its runs from `folio-research`. Each queue tries a task up to four times and runs at most three at once.
+- Three services put runs on Cloud Tasks. The API puts handoff runs on `folio-runs` and research runs on `folio-research`. The worker puts the runs that the tick starts (schedules and recovered runs) and the handoffs that a run sends on `folio-runs`, and research runs on `folio-research`. The research service takes its runs from `folio-research`. Each queue tries a task up to four times and runs at most three at once.
 - A dead provider is retried three times after the first attempt. The failed run then stays in the `run` table with its status and attempt count. Cloud Tasks has no dead letter queue.
 - A scheduled run reads the public web with a plain request through the proxy. A research run reads it with Chrome in the research service.
 - A file prefix belongs to one account. The platform holds the model keys.
@@ -87,14 +87,14 @@ flowchart LR
 - The `bot` table holds the account's bots. A thread, schedule, run, report, usage row, note, and ability carries `bot_id`, and a row with no bot in the notes and abilities is shared. A foreign key on `(bot_id, account_id)` keeps a bot's rows in its account.
 - A bot is one continuous conversation. `bot.current_thread_id` points at it, and it is the bot's only thread. `GET /threads` lists those threads, one per bot.
 - A handoff is two message rows, one in each conversation, and a `handoff` run for the receiving bot put on the existing run queue. The worker runs it as it runs a schedule. A send holds the account row and then both bot rows, so the per-bot and account-wide counts (at most 8 open, 60 an hour) are exact.
-- The heartbeat is on the existing every-minute tick. The tick fires due schedules, frees stuck runs, requeues unqueued runs, and then wakes due bots one at a time until 40 seconds after the tick started. A wake is a light-tier call. An act is a `heartbeat` run on the queue.
-- A run's kind decides its tools. A `handoff` or `heartbeat` run is not offered the operations that delete or share, and writes only its bot's own notes and abilities (`LIMIT_AUTONOMOUS_RUNS` in `operations.py`). A schedule run has every operation a run has.
-- A chat turn's history holds the chat lines, the handoff lines, the `result` and `heartbeat` lines, and the plan card lines (shown as their plain text), within the same token budget.
+- The every-minute tick fires due schedules, frees stuck runs, and requeues unqueued runs.
+- A run's kind decides its tools. A `handoff` run is not offered the operations that delete or share, and writes only its bot's own notes and abilities (`LIMIT_AUTONOMOUS_RUNS` in `operations.py`). A schedule run has every operation a run has.
+- A chat turn's history holds the chat lines, the handoff lines, the `result` lines, and the plan card lines (shown as their plain text), within the same token budget.
 
 ## The interface
 
 - The website is the Next.js app. It calls `/api/*` only. The theme is a per-browser choice stored under the key `folio-theme` (`light`, `dark`, or `system`). A script in the page head sets `data-theme` on the page before the first paint, and the colour tokens for both themes are in `frontend/app/globals.css`. Light is the default, and the device setting is read only for `system`. The API never sees the theme.
-- The work card polls `GET /threads/{id}/activity` every 5 seconds. The route returns whether a run is in flight in that thread, its kind, when it started, and the `run_activity` lines of that run. Only a research run writes `run_activity` rows, so a handoff, heartbeat, or scheduled run has a card with no steps. `POST /threads/{id}/stop` stops a reply that is streaming on a request and does not reach a queued run.
+- The work card polls `GET /threads/{id}/activity` every 5 seconds. The route returns whether a run is in flight in that thread, its kind, when it started, and the `run_activity` lines of that run. Only a research run writes `run_activity` rows, so a handoff or scheduled run has a card with no steps. `POST /threads/{id}/stop` stops a reply that is streaming on a request and does not reach a queued run.
 - A report is read with `GET /reports` and `GET /reports/{id}`, downloaded with `GET /reports/{id}/download` as Markdown, PDF, or DOCX (the PDF and DOCX are built when asked and not stored), saved to Drive with `POST /reports/{id}/drive`, and deleted with `DELETE /reports/{id}`. A file is deleted with `DELETE /files/{id}`. Neither delete touches Drive.
 - Google Drive uses the narrow `drive.file` permission. The Files page asks `GET /integrations/drive/token` for a short-lived token for Google's picker, and `POST /integrations/drive/import` copies the one picked file. Only the routes behind the person's session write to Drive.
 
