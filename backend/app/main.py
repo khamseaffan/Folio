@@ -58,6 +58,9 @@ from app.file import (
     get_file,
     list_files,
 )
+from app.file import (
+    delete_file as delete_stored_file,
+)
 from app.google_drive import (
     CANNOT_OPEN,
     DRIVE_DOWN,
@@ -1001,6 +1004,27 @@ def download_file(request: Request, file_id: str) -> Response:
     return RedirectResponse(address, status_code=302)
 
 
+@app.delete("/files/{file_id}", status_code=204)
+def delete_file_route(request: Request, file_id: str) -> Response:
+    # The same function the chat operation calls, so the bucket object and the byte count behave
+    # alike. Knowledge files belong to the Profile and have their own route.
+    opened = _open_account(request)
+    if isinstance(opened, JSONResponse):
+        return opened
+    _, account_id = opened
+    parsed = _parse_uuid(file_id)
+    if parsed is None:
+        return _error(404, _NOT_FOUND)
+    try:
+        with connect() as connection:
+            deleted = delete_stored_file(connection, open_storage(), account_id, parsed)
+    except Exception:
+        return _down()
+    if not deleted:
+        return _error(404, _NOT_FOUND)
+    return Response(status_code=204)
+
+
 @app.get("/reports")
 def get_reports(request: Request) -> Response:
     opened = _open_account(request)
@@ -1183,6 +1207,28 @@ async def post_report_drive(request: Request, report_id: str) -> Response:
     if not isinstance(fmt, str) or fmt not in _SAVE_FORMATS:
         return _error(400, _BAD_SAVE_FORMAT)
     return await run_in_threadpool(_save_report_to_drive, request, account_id, report_id, fmt)
+
+
+@app.delete("/reports/{report_id}", status_code=204)
+def delete_report_route(request: Request, report_id: str) -> Response:
+    # A report row exists only once its run has finished, so there is no half-written report to
+    # protect. A copy saved to Google Drive is not touched. The sources go with the report, and a
+    # bot's tag is on the report, so both leave with it.
+    opened = _open_account(request)
+    if isinstance(opened, JSONResponse):
+        return opened
+    _, account_id = opened
+    parsed = _parse_uuid(report_id)
+    if parsed is None:
+        return _error(404, _NOT_FOUND)
+    try:
+        with connect() as connection:
+            deleted = report.delete_report(connection, account_id, parsed)
+    except Exception:
+        return _down()
+    if not deleted:
+        return _error(404, _NOT_FOUND)
+    return Response(status_code=204)
 
 
 @app.delete("/threads/{thread_id}")

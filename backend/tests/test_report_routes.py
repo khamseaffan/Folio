@@ -230,7 +230,7 @@ def test_an_unknown_format_is_a_plain_400_and_another_accounts_pdf_is_404(
         assert response.json() == {"error": "Not found"}
 
 
-@pytest.mark.parametrize("method", ["post", "put", "patch", "delete"])
+@pytest.mark.parametrize("method", ["post", "put", "patch"])
 def test_no_route_writes_a_report(monkeypatch, email, method):
     client = _sign_in(monkeypatch, email)
     report = _make_report(email)
@@ -283,3 +283,45 @@ def test_reports_say_which_bot_wrote_them(monkeypatch, email):
         detail = client.get(f"/reports/{made[label][0]}").json()
         assert detail["bot_name"] == expected
     assert client.get(f"/reports/{untagged[0]}").json()["bot_name"] == "Folio"
+
+
+def test_a_person_can_delete_a_report_and_it_leaves_the_list_and_its_sources(monkeypatch, email):
+    client = _sign_in(monkeypatch, email)
+    report = _make_report(email)
+    keep = _make_report(email, "Kept")
+
+    gone = client.delete(f"/reports/{report[0]}")
+
+    assert gone.status_code == 204 and gone.content == b""
+    assert [item["name"] for item in client.get("/reports").json()] == ["Kept"]
+    assert client.get(f"/reports/{report[0]}").status_code == 404
+    with connect() as connection:
+        assert list_sources(connection, _account_id(email), report[0]) == []
+        assert list_sources(connection, _account_id(email), keep[0]) != []
+    assert client.delete(f"/reports/{report[0]}").status_code == 404
+
+
+def test_deleting_a_report_hides_other_accounts_and_bad_ids_and_needs_a_session(
+    monkeypatch, email, other
+):
+    assert TestClient(app).delete(f"/reports/{uuid.uuid4()}").status_code == 401
+    mine = _sign_in(monkeypatch, email)
+    report = _make_report(email)
+    client = _sign_in(monkeypatch, other)
+
+    for path in (f"/reports/{report[0]}", f"/reports/{uuid.uuid4()}", "/reports/not-an-id"):
+        response = client.delete(path)
+        assert response.status_code == 404, path
+        assert response.json() == {"error": "Not found"}
+    assert mine.get(f"/reports/{report[0]}").status_code == 200
+
+
+def test_the_run_of_a_deleted_report_is_left_alone(monkeypatch, email):
+    client = _sign_in(monkeypatch, email)
+    report = _make_report(email)
+
+    assert client.delete(f"/reports/{report[0]}").status_code == 204
+
+    with connect() as connection:
+        run = connection.execute("SELECT id FROM run WHERE id = %s", (report[3],)).fetchone()
+    assert run is not None
