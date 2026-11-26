@@ -9,7 +9,7 @@ A2UI is an open protocol in which an agent describes a user interface as data an
 - Folio renders the card with its own React component (`frontend/app/a2ui/plan-card.tsx`). It does not use `@a2ui/react` or `@a2ui/web_core`.
 - Cards that code builds are typed React components. The work card for a background run is one. A model does not write them. The confirmation card for a send on a website is not built, and when it is, code writes it. A2UI is used only where a model composes a layout that code cannot know in advance.
 
-What does not ship: streaming card updates (`updateDataModel`), data model functions, list templates, images, media, links, modals, tabs, cards in scheduled, handoff and heartbeat runs, and any action other than "submit answers".
+What does not ship: streaming card updates (`updateDataModel`), data model functions, list templates, images, media, links, modals, tabs, cards in scheduled and handoff runs, and any action other than "submit answers".
 
 ## How the card is kept safe
 
@@ -97,7 +97,7 @@ Folio does not constrain the model's output with a schema. It validates it, repa
 | Research plan and clarifying questions | A model, because the questions vary by task | A2UI card (shipped) |
 | Work card for a background run | Code, from the activity lines. A model must not write progress | Typed React (the work card, shipped) |
 | Confirmation of a send on a website | Code, from the stored submit. A model-written card would let a model decide what the person is shown | Typed React, with the server rule in [confirmations](../product/confirmations.md). Not built. |
-| Handoff and heartbeat cards | Code, from the message record | Typed React (shipped). A report is a page on the Reports screen. |
+| Handoff cards | Code, from the message record | Typed React (shipped). A report is a page on the Reports screen. |
 
 A2UI pays only where a model composes a layout that code cannot know, and the plan card is the one place.
 

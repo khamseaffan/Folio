@@ -16,8 +16,8 @@ I use three states and no others.
 
 Facts used in this report:
 
-- 1,344 backend tests pass and 17 are skipped, out of 1,361. The 17 need Chrome, which the CI browser job provides. I ran the suite with `uv run pytest -q` on 2026-11-26.
-- The frontend has lint, a type check, a build and 31 unit tests (`npm test`), which cover how the chat messages are read and how the research plan card is validated. The type check, the lint and the 31 tests pass. It has no tests of the screens and no end to end tests. This is a known gap.
+- 1,296 backend tests pass and 17 are skipped, out of 1,313. The 17 need Chrome, which the CI browser job provides. I ran the suite with `uv run pytest -q` on 2026-11-26.
+- The frontend has lint, a type check, a build and 32 unit tests (`npm test`), which cover how the chat messages are read and how the research plan card is validated. The type check, the lint and the 32 tests pass. It has no tests of the screens and no end to end tests. This is a known gap.
 
 ## 1. Service overview
 
@@ -29,13 +29,12 @@ Folio is an assistant for one person at a time. Each account is private. You sig
 | --- | --- |
 | Accounts: sign in with Google or an email link, sign out, delete the account | Live |
 | Chat with bots, one continuous conversation each, replies that stream, a stop button, no limit on message length | Live |
-| The Team design: a "Your team" sidebar with a face and a status line for each bot, handoff and heartbeat cards, a serif reading card for long answers, an empty state for each bot, a row of bot chips on a phone, and two designed themes with a graphite dark palette | Live |
+| The Team design: a "Your team" sidebar with a face and a status line for each bot, handoff cards, a serif reading card for long answers, an empty state for each bot, a row of bot chips on a phone, and two designed themes with a graphite dark palette | Live |
 | A Light, Dark or System switch in Settings. Light is the default and the choice stays in the browser | Tested only |
 | Several bots per account: create, rename, give a job, delete. Each has its own notes and abilities, and shares a pool with the others | Live (the sidebar and a second bot) |
 | Handoff: a bot sends a message to another bot (`message_bot`) and the other bot answers in its own conversation | Live (Folio to a second bot, which answered) |
-| Heartbeat: a bot wakes on its own at a chosen interval, and a cheap check decides to sleep or act | Tested only |
 | Memory: a profile and knowledge notes in Markdown, and "abilities" (ways of working the assistant remembers) | Live |
-| Deep research: a graph that plans, reads and writes, and a report with a numbered source list. A work card shows which bot works, who asked, the current step, up to four earlier steps, the time and, on a research step, the model | Live for a research run. The handoff and heartbeat variants are in Appendix A. |
+| Deep research: a graph that plans, reads and writes, and a report with a numbered source list. A work card shows which bot works, who asked, the current step, up to four earlier steps, the time and, on a research step, the model | Live for a research run. The handoff variant is in Appendix A. |
 | Reports screen: a list, a reading page with linked citations and an "On this page" outline, Download as Markdown, PDF or DOCX, Save to Drive, and Delete after a confirmation | Tested only |
 | The research plan as a card the person edits and confirms, made from an allow-listed A2UI catalog, with a plain text fallback | Tested with fake models only (the check is in Appendix A) |
 | Model tiers (strong, standard, light) that an administrator maps to OpenAI, Anthropic or xAI models | OpenAI defaults live. Anthropic and xAI mappings tested only |
@@ -56,10 +55,10 @@ Folio is an assistant for one person at a time. Each account is private. You sig
 
 The interface is built to read as a team of agents, and the product ships the Team direction from `docs/design/`.
 
-- **Your team.** The sidebar lists the bots under "Your team". Each row has the bot's face, its name and a status line: "Working", "Ready", or when it wakes. A phone shows the bots as a row of chips above the conversation, and a working bot says so.
-- **Cards between the messages.** A handoff and a heartbeat wake are cards with the faces of the bots they name. A long answer is a serif reading card. The research plan is a card the person edits and confirms.
-- **An empty state for each bot.** A new conversation shows the bot's face, its name and its job, and whether its heartbeat is on.
-- **A work card.** While a run works, a card above the message box shows the bot, what it is doing, who asked (you, another bot, its heartbeat or a schedule), the time, the current step and up to four earlier ones. Only research writes steps. A handoff, heartbeat or scheduled run shows its request or "Working on it.", with no steps and no stop control. A research run can be cancelled by telling the bot. The Stop button reaches only a reply that is streaming.
+- **Your team.** The sidebar lists the bots under "Your team". Each row has the bot's face, its name and a status line: "Working" or "Ready". A phone shows the bots as a row of chips above the conversation, and a working bot says so.
+- **Cards between the messages.** A handoff is a card with the faces of the bots they name. A long answer is a serif reading card. The research plan is a card the person edits and confirms.
+- **An empty state for each bot.** A new conversation shows the bot's face, its name and its job.
+- **A work card.** While a run works, a card above the message box shows the bot, what it is doing, who asked (you, another bot or a schedule), the time, the current step and up to four earlier ones. Only research writes steps. A handoff or scheduled run shows its request or "Working on it.", with no steps and no stop control. A research run can be cancelled by telling the bot. The Stop button reaches only a reply that is streaming.
 - **Two themes.** Light and Dark are each designed, and Dark is a neutral graphite. Settings has a Light, Dark or System choice. Light is the default, the choice stays in the browser, and the device setting applies only for System.
 - **Reports and Files.** The Reports screen is a list and a reading page, with a Download menu (Markdown, PDF, DOCX), a Save to Drive menu and a Delete button that asks first. Files has upload, "Import from Google Drive" and a Delete button that asks first. A delete never touches a copy in Drive. On a phone the report list and the report take turns, with an "All reports" button.
 - **Landing page.** One public page with the sign-in, an example team of three bots and an example report.
@@ -78,7 +77,7 @@ I expect **about 25 users, with room for a few hundred**, in one region (`us-cen
 | Part | Setting (from `infra/`) | Why |
 | --- | --- | --- |
 | API | 0 to 3 instances | Chat is short. Three is far more than 25 people need. |
-| Worker (schedules, handoffs, heartbeats) | 0 to 2 instances. The queue runs at most 3 tasks at once. | These runs are rare and short. |
+| Worker (schedules and handoffs) | 0 to 2 instances. The queue runs at most 3 tasks at once. | These runs are rare and short. |
 | Research service | 0 to 3 instances, one run per instance, 2 CPUs and 4 GiB each. The queue runs at most 3 at once. | Chrome needs memory. One run per instance keeps runs from fighting for it. |
 | Database | PostgreSQL 18, smallest shared size (`db-f1-micro`), one zone, backups on | Cheap, and enough for 25 people. It is the first part to grow. |
 | Files | 50 MB per file, 5 GB per account | A hard limit on storage per person. |
@@ -88,7 +87,7 @@ In practice:
 
 - Idle services cost nothing, because they scale to zero.
 - The one research run I measured used about 650,000 tokens (about $1.60) and 7.5 minutes. It used one model for every call. Runs with tiers have not been measured, so the cost of a report is an estimate. At 650,000 tokens one email can run roughly 15 research reports before reaching 10 million tokens.
-- Every bot of an account counts toward the same token cap. A heartbeat check is one light tier call per due bot, and a bot has at most 6 acting wakes in 24 hours.
+- Every bot of an account counts toward the same token cap.
 - So heavy use is stopped by the token cap, not by running out of capacity. I can raise one email's cap by hand.
 
 | Choice | Why | When I would change it |
@@ -109,11 +108,11 @@ In practice:
 | --- | --- | --- | --- |
 | Website | Next.js (React) on **Vercel** | Vercel is built for Next.js and gives a preview for every pull request. | Move it to Cloud Run if I need everything in one cloud or one bill. The change is small, because the website only calls `/api/*`. |
 | API | Python 3.13, FastAPI, on Cloud Run | `Goal.md` asks for Python. Cloud Run scales to zero. | Add a warm instance when the first request is too slow. |
-| Worker | Same image as the API, a second Cloud Run service, not public. It runs schedules, handoffs and heartbeats. | The API is public. A route that starts work for any account must not be reachable from the internet. | Not needed at this size. |
+| Worker | Same image as the API, a second Cloud Run service, not public. It runs schedules and handoffs. | The API is public. A route that starts work for any account must not be reachable from the internet. | Not needed at this size. |
 | Research service | Own image (API plus Chrome), a third Cloud Run service, not public | A browser that opens addresses chosen by strangers should be apart from the service that runs schedules. Chrome also needs more memory. | Raise memory or instances after measuring more runs. |
 | Database | Cloud SQL, PostgreSQL 18, private address | One place for accounts, messages, runs and usage. No public address. | Add failover (Section 1). |
 | Files | Cloud Storage, one private bucket, a folder per account | Files do not belong in a database. | None expected. |
-| Queues and clock | Cloud Tasks (two queues, one for runs and one for research), Cloud Scheduler (every minute, which also wakes heartbeats) | Retries, a limit on runs at once, and a second delivery if a worker dies. | None expected. |
+| Queues and clock | Cloud Tasks (two queues, one for runs and one for research), Cloud Scheduler (every minute, which runs the tick) | Retries, a limit on runs at once, and a second delivery if a worker dies. | None expected. |
 | Sign-in | Firebase Authentication, sign-in only | I did not want to write or store passwords. Accounts, sessions and limits stay in my own database. | Replace it only if the allowlist model changes. |
 | Keys and secrets | Cloud KMS for integration tokens, Secret Manager for app secrets | Each fits a different job (Section 7). | None expected. |
 | Model | LangChain chat models, three tiers, called from LangGraph. Chat and runs use a tool loop. Research is a graph of three nodes: plan, research loop and write. | LangChain hides the provider. LangGraph runs the loop and makes the research steps explicit. | See "Any LLM" below. |
@@ -150,7 +149,7 @@ flowchart LR
 ```
 
 - A short chat is answered on the API request, so a reply feels immediate.
-- Research, scheduled runs, handoffs and heartbeat runs go on a queue and a worker picks them up. A report can take half an hour, and a request cannot wait that long.
+- Research, scheduled runs and handoffs go on a queue and a worker picks them up. A report can take half an hour, and a request cannot wait that long.
 - If a run fails, the queue tries again, up to 4 tries in all (`infra/worker.tf`, `infra/research.tf`). Then the run is marked dead in the database and the thread shows one line.
 - Files go from the browser straight to the bucket with a signed address. The API never carries the bytes.
 
@@ -162,7 +161,7 @@ I want to be exact here.
 - Folio uses three tiers: **strong**, **standard** and **light**. Each tier is one entry of a catalog of seven models: three OpenAI, two Anthropic (Sonnet 5.5 and Haiku 5.5) and two xAI (`grok-4.7` and `grok-4.3`). The catalog is in `backend/app/catalog.py`. Each entry has a provider, a model id, a context window and a price per token. Opus is left out because of its cost.
 - An administrator maps a tier to an entry with an environment variable: `FOLIO_MODEL_STRONG`, `FOLIO_MODEL_STANDARD` and `FOLIO_MODEL_LIGHT`, with a value such as `anthropic:claude-sonnet-5-5`. A value outside the catalog stops the service at start with an error that names the variable. The service that fails to start does not take traffic, so the running revision keeps serving. In production the three values are the Terraform variables `model_strong`, `model_standard` and `model_light` in `infra/`. One `terraform apply` restarts the API, worker and research service with the new models. The keys for all three providers (OpenAI, Anthropic and xAI) are Secret Manager secrets that every service can read, so no other change is needed to move a tier to another provider.
 - The defaults are OpenAI: `gpt-6.1-sol` (strong), `gpt-6.1-terra` (standard) and `gpt-6-luna` (light). Voice uses AssemblyAI, `assemblyai-stt-3-7`, set in `transcribe.py`.
-- The tiers have jobs. Strong plans a research run and writes the report. Standard answers chat, runs scheduled, handoff and heartbeat tasks, and drives the research loop. Light writes the digest of each opened page and makes the heartbeat check (sleep or act).
+- The tiers have jobs. Strong plans a research run and writes the report. Standard answers chat, runs scheduled and handoff tasks, and drives the research loop. Light writes the digest of each opened page.
 - **There is no model picker in the app.** The person sees which model is working on each research step of the work card and cannot choose it. The agent does not choose either: a person with access to the infrastructure (me) picks the model for each tier, between OpenAI, Anthropic and xAI, with one Terraform variable per tier and an apply.
 - Every usage row records the provider and the model of its call, and the expected cost uses that entry's price.
 - The agent loop, the tools and the memory do not depend on the provider.
@@ -177,7 +176,7 @@ The Anthropic and xAI paths are covered by tests with fakes and have not been ru
 
 ### Where I was creative
 
-- **Tiers by job, not by person.** The expensive model plans and writes. A cheap model digests each page and decides whether a bot should wake. The person never has to pick.
+- **Tiers by job, not by person.** The expensive model plans and writes. A cheap model digests each page. The person never has to pick.
 - **A harness where code sets limits and the model chooses words and tools.** The model decides what to say and which tool to call. Code decides what is allowed: which account, which addresses, how many pages, how many tokens. The model never decides that a limit has passed. A rule that only the model is asked to keep is not a limit.
 - **The database is the only place that knows what is due.** Schedules are rows with a next time (Section 3).
 - **Direct to bucket uploads.** A Cloud Run request body is limited to 32 MiB, and I allow 50 MB files. The API signs a short-lived address and the browser sends the file straight to the bucket. Unfinished uploads sit under `pending/` and the bucket deletes them after a day.
@@ -203,7 +202,7 @@ The Anthropic and xAI paths are covered by tests with fakes and have not been ru
 
 ### Feature 2: periodic autonomous execution (Live)
 
-You say when, in the chat. There is no form. The assistant creates, changes and removes the schedule. It belongs to a bot, so deleting the bot deletes the schedule, and deleting a thread does not. A bot can also wake without a schedule (Feature 3).
+You say when, in the chat. There is no form. The assistant creates, changes and removes the schedule. It belongs to a bot, so deleting the bot deletes the schedule, and deleting a thread does not.
 
 How a run happens:
 
@@ -222,21 +221,19 @@ How a run happens:
 | A scheduled run cannot create, change or delete schedules | A task cannot multiply itself and spend the token cap overnight. | Allow it only with a clear count limit. |
 | One result per run | The run row id is the queued task name. The result message and `delivered_at` are saved in one transaction, so a second delivery sees it and stops. | None expected. |
 
-### Feature 3: a team of bots (Live for bots and handoff, tested only for the heartbeat)
+### Feature 3: a team of bots (Live)
 
-A bot is a named member of the person's team with a job, one continuous conversation, its own notes and abilities, its own schedules and an optional heartbeat. Every account has a bot named Folio, and the last bot of an account cannot be deleted. An account has at most 20 bots, and a name is 1 to 40 characters and unique when case is ignored.
+A bot is a named member of the person's team with a job, one continuous conversation, its own notes and abilities, and its own schedules. Every account has a bot named Folio, and the last bot of an account cannot be deleted. An account has at most 20 bots, and a name is 1 to 40 characters and unique when case is ignored.
 
 - **Handoff.** A bot sends text to another bot of the same account with `message_bot`. The receiving bot gets a run in its own conversation and replies the same way if it wants to. Both conversations show the message as a plain line. Only the text moves, never the sender's notes. The text reaches the receiving bot between markers, labeled as from another bot, so it cannot pass for the person. A message from a bot is never the person's approval.
 - **Handoff limits in code.** A chain is at most 3 deep. A run or chat turn sends at most 5. A bot receives at most 20 an hour. An account has at most 8 waiting or running at once and at most 60 sent an hour. A message is 1 to 4,000 characters. A stopped account or one at its cap cannot send.
-- **Heartbeat.** It is off by default. The person sets every 30 minutes, hourly, every 3, 6 or 12 hours, or daily. On each wake one light tier call sees the job, the bot's own notes, the end of its conversation and its schedules, and chooses to sleep or to act. A sleep writes nothing. An act writes the line "Woke up and decided to: ..." and starts a standard tier run. A bot has at most 6 acting wakes in 24 hours. A wake is skipped, and costs nothing, while the bot has a run or the account is at its cap or stopped. The tick starts no new wake 40 seconds after it began, and the bots it did not reach stay due.
-- **Away rules.** A run started by a schedule, a handoff or a heartbeat never stops to ask a question. A handoff run and a heartbeat run cannot delete or share notes or abilities, and write only the bot's own notes.
+- **Away rules.** A run started by a schedule or a handoff never stops to ask a question. A bot works while the person is away through schedules and handoffs. A handoff run cannot delete or share notes or abilities, and write only the bot's own notes.
 
 | Choice | Why | When I would change it |
 | --- | --- | --- |
 | One continuous conversation per bot | The person never manages threads. A bot sees its own results and decisions in later turns, so it does not redo work. | Add search across old conversations (Section 4). |
 | Handoff as plain text with caps on depth, count and rate | Bots that can message each other can also loop and spend the token cap. Each cap is a number the code enforces. | Raise a cap if real use hits it. |
-| Heartbeat check on the cheapest tier, off by default, 6 acting wakes a day | A wake that usually chooses to sleep must cost almost nothing, and an unattended bot needs a hard ceiling. | Change the ceiling after I see real wake counts. |
-| Handoff and heartbeat runs cannot delete or share | No person started the run, so it should not remove what a person wrote. This is a default the person has not decided on. | Allow it per bot if people ask. |
+| Handoff runs cannot delete or share | No person started the run, so it should not remove what a person wrote. This is a default the person has not decided on. | Allow it per bot if people ask. |
 
 ### More features beyond the mandatory list
 
@@ -276,7 +273,7 @@ For each item: why it is not built, and the trigger that would make me build it.
 | Full export of an account | Not required. | A privacy request, or before opening to the public. Write one archive of notes, threads and files. |
 | Organizations | One email is one private account. | A team wants to share notes. It needs a new ownership model, so it needs a design first. |
 | Bots that create bots, sharing a bot between people | A bot never creates, renames or deletes a bot on its own, so a bot cannot multiply itself. | A team needs it. Cap the count and require the person's approval. |
-| A stop control on the work card, and live steps for handoff, heartbeat and scheduled runs | Only research writes steps, and the stop route reaches only a streaming chat reply. A person cancels a research run by telling the bot. | A long handoff or heartbeat run needs watching. Have those runs write steps, and add a cancel route that works on a run row. |
+| A stop control on the work card, and live steps for handoff and scheduled runs | Only research writes steps, and the stop route reaches only a streaming chat reply. A person cancels a research run by telling the bot. | A long handoff run needs watching. Have those runs write steps, and add a cancel route that works on a run row. |
 | Searching Google Drive by the agent | Folio holds only the narrow `drive.file` permission and the person picks each file. | People keep many files in Drive. It needs a broader permission, so it needs a design first. |
 | Search across old threads, and editing sent messages | Not required. | Users with long histories ask for it. |
 | Code execution in a sandbox | A large security surface. | A task needs computation that tools cannot do. Use a separate sandbox service with no network. |
@@ -306,7 +303,7 @@ For each item: why it is not built, and the trigger that would make me build it.
 - **Tests are written first** for features.
 - **Every outside service has a fake**: the model, search, web pages, Google (Drive), Cloud KMS and the bucket. The suite is fast and free and runs on every pull request.
 - A **real PostgreSQL** runs in CI, so database behaviour (transactions, locks, constraints) is tested for real.
-- Limits are tested as rules, for example: a handoff chain deeper than 3 is refused, a bot cannot read another bot's own notes, a heartbeat skips while the bot has a run, a tier value outside the catalog stops the service at start, a second delivery does not write a second result, a deleted account removes its files, a missing usage count is stored as missing, a stopped reply counts toward the cap, and a private or metadata address is refused by the proxy.
+- Limits are tested as rules, for example: a handoff chain deeper than 3 is refused, a bot cannot read another bot's own notes, a tier value outside the catalog stops the service at start, a second delivery does not write a second result, a deleted account removes its files, a missing usage count is stored as missing, a stopped reply counts toward the cap, and a private or metadata address is refused by the proxy.
 
 | Choice | Why | When I would change it |
 | --- | --- | --- |
@@ -334,7 +331,7 @@ For each item: why it is not built, and the trigger that would make me build it.
 | --- | --- | --- |
 | Application logs | The API, worker and research service write to Cloud Logging. A line names the account, run or operation. | Live |
 | What logs leave out | Message text, notes, file contents, prompts, keys, cookies and magic links. Errors log the type of the error, not its text. | Live |
-| Usage rows | One row for every model call, every search and every transcription: account, time, operation (`heartbeat` for a wake check), provider, model, tokens, expected cost. The provider and model are those of that call, so a research run shows its tiers. A missing count is stored as missing. | Live (voice and heartbeat: tested only) |
+| Usage rows | One row for every model call, every search and every transcription: account, time, operation, provider, model, tokens, expected cost. The provider and model are those of that call, so a research run shows its tiers. A missing count is stored as missing. | Live (voice: tested only) |
 | Failed-runs record | A scheduled or research run that fails 4 times is marked `dead` in the `run` table with its task and attempt count. The thread shows one line. | Live |
 | Health routes | `/health` (the service is up) and `/ready` (the database answers, else 503). The deploy workflow calls `/api/ready` after each deploy. | Live |
 | Cloud Run's own metrics | Requests, errors, latency and instance counts, from Google. | Live |
@@ -398,9 +395,9 @@ The design I would add in Terraform:
 
 - **A Drive import holds up to 50 MB in memory.** The download is counted as it streams and stops at the limit, but the bytes sit in memory before they are saved. The API runs on the default instance size, so several imports at once could be a problem.
 - **KMS calls have no usage rows.** They are cheap but not recorded.
-- **Page text and bot messages can contain instructions.** I reduced the risk (a digest call with no tools, only shown addresses, a proxy, labeled bot messages, no delete or share in unattended runs), but I cannot prove that a model will never follow a bad instruction. A heartbeat check reads the end of a conversation, which can hold page text or another bot's message. The limits are what keep the damage small.
+- **Page text and bot messages can contain instructions.** I reduced the risk (a digest call with no tools, only shown addresses, a proxy, labeled bot messages, no delete or share in unattended runs), but I cannot prove that a model will never follow a bad instruction. The limits are what keep the damage small.
 - **The model keys are given to three services.** The API, the worker and the research service each hold the OpenAI, Anthropic and xAI keys. A bug in any of them could leak one into a log. Model errors strip known keys from their text (`model.py`), but this is a place to watch.
-- **The heartbeat is the one feature that spends tokens with no person present.** It is off by default and capped at 6 acting wakes per bot per day, and the account token cap still applies. I have not run it on the live site.
+- **Schedules and handoffs spend tokens with no person present.** A schedule runs only because the person asked for it, a handoff chain is capped in depth, count and rate, and the account token cap still applies.
 - **Alerts are not built.** A slow problem would be noticed by me, not by a system.
 - **The database is on the smallest shared size.** A burst could slow everyone down.
 - **No external security test.** Nobody else has tested the service.
@@ -422,7 +419,6 @@ The design I would add in Terraform:
 
 | What | How to check | Result |
 | --- | --- | --- |
-| Heartbeat | Turn on a heartbeat for a bot, wait for a wake, and confirm a sleep writes nothing and an act writes "Woke up and decided to: ..." and starts a run. Check a usage row with the operation `heartbeat`. | to fill in |
 | A bot creates a schedule in the chat | Ask a bot to schedule a task, then confirm the run happens and the result lands in that bot's thread. | Checked on the live site: schedules run and the result lands in the thread. |
 | Anthropic tier | Map one tier to an Anthropic model, send one chat and run one report, and check the usage rows name that model. | to fill in |
 | xAI (Grok) tier | The same check with a Grok model, including tool calls. | to fill in |
@@ -436,7 +432,7 @@ The design I would add in Terraform:
 | Disconnect Google Drive | Disconnect, confirm the token row is gone, and that a later import asks again. | to fill in |
 | Scheduled task that uses the web | Schedule a task such as "every morning, find news on a topic". Confirm the result cites pages and the usage rows show the searches. | to fill in |
 | A schedule that starts a research run | Schedule a task that asks for a report. Confirm one run starts and a second is not started while it works. | to fill in |
-| The work card | Start research and confirm the card shows the bot, "Asked by you", the time, the current step, earlier steps and the model. Then trigger a handoff and a heartbeat run and confirm the card shows the request or wake line, no steps, and no stop control. | to fill in |
+| The work card | Start research and confirm the card shows the bot, "Asked by you", the time, the current step, earlier steps and the model. Then trigger a handoff and confirm the card shows the request, no steps, and no stop control. | to fill in |
 | The Reports screen | Open a finished report. Confirm the reading page, the linked citations, the "On this page" outline on a report with three or more headings, the Show more button on a long question, and the "All reports" button on a phone. Download Markdown, PDF and DOCX. | to fill in |
 | Delete a report and delete a file | Delete each with its confirmation. Confirm the row goes, the byte count falls, and a copy in Drive stays. | to fill in |
 | The theme switch | In Settings choose Dark, Light and System. Reload and confirm the choice stays and no flash of the other theme shows. Change the device setting while System is chosen. | to fill in |
@@ -459,8 +455,8 @@ See [README.md](../../README.md), section "Run it locally". It covers the API, t
 | Functional: inputs other than text, files | 1 | Live |
 | Functional: inputs other than text, Google Drive | 1 | Live for connecting, importing a file and reading it. Saving a report to Drive is tested only. |
 | Functional: two or more original features, long-term memory | 3 | Live |
-| Functional: two or more original features, periodic autonomous execution | 3 | Live for schedules. Heartbeat tested only. |
-| Functional: two or more original features, a team of bots with handoff | 3 | Live. Heartbeat tested only. |
+| Functional: two or more original features, periodic autonomous execution | 3 | Live. The `Goal.md` example, Heart Beat, is met by schedules (Feature 2). |
+| Functional: two or more original features, a team of bots with handoff | 3 | Live. |
 | Non-functional: usable as a web application | 1, 2 | Live |
 | Non-functional: access only for specific users | 1, 7 | Live |
 | Non-functional: expected number of users and production-ready design | 1 | Live. About 25 users, room for a few hundred. Failover and alerts not built. |

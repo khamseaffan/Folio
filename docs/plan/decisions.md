@@ -65,8 +65,8 @@ Each decision below states the rule and its reason. The code in `backend/` is th
 
 ## Bots
 
-- D50. A handoff, a heartbeat check, and an acting heartbeat run use the existing queue and the existing every-minute tick. No second scheduler exists.
-- D51. A run no person starts (a handoff run or a heartbeat run) is not offered the operations that delete or share, and it writes only its bot's own notes and abilities. `LIMIT_AUTONOMOUS_RUNS` in `backend/app/operations.py` switches this rule. The rule is open for the person to confirm (`docs/decisions.md`).
+- D50. A handoff run uses the existing queue, and the existing every-minute tick requeues it when it was never queued. No second scheduler exists.
+- D51. A run no person starts (a handoff run) is not offered the operations that delete or share, and it writes only its bot's own notes and abilities. `LIMIT_AUTONOMOUS_RUNS` in `backend/app/operations.py` switches this rule. The rule is open for the person to confirm (`docs/decisions.md`).
 
 ## Open questions
 

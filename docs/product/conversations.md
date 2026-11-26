@@ -12,7 +12,7 @@ The person cannot see or edit the summary. A short chat and a long chat look the
 
 Deleting a bot removes its conversation: its message blocks, its summary, and its name. Knowledge files and other files stay.
 
-A reply is streamed as tokens arrive. The person can stop a turn while it is streaming. The provider call stops. The partial reply is kept. Ending a session does not stop that call. The stop reaches only a reply that is streaming on a request. A queued run, which is research, a scheduled run, a handoff run, or a heartbeat run, has no stop control.
+A reply is streamed as tokens arrive. The person can stop a turn while it is streaming. The provider call stops. The partial reply is kept. Ending a session does not stop that call. The stop reaches only a reply that is streaming on a request. A queued run, which is research, a scheduled run, or a handoff run, has no stop control.
 
 The bot's row shows a status mark while a run is working or waiting, and the work card above the message box shows what the run is doing (`docs/product/screens.md`). A waiting question appears in that thread. Inside the thread the person sees the assistant's messages. Two runs may write in the same thread at the same time. The thread holds the person and the agent. A failed run leaves one line in that thread, that the run failed. Detail is in `docs/product/failure.md`.
 

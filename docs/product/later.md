@@ -6,7 +6,7 @@ A later version builds the browser task, the send on a website with its confirma
 
 A later version adds the Activity and Library panel (project 3). A2UI is used for the research plan card only, and later cards that a model composes may use it too. Later versions may let a bot create bots, choose a model for each bot, and share bots between people. One email holds one account.
 
-A later version adds a stop control to the work card and live steps for handoff, heartbeat, and scheduled runs. Today only a research run writes steps, and the stop route reaches only a streaming chat reply.
+A later version adds a stop control to the work card and live steps for handoff and scheduled runs. Today only a research run writes steps, and the stop route reaches only a streaming chat reply.
 
 A later version lets the person choose the model.
 

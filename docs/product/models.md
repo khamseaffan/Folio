@@ -11,8 +11,8 @@ The admin maps a tier to a catalog entry with an environment variable on the ser
 | Tier | Default | Used for |
 | --- | --- | --- |
 | Strong | `openai:gpt-6.1-sol` | Planning a scheduled research run, and writing the report |
-| Standard | `openai:gpt-6.1-terra` | Chat, scheduled runs, handoff runs, acting heartbeat runs, and the search and decisions inside research |
-| Light | `openai:gpt-6-luna` | The digest of each page a research run opens, and the heartbeat check that chooses to sleep or act |
+| Standard | `openai:gpt-6.1-terra` | Chat, scheduled runs, handoff runs, and the search and decisions inside research |
+| Light | `openai:gpt-6-luna` | The digest of each page a research run opens |
 
 The keys are `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, and `GROK_AI_API_KEY`. When none of the providers the tiers map to has a key, a development run uses fake models. On Cloud Run the service still starts, but every model call fails with a plain error that names the missing key, so a canned reply never passes for a real answer. When a key is missing for only some of those providers, the service stops at start with a plain error that names the provider and the tier. The chat service, the schedule worker, and the research service each check this when they start. If a model still cannot be opened for a chat message, the error is logged without any key and the person sees that Folio is down.
 
@@ -32,7 +32,7 @@ The usage records carry the provider, the model and the expected cost, so the sp
 
 The token cap and the stop belong to the email. The default cap is 10 million total tokens. The cap does not reset. The cap is the sum of recorded total tokens for that email, including rows kept after the account was deleted. A record whose usage is missing adds nothing. An estimated record adds its counts. The owner raises the cap or sets the stop on the `email_limit` row in the database. Deleting the account leaves the usage rows, the cap, and the stop. A new account for that email keeps them.
 
-Every bot of an account counts toward the same cap. A heartbeat check is a usage record with the operation `heartbeat`, and a check that fails is recorded with no counts. The model is the same for every bot.
+Every bot of an account counts toward the same cap. The model is the same for every bot.
 
 An account may have more than one run at a time while its recorded total is inside its token cap and its file count is inside 5 GB.
 

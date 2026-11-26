@@ -1,6 +1,6 @@
 # Bots
 
-A bot is a member of the person's team. It has a name, a job, one continuous conversation, its own notes and abilities, its own schedules, and an optional heartbeat. An account has one or more bots. The person talks to one bot at a time, and the bots can pass work to each other.
+A bot is a member of the person's team. It has a name, a job, one continuous conversation, its own notes and abilities, and its own schedules. An account has one or more bots. The person talks to one bot at a time, and the bots can pass work to each other.
 
 ## The default bot
 
@@ -14,7 +14,7 @@ A bot is one continuous conversation: its current thread, named after the bot. T
 
 The person creates a bot with the "+" in the sidebar or by telling a bot. A name is 1 to 40 characters, with no line break or control character, and unique in the account when case is ignored. A job is at most 2,000 characters and may be empty. An account can have at most 20 bots. A bot never creates, renames, or deletes a bot on its own.
 
-The person renames a bot, changes its job, and changes its heartbeat in the bot's settings or by telling a bot. Renaming a bot renames its current thread.
+The person renames a bot and changes its job in the bot's settings or by telling a bot. Renaming a bot renames its current thread.
 
 Deleting a bot asks first. It deletes the bot's threads and messages, its schedules, its own notes, and its own abilities, and it cancels a run of the bot that is still working. It keeps the reports, the runs, and the usage rows, with the bot tag cleared. The shared notes and abilities stay. The last bot cannot be deleted. A bot cannot delete itself in its own chat: it tells the person to do it from another bot or in the app.
 
@@ -45,37 +45,23 @@ The limits are in code:
 
 A message from another bot is never the person's approval. A send on a website still waits for the person, once it is built. The received text is shown to the receiving bot between begin and end markers, on one line, both in its run and in its later chat turns, so a message cannot pass for a line from the person.
 
-## Heartbeat
-
-A heartbeat lets a bot wake on its own. It is off by default. The person sets it to every 30 minutes, hourly, every 3, 6 or 12 hours, or daily.
-
-On each wake the bot gets one call on the light tier, with its job, its own notes, the last lines of its conversation, and its schedules, and chooses to sleep or to act. A sleep writes nothing in the conversation. An act writes a line, "Woke up and decided to: ...", and starts a run in the bot's current conversation with that task, on the standard tier. A run and a check are labeled so that the task is the bot's own decision, never the person's instruction or approval.
-
-Limits in code:
-
-- At most 6 acting wakes per bot in 24 hours.
-- A wake is skipped, and spends nothing, while the bot has a run, or the account is at its cap or stopped.
-- The tick wakes bots one at a time and stops starting new ones 40 seconds after the tick started. A bot not reached stays due for the next tick.
-
-The acting run is told its task came from an automatic check over its conversation, which can include text from web pages and other bots' messages.
-
-The heartbeat is checked on the once-a-minute tick that also fires schedules. Detail is in `docs/product/schedules.md`.
-
 ## Away rules
 
-A run started by a schedule, a handoff, or a heartbeat never stops to ask a question. A send on a website waits for the person's confirmation, as the rule in `docs/product/confirmations.md` says; that send is not built yet.
+A bot works while the person is away through schedules, which run a task at a time the person set, and through handoffs, which let one bot pass work to another.
 
-A handoff run and a heartbeat run are started by no person, so they cannot delete or share: `delete_profile`, `delete_knowledge`, `delete_ability`, `share_note`, `make_note_private`, `share_ability`, and `make_ability_private` are not offered to them. They write only the bot's own notes and abilities, never shared ones, and can still read the shared ones. A scheduled run keeps what it had. Whether to withhold these operations from every kind of run is an open question for the person; `docs/decisions.md` holds it and says how to turn the rule off.
+A run started by a schedule or a handoff never stops to ask a question. A send on a website waits for the person's confirmation, as the rule in `docs/product/confirmations.md` says; that send is not built yet.
+
+A handoff run is started by no person, so it cannot delete or share: `delete_profile`, `delete_knowledge`, `delete_ability`, `share_note`, `make_note_private`, `share_ability`, and `make_ability_private` are not offered to it. It writes only the bot's own notes and abilities, never shared ones, and can still read the shared ones. A scheduled run keeps what it had. Whether to withhold these operations from every kind of run is an open question for the person; `docs/decisions.md` holds it and says how to turn the rule off.
 
 ## What a bot remembers of its own work
 
-In its later chat turns a bot sees these lines of its conversation: the chat messages, the messages it received from other bots and the ones it sent to them (each labeled with the other bot's name, never taken for the person's words), the result of every run (from a schedule, a handoff, a heartbeat, or research), and the "Woke up and decided to" line. The results and the heartbeat lines are shown as its own words, so it does not redo work it already did, and it can tell the person what it did on its own. It does not see failure lines or question lines.
+In its later chat turns a bot sees these lines of its conversation: the chat messages, the messages it received from other bots and the ones it sent to them (each labeled with the other bot's name, never taken for the person's words), the result of every run (from a schedule, a handoff, or research). The results are shown as its own words, so it does not redo work it already did, and it can tell the person what it did on its own. It does not see failure lines or question lines.
 
 The message the bot is answering is always the last thing it sees, also when the person retries a failed reply after a result was written. A result written after that message is shown just before it.
 
 ## Usage
 
-The usage cap is one cap for the account. Every bot's calls count toward it, and a heartbeat check, a handoff run, and an acting run are usage like any other call. Detail is in `docs/product/models.md`.
+The usage cap is one cap for the account. Every bot's calls count toward it, and a handoff run is usage like any other call. Detail is in `docs/product/models.md`.
 
 ## Not built
 
