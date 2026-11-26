@@ -278,11 +278,7 @@ Each email has a usage limit, and I can stop an account by hand. Uploads have a 
 
 ### How I used AI to build Folio
 
-I built Folio with AI coding agents and kept the decisions myself. I start by understanding what people need, not only what they ask for, and I did the same with the goal of this assignment. Then I set ground rules for the agents. Before each piece of work, the agent writes a plan, and I read it to check that it matches what I want and that the trade-offs are the ones I would make. Agents tend to over-build for a system with no traffic, so I check security and race conditions myself. I kept the scale modest, because this project will not have heavy traffic, and left room to grow later.
-
-I review every pull request. Generated code is often redundant, and I have caught mistakes such as calls to a model or an outside service made inside a database transaction, which causes timeouts. A second AI agent reviews the same change for cases I might miss. After a merge, I test the feature myself on the running system. I also read all the documentation the agents write, because it comes out padded, and I make sure a person can read it.
-
-The design started from one idea: the assistant should be a real bot, not a chat window. It can talk with me and with other bots and share information with them. That idea became the team of bots described in this report.
+I built Folio with AI coding agents and kept the decisions myself. Before each piece of work, the agent writes a plan, and I check that its trade-offs are the ones I would make. I review every pull request, because generated code can be redundant or subtly wrong. For example, I caught a call to an outside service made inside a database transaction, which causes timeouts. A second AI agent reviews the same change for cases I miss, and I test each feature myself after it is merged. I also read the documentation the agents write, so that it stays readable.
 
 ### Capacity and where the design breaks
 
