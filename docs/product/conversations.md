@@ -1,19 +1,33 @@
 # Conversations
 
-An account has bots, and a bot is one continuous conversation: its current thread, named after the bot. The app has no list of threads and no older conversations. A bot's conversation cannot be deleted on its own; it goes when the bot is deleted.
+Each bot has one continuous conversation, named after the bot. There is no list of conversations. The conversation goes away only when its bot is deleted.
 
-A message block is one Enter from the person, or one reply from the assistant. Several Enters before a reply are several person blocks. A message has no length limit.
+## Messages
 
-One call is sent the system prompt, `profile.md`, the thread summary when one exists, and as many of the newest blocks as fit in that call. The latest 10 person blocks and the latest 10 assistant blocks are included.
+A message is one Enter from the person, or one reply from the assistant. Several Enters before a reply are several person messages. A message has no length limit.
 
-Blocks that do not fit stay stored. They are folded into the summary before the call. A later summary replaces the earlier one and is written from the earlier summary plus the blocks being folded in. The person is not told a message is too long.
+## What the model sees
 
-The person cannot see or edit the summary. A short chat and a long chat look the same. The summary is ready before a call leaves an older message out.
+For each call the model gets the system prompt, the profile notes, a summary of older messages when one exists, and as many of the newest messages as fit. The 10 latest person messages and the 10 latest assistant messages are always included.
 
-Deleting a bot removes its conversation: its message blocks, its summary, and its name. Knowledge files and other files stay.
+Messages that do not fit stay stored. Before a call that would leave older messages out, they are folded into the summary. Each new summary is written from the previous summary plus the messages being folded in. The person cannot see or edit the summary, and a short chat and a long chat look the same. Nobody is told that a message is too long.
 
-A reply is streamed as tokens arrive. The person can stop a turn while it is streaming. The provider call stops. The partial reply is kept. Ending a session does not stop that call. The stop reaches only a reply that is streaming on a request. A queued run, which is research, a scheduled run, or a handoff run, has no stop control.
+Deleting a bot removes its conversation, its messages and its summary. Knowledge files and other files stay.
 
-The bot's row shows a status mark while a run is working or waiting, and the work card above the message box shows what the run is doing (`docs/product/screens.md`). A waiting question appears in that thread. Inside the thread the person sees the assistant's messages. Two runs may write in the same thread at the same time. The thread holds the person and the agent. A failed run leaves one line in that thread, that the run failed. Detail is in `docs/product/failure.md`.
+## Replies
 
-The agent can show a research plan as a card in the conversation. A card is a message of its own kind, stored with its card and with the plan as plain text, so it is still there after a reload and the model reads the same plan text on later turns. The person edits it and presses Confirm, and the card then shows as answered, with the values chosen, and its answer is their message. A card is answered once. If the person writes in the chat instead, or a newer card comes, the card shows as replaced and cannot be answered. A card that cannot be shown is a line of text. The flow is in `docs/product/research.md`.
+A reply appears as it is written. The person can stop it while it streams. The model call stops and the partial reply is kept. Ending a session does not stop a reply.
+
+Only a reply that streams on a request can be stopped. A queued run, which means research, a scheduled run or a handoff, has no stop button.
+
+## Work in progress
+
+The bot's row in the sidebar shows a mark while a run is working or waiting. The work card above the message box shows what the run is doing. [screens.md](screens.md) has the details.
+
+Two runs may write in the same conversation at the same time. The conversation holds only the person and the agent. A failed run leaves one line that says it failed. [failure.md](failure.md) has the details.
+
+## The research plan card
+
+The agent can show a research plan as a card in the conversation. The card and its plain text are stored, so it is still there after a reload and the model reads the same plan on later turns.
+
+The person edits the card and presses Confirm. The card then shows what was chosen, and that answer counts as the person's message. A card can be answered once. If the person writes in the chat instead, or a newer card appears, the old card shows as replaced and can no longer be answered. A card that cannot be shown appears as plain text. [research.md](research.md) describes the flow.

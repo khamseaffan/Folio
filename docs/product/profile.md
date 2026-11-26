@@ -1,23 +1,39 @@
 # Profile
 
-The product language is English.
+The profile is what Folio remembers about the person. It is a set of Markdown notes in English.
 
-Knowledge for one account is a set of Markdown files. A note is a bot's own or shared. A bot sees its own notes and the shared ones, and never another bot's own. The shared notes belong to the account and every bot sees them. Detail is in `docs/product/bots.md`. A bot writes a new note into its own set unless the person says it is for everyone. A bot moves a note between the sets with `share_note` and `make_note_private`. The same name can exist as an own note and a shared note, and the bot sees its own first.
+## Own notes and shared notes
 
-`profile.md` holds manner and working preferences. The bot's own `profile.md` and the shared one are both included in every model call of that bot. The shared one holds at most 20,000 characters and a bot's own holds at most 8,000, because they are sent on every call. A change that would make it longer is refused and the agent is told, so it can shorten the file or move facts into another file. Other files are created when their name is the right place for the knowledge. The name states what the file holds. Examples are `answer-bank.md` and `tracker.md`. When no existing file fits, a new file is created with a name that states the knowledge.
+A note is either one bot's own or shared by the whole account. A bot sees its own notes and the shared ones, and never another bot's own. [bots.md](bots.md) has the details.
 
-There is no cap on how many files an account may have. A file has no tags. It is a title and the text.
+A bot writes a new note into its own set, unless the person says it is for everyone. If a bot's own note and a shared note have the same name, the bot sees its own first.
 
-A stored fact is a short declarative form of what the person said. It keeps the substance.
+## profile.md
 
-The assistant writes that fact into the fitting file without asking.
+`profile.md` holds how the person likes to work. The bot's own `profile.md` and the shared one are both included in every model call of that bot. Because they are sent every time, the shared one holds up to 20,000 characters and a bot's own up to 8,000. A change that would go over is refused, and the agent is told, so it can shorten the file or move facts into another note.
 
-The model is not given every file. It searches the words in the files and opens at most five. The two `profile.md` files are extra and always included. An opened file is sent as its text. A knowledge file is read whole.
+Other notes have names that say what they hold, such as `answer-bank.md` or `tracker.md`. The agent creates one when no existing note fits. An account can have any number of notes. A note is a title and text, with no tags.
 
-The agent changes a file in one of three ways. It appends a new fact to the end of a file, which cannot damage what is there. It replaces one piece of text, which is refused unless that text appears exactly once in the file. It replaces the whole text, which is for a new file or a reorganised one. The agent opens at most five different files in one turn. A sixth is refused. A repeat of an opened file and the two `profile.md` files do not count. Code enforces the limit.
+## What gets stored
 
-The person can read the files in the profile panel. Detail is in `docs/product/screens.md`. The person tells the agent to change a fact, delete a fact, or delete the profile, and the agent does so. Deleting the profile removes the bot's own notes and all the shared notes, and cannot be restored. The abilities and the other bots' own notes stay. The account and the bots remain.
+A stored fact is a short plain statement of what the person said. It keeps the substance. The assistant writes it into the fitting note without asking.
 
-When two facts disagree, the assistant says so and names which one it believes should go. It deletes one only after the person confirms. The model makes that judgment. Code has no separate gate for it.
+When two facts disagree, the assistant says so and names the one it thinks should go. It deletes one only after the person confirms. The model makes that judgment.
 
-Deleting a thread does not delete these files. Deleting a bot deletes its own notes and keeps the shared ones.
+## How notes are used
+
+The model is not given every note. It searches the words in the notes and opens at most five other notes in a turn. Opening a note again, or opening the two `profile.md` notes, does not count. Code enforces the limit. An opened note is read whole.
+
+The agent changes a note in one of three ways:
+
+- It adds a fact at the end, which cannot damage what is there.
+- It replaces one piece of text, which is refused unless that text appears exactly once.
+- It replaces the whole text, for a new or reorganized note.
+
+## Reading and changing
+
+The person reads the notes on the Profile panel ([screens.md](screens.md)). The person changes or deletes a fact, or the whole profile, by telling the agent.
+
+Deleting the profile removes the bot's own notes and all shared notes, and cannot be undone. Abilities, other bots' own notes, the account and the bots stay.
+
+Deleting a conversation does not delete notes. Deleting a bot deletes its own notes and keeps the shared ones.

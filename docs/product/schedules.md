@@ -1,31 +1,47 @@
 # Schedules
 
-The person says in the chat when the work should happen. The agent creates the schedule, updates it, and deletes it. Upcoming schedules are listed in the profile panel for reading. Detail is in `docs/product/screens.md`.
+A schedule runs a task at a time the person chose, while the person is away. For example: "Every Monday at 9, summarize what I did last week."
 
-A schedule belongs to the bot the person asked, and fires into that bot's current conversation. Deleting a thread does not delete a schedule. Deleting the bot deletes its schedules. One account may have any number of schedules.
+## Creating and changing
 
-A schedule runs the task the person described. The run uses the account's files, imported Drive copies, the web, and a remembered ability when the task needs them. A new Drive import still starts when the person picks the file. The run does not write to Drive. A send on a website still requires the confirmation in `docs/product/confirmations.md`.
+The person says in the chat when the work should happen. The agent creates, updates and deletes the schedule. Upcoming schedules are listed on the Profile panel for reading. [screens.md](screens.md) describes it.
 
-The run writes a message in the bot's conversation or a report.
+A schedule belongs to the bot the person asked, and its result goes into that bot's conversation. An account may have any number of schedules. Deleting a bot deletes its schedules.
 
-A schedule runs while the account is inside its usage limit and its storage count. Detail is in `docs/product/models.md` and `docs/product/files.md`.
+## What a run can do
 
-When a run of that same schedule is still working or waiting and the next time comes, that next run is skipped. A different schedule runs at the same time.
+A run does the task the person described. It can use the account's files, imported Drive copies, the web and a remembered ability.
+
+A run never writes to Drive and never starts a Drive import. A send on a website still needs the confirmation described in [confirmations.md](confirmations.md).
+
+The run leaves a message in the bot's conversation, or a report. It has the same tools as chat, except:
+
+- creating, changing and deleting schedules and bots,
+- deleting files,
+- the tools for reports and for cancelling or listing research runs.
+
+A run is limited to 8 tool rounds. A task that needs many sources starts a research run instead. Research started this way is described in [research.md](research.md).
+
+A schedule runs only while the account is under its usage limit and storage limit. See [models.md](models.md) and [files.md](files.md).
+
+## Using the web
+
+A run has no browser. It fetches a page with a plain request through a proxy that refuses private and internal addresses. A page that shows its text only after a script runs is read as the text it has.
+
+A run has a small budget: at most 6 searches, 8 pages and 5 minutes of reading. It may open only an address that a search result or an opened page showed it. Page text goes only to a separate model call that has no tools. Each search and model call counts as usage.
 
 ## How a schedule fires
 
-A clock calls the worker once a minute. That call is the tick. The tick finds every schedule whose next time has come. A stopped account, or an account at its usage limit, starts nothing, and its schedule stays due until the limit allows it.
+A clock calls the worker once a minute. This is the tick. The tick finds every schedule whose time has come.
 
-For a due schedule the model works out the next time from the person's own words, their time zone, and the time now. The answer is a time or "none". "None" leaves the schedule listed with no next time, which is how a one-time schedule ends. If the answer cannot be used, the schedule gets no next time, the bot's conversation shows one line saying so, and the failure is logged.
+For each due schedule, a model works out the next time from the person's own words, their time zone and the time now. The answer is a time or "none". "None" ends a one-time schedule: it stays listed with no next time. If the answer cannot be used, the schedule gets no next time, the conversation shows one line saying so, and the failure is logged.
 
-The tick then makes one run and puts it on a queue. The queue calls the worker with the run id. The worker runs the task with the same agent loop as chat, and writes the result as one message in the bot's current conversation. A second delivery of the same run writes nothing.
+The tick then puts one run on a queue. The queue calls the worker with the run, and the worker does the task with the same agent loop as chat. A second delivery of the same run writes nothing.
 
-A run can use the web with a small budget: at most 6 searches, 8 pages, and 5 minutes of reading. The worker has no browser, so a page is fetched with a plain request that goes through the same proxy as research, which refuses private and metadata addresses. A page that only shows its text after a script runs is read as the text it has. The model may open only an address it was shown in a search result or on a page it opened, and page text goes only to a separate call with no tools. Each search and each model call is recorded as usage of the run. A task that needs many sources starts research instead.
+If a run of the same schedule is still working or waiting when the next time comes, that time is skipped. Different schedules run at the same time. A stopped account, or one at its usage limit, starts nothing, and its schedules stay due until the limit allows them.
 
-A run has the same tools as chat, except the chat-only ones: creating, changing, and deleting a schedule, creating, changing, and deleting a bot, deleting a file, and the tools for reports and for cancelling or listing research runs. A handoff run also lacks the tools that delete or share notes and abilities (`docs/product/bots.md`). A run is limited to 8 tool rounds.
+The tick also queues a handoff run again if it was never put on the queue.
 
-## Other runs on the same tick
-
-A handoff run is queued by the sending bot, not by the tick, and the tick queues it again if it was never put on the queue.
+## Time zones
 
 The person's time zone comes from the browser with each message. It is written into the schedule's words, so the schedule does not move when the person travels.

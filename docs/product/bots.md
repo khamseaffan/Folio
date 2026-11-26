@@ -4,68 +4,77 @@ A bot is a member of the person's team. It has a name, a job, one continuous con
 
 ## The default bot
 
-Every account has a bot named "Folio", made when the account is created. The last bot of an account cannot be deleted, so an account always has one.
+Every account starts with a bot named "Folio". The last bot of an account cannot be deleted, so an account always has at least one.
 
-## Conversation
+## The conversation
 
-A bot is one continuous conversation: its current thread, named after the bot. The person never makes a thread, and there is no list of threads. A bot's conversation cannot be deleted on its own; it goes with the bot. Detail is in `docs/product/conversations.md`.
+A bot has one continuous conversation, named after the bot. The person never creates a conversation, and there is no list of conversations. The conversation cannot be deleted on its own. It goes away with the bot. [conversations.md](conversations.md) has the details.
 
-## Creating, renaming, deleting
+## Creating, renaming and deleting
 
-The person creates a bot with the "+" in the sidebar or by telling a bot. A name is 1 to 40 characters, with no line break or control character, and unique in the account when case is ignored. A job is at most 2,000 characters and may be empty. An account can have at most 20 bots. A bot never creates, renames, or deletes a bot on its own.
+The person creates a bot with the "+" in the sidebar or by telling a bot.
 
-The person renames a bot and changes its job in the bot's settings or by telling a bot. Renaming a bot renames its current thread.
+- A name is 1 to 40 characters and unique in the account, ignoring case. It has no line breaks.
+- A job is up to 2,000 characters and may be empty.
+- An account can have up to 20 bots.
+- A bot never creates, renames or deletes a bot on its own.
 
-Deleting a bot asks first. It deletes the bot's threads and messages, its schedules, its own notes, and its own abilities, and it cancels a run of the bot that is still working. It keeps the reports, the runs, and the usage rows, with the bot tag cleared. The shared notes and abilities stay. The last bot cannot be deleted. A bot cannot delete itself in its own chat: it tells the person to do it from another bot or in the app.
+The person renames a bot or changes its job in the bot's settings, or by telling a bot. Renaming a bot renames its conversation.
+
+Deleting a bot asks first. It deletes the bot's conversation, schedules, own notes and own abilities, and it cancels a run of that bot that is still working. Reports and usage records stay, without the bot's name on them. Shared notes and abilities stay. A bot cannot delete itself in its own chat. It tells the person to do it from another bot or in the app.
 
 ## Notes and abilities
 
-A bot has its own notes and abilities, and the account has shared ones. A bot sees its own and the shared ones. It never sees another bot's own. Shared is the pool of the account: a note or ability with no bot belongs to every bot of the account.
+A bot has its own notes and abilities, and the account has shared ones that every bot sees. A bot never sees another bot's own.
 
-- A bot's `profile.md` and the shared `profile.md` are both included in every call of that bot. The shared one holds at most 20,000 characters. A bot's own holds at most 8,000.
-- A note or ability is made in the bot's own set unless the person says it is for everyone.
-- `share_note` moves one of the bot's own notes to the shared set. `make_note_private` moves a shared note into the bot's own set. `share_ability` and `make_ability_private` do the same for an ability. A move is refused when the other set already has a note of that name.
-- Privacy is enforced by the queries, not by the model: another bot's own notes and abilities are not returned to a bot.
+- Every call of a bot includes its own `profile.md` and the shared `profile.md`. The shared one holds up to 20,000 characters and a bot's own up to 8,000.
+- A new note or ability is the bot's own, unless the person says it is for everyone.
+- The agent can move a note or ability between the bot's own set and the shared set. It refuses the move if the other set already has one with that name.
+- The database queries enforce privacy, not the model. Another bot's own notes are never returned to a bot.
 
-`delete_profile` deletes the bot's own notes and all the shared notes. The abilities and the other bots' own notes stay. The account and the bots remain.
+Deleting the profile deletes the bot's own notes and all shared notes. Abilities and other bots' own notes stay.
 
 ## Handoff
 
-A bot sends a message to another bot of the same account with `message_bot`. The receiving bot gets a run in its own conversation. Both conversations show the message as a plain line. The text is labeled as a message from another bot, not from the person. The receiving bot answers with its own `message_bot` if it wants to reply. Only the text goes. Nothing of the sender's notes goes with it.
+A bot can send a message to another bot of the same account. The receiving bot works on it in its own conversation. Both conversations show the message as a card. The message is labeled as coming from another bot, never from the person. If the receiving bot wants to reply, it sends its own message back. Only the text travels. None of the sender's notes go with it.
 
-The limits are in code:
+The limits are:
 
-- A chain is at most 3 messages deep.
-- A run or a chat turn sends at most 5.
-- A bot receives at most 20 from other bots in an hour.
-- An account has at most 8 messages between its bots waiting or being worked on at once, and sends at most 60 in an hour, across all its bots. Every account shares one run queue, so one account cannot fill it.
+- A chain of handoffs is at most 3 messages deep.
+- One run or chat turn sends at most 5 messages.
+- A bot receives at most 20 messages from other bots in an hour.
+- An account has at most 8 handoffs waiting or running at once, and sends at most 60 in an hour.
 - A message is 1 to 4,000 characters.
-- A bot cannot send to itself, and a bot of another account is not found.
-- It is refused when the account is at its usage cap or has been stopped.
+- A bot cannot send to itself, and bots of other accounts cannot be found.
+- A send is refused when the account is at its usage cap or has been stopped.
 
-A message from another bot is never the person's approval. A send on a website still waits for the person, once it is built. The received text is shown to the receiving bot between begin and end markers, on one line, both in its run and in its later chat turns, so a message cannot pass for a line from the person.
+A message from another bot is never the person's approval. The receiving bot sees the text between clear begin and end markers, so it cannot pass for a line from the person.
 
-## Away rules
+## Working while the person is away
 
-A bot works while the person is away through schedules, which run a task at a time the person set, and through handoffs, which let one bot pass work to another.
+A bot works alone in two ways. A schedule runs a task at a time the person chose. A handoff lets another bot pass work over.
 
-A run started by a schedule or a handoff never stops to ask a question. A send on a website waits for the person's confirmation, as the rule in `docs/product/confirmations.md` says; that send is not built yet.
-
-A handoff run is started by no person, so it cannot delete or share: `delete_profile`, `delete_knowledge`, `delete_ability`, `share_note`, `make_note_private`, `share_ability`, and `make_ability_private` are not offered to it. It writes only the bot's own notes and abilities, never shared ones, and can still read the shared ones. A scheduled run keeps what it had. Whether to withhold these operations from every kind of run is an open question for the person; `docs/decisions.md` holds it and says how to turn the rule off.
+Such a run never stops to ask a question. A handoff run is started by no person, so it cannot delete or share anything. It cannot delete notes or abilities, and it cannot move notes or abilities between the own and shared sets. It writes only to the bot's own notes and abilities, though it can read the shared ones. A scheduled run keeps every operation. [decisions.md](../decisions.md) records whether to withhold these operations from every kind of run.
 
 ## What a bot remembers of its own work
 
-In its later chat turns a bot sees these lines of its conversation: the chat messages, the messages it received from other bots and the ones it sent to them (each labeled with the other bot's name, never taken for the person's words), the result of every run (from a schedule, a handoff, or research). The results are shown as its own words, so it does not redo work it already did, and it can tell the person what it did on its own. It does not see failure lines or question lines.
+In later chat turns a bot sees:
 
-The message the bot is answering is always the last thing it sees, also when the person retries a failed reply after a result was written. A result written after that message is shown just before it.
+- the chat messages,
+- the handoff messages it sent and received, each labeled with the other bot's name,
+- the result of every run: a schedule, a handoff or research.
+
+It sees results as its own words, so it does not redo finished work and can tell the person what it did alone. It does not see failure lines or question lines.
+
+The message the bot is answering always comes last, even when the person retries a failed reply.
 
 ## Usage
 
-The usage cap is one cap for the account. Every bot's calls count toward it, and a handoff run is usage like any other call. Detail is in `docs/product/models.md`.
+Every bot's calls count toward one usage cap for the account, and handoff runs count like any other call. [models.md](models.md) has the details.
 
-## Not built
+## Not available
 
-- Avatars and the Activity and Library panel are project 3. A2UI is used for the research plan card only.
-- Bots creating bots.
-- A model chosen for each bot.
-- Sharing bots between people.
+- Avatars, and an Activity and Library panel.
+- Bots that create bots.
+- Choosing a model for each bot.
+- Sharing a bot between people.

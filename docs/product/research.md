@@ -1,23 +1,67 @@
 # Research
 
-Research starts when the person asks for a report in the thread. The agent makes sure it understands the question, then drafts a short plan for the report, a few lines on what to compare and what to look for. It shows the plan as a card in the conversation, with up to four questions it needs answered. The person picks the depth, ticks the focus areas, edits or drops a sub-question, adds a note, picks the report length, and presses Confirm. Confirming sends the card's lines, with the values chosen, as the person's message, and the agent starts the run with that confirmed plan and says so. The card is made by a standard-tier call from the plan the agent drafted, checked by code against a small list of allowed parts, and repaired once if it fails. If no card can be made, the agent writes the plan as text and the person confirms by replying, as before. A person who replies in the chat instead of using the card leaves the card unused, and the agent follows what they wrote. A card is answered once. Depth and report length are written into the plan as instructions to the run. The limits below stay in code. A scheduled or handoff run never shows a card: it cannot wait for an answer. A scheduled task can start research too. It starts one run in its bot's conversation, and the run makes its own plan without asking anyone, and it cannot start another while one is queued or working there. A person in the chat is not held by that limit.
+Research writes a report with cited sources. This file describes how it starts, what it does and when it stops.
 
-The person tells the agent to rename or delete a report, and the agent does so. The person reads the report that run wrote on the Reports screen, downloads it as Markdown, PDF, or DOCX, or saves it to Drive as DOCX or PDF, and can delete it with a button. One account can keep several reports. Each run writes one report, tagged with the bot that started it. Deleting the bot keeps the report and clears the tag. Deleting a report leaves other files and threads.
+## Starting: the plan card
 
-A run is a graph of three steps: plan, research, and write. The plan step runs when the run has no plan: always for a scheduled run, and for a chat run whose model left out the optional plan. A chat run that carries the confirmed plan skips it. A plan offered by a scheduled run's own model is ignored, so a scheduled run always plans on the strong tier. Research reads. Write makes the report. Each step runs on the model tier that suits it: the strong tier plans and writes, the standard tier searches and decides what to open next, and the light tier writes the digest of each page. The tiers are in `docs/product/models.md`.
+Research starts when the person asks for a report in the chat. The agent first makes sure it understands the question. Then it drafts a short plan: what to compare and what to look for. It shows the plan as a card in the conversation, with up to four questions.
 
-A run searches the web, opens public pages in Chrome, and reads the account's knowledge files when the question needs them. It never sees a whole page. A separate model call on the light tier reads each page and writes a digest, and the run works from the digests. An opened file or page is a source. A run can open only an address that a search result or an opened page showed it.
+On the card the person can:
 
-It opens at most 20 sources, makes at most 25 searches in an attempt, and takes at most 60 steps. The 20 is a ceiling for cost and time, not a target. The reasons are in `docs/superpowers/specs/2026-11-15-deep-research-design.md`. A page that cannot be opened does not count. A page that disagrees is kept. A page that only repeats a page already opened is not opened as another source.
+- pick the depth and the report length,
+- tick the focus areas,
+- edit or drop a sub-question,
+- add a note.
 
-The run stops when it has opened 20 sources, when the searches or the steps run out, when reading time reaches 25 minutes, or when new pages mostly repeat the ones already opened. Code enforces the counts and the time. The model decides that new pages mostly repeat, and the stop note says so. The model ends reading by calling the `finish_reading` tool with a short reason. When code stops the run, one last call on the strong tier writes the report from what was read, and the stop note ends with a line from code that says why. The run is 30 minutes of work in total, across retries. Reading stops at 25 minutes so that the report can be written inside the 30. A run does not stop to ask a question. The agent asks before it starts.
+Pressing Confirm sends the card, with the chosen values, as the person's message. The agent then starts the run with that plan.
 
-The file contains the question, the report text, a few lines on how the run stopped, and the source list. Each source has its title, its address or file name, and one line on what it was used for. The titles and addresses come from what the run opened, not from the model. That list commits with the text and the ready status. The thread shows a line when the report is ready, and the Reports screen lists it. Until then the thread shows that the run is working. The work card above the message box shows each search and each page read, a line while the plan is made, and a line while the report is written, as the current step with up to four earlier ones. Each line carries the name of the model doing that step, so the card names the model that is running now. The card is described in `docs/product/screens.md`.
+A standard-tier model builds the card from the agent's draft plan. Code checks it against a short list of allowed parts, and repairs it once if it fails. If no card can be made, the agent writes the plan as text and the person confirms by replying. If the person replies in the chat instead of using the card, the agent follows what they wrote. A card can be answered once. Depth and length become instructions to the run, and the limits below stay in code.
 
-When the account reaches its token cap, the run stops reading and makes one last call on the strong tier to write the report from what it has, and the stop note says the usage limit was the reason. When the admin stops the email, the run is cancelled at once, no report is written, and the thread shows the stopped line.
+A scheduled or handoff run never shows a card, because it cannot wait for an answer. A scheduled task can start research. It starts one run in its bot's conversation, and the run makes its own plan. It cannot start another while one is waiting or working there. A person in the chat is not held by that limit.
 
-A run that opens no source writes no report. The run fails and the thread shows "I could not open any source for this question." It is not tried again.
+## The three steps
 
-Research reads. A send on a website still requires the confirmation in `docs/product/confirmations.md`.
+A run is a graph of three steps: plan, research and write. Each step uses the model tier that suits it.
 
-The person tells the agent to cancel a run while it is queued or working, and the agent cancels it. The work card says so for a research run. No button cancels a run. Cancelling discards the partial text and writes no report. The last ready report stays when one already exists.
+- **Plan** uses the strong tier. It runs when the run has no plan: always for a scheduled run, and for a chat run whose agent left out the optional plan. A chat run with a confirmed plan skips it.
+- **Research** uses the standard tier to search and to decide what to open next. A light-tier model reads each page and writes a short digest. The run never sees a whole page. It works from the digests.
+- **Write** uses the strong tier to write the report.
+
+[models.md](models.md) describes the tiers.
+
+## What a run reads
+
+A run searches the web, opens public pages in Chrome and reads the account's knowledge notes when the question needs them. Each page or note it opens is a source. A run can open only an address that a search result or an opened page showed it. A page that disagrees with others is kept. A page that cannot be opened does not count. A page that only repeats an opened page is not opened as another source.
+
+## When it stops
+
+A run opens at most 20 sources, makes at most 25 searches in one try and takes at most 60 steps. The 20 is a ceiling for cost and time, not a target. It stops when:
+
+- it has opened 20 sources,
+- the searches or steps run out,
+- reading time reaches 25 minutes,
+- or new pages mostly repeat the ones already opened. The model decides that, and the stop note says so.
+
+Code enforces the counts and the time. The run has 30 minutes of work in total, across retries. Reading stops at 25 minutes so the report can be written inside the 30.
+
+When code stops the run, one last strong-tier call writes the report from what was read, and the stop note ends with a line saying why. A run never stops to ask a question. The agent asks before it starts.
+
+If the account reaches its usage cap, the run stops reading and writes the report from what it has, and the stop note names the cap. If the owner stops the email, the run is cancelled at once, no report is written, and the conversation shows the stopped line.
+
+A run that opens no source writes no report. It fails with "I could not open any source for this question." and is not retried.
+
+## The report
+
+A report holds the question, the text, a few lines on how the run stopped, and a source list. Each source has its title, its address or file name, and one line on what it was used for. The titles and addresses come from what the run opened, not from the model.
+
+Each run writes one report, tagged with the bot that started it. The conversation shows a line when the report is ready, and it appears on the Reports screen. Until then the conversation shows that the run is working.
+
+The work card above the message box shows the current step and up to four earlier ones. It shows each search and each page read, a line while the plan is made, and a line while the report is written. Each line names the model doing that step. [screens.md](screens.md) describes the card.
+
+The person reads reports on the Reports screen, downloads them as Markdown, PDF or Word, saves them to Google Drive, and deletes them with a button or by telling the agent. The agent renames a report when told. Deleting a bot keeps its reports.
+
+## Cancelling
+
+The person tells the agent to cancel a run that is waiting or working. The work card says so. No button cancels a research run. Cancelling discards the partial text and writes no report, and an earlier ready report stays.
+
+Research only reads. Sending anything on a website needs the confirmation in [confirmations.md](confirmations.md).

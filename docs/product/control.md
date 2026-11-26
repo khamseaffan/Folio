@@ -1,9 +1,22 @@
 # Control
 
-The person changes a knowledge file, an ability, a report, a task file, and a schedule by telling the agent in the chat. The agent creates, updates, and deletes those records.
+The person can change most things by telling the agent in the chat, and the same things can be done with buttons.
 
-A bot is created, renamed, and deleted by a control in the sidebar or by telling a bot; a bot never does this on its own, and it cannot delete itself. A bot's job changes the same two ways. A bot's conversation cannot be deleted on its own; it goes with the bot. The control and the agent run the same operation.
+## By chat
 
-The person uses these controls directly: creating, renaming, and deleting a bot, changing its job, sign-in, ending a session, the display name, deleting the account, uploading a file, downloading a file or a report, deleting a file or a report (the agent does the same on request), saving a report to Drive, picking a Drive file, disconnecting Drive, stopping a reply that is streaming, and trying a failed reply again. Confirming a send on a website is a direct control once the send is built, and the agent does not confirm a send.
+The agent creates, changes and deletes knowledge files, abilities, reports, task files and schedules when the person asks. A schedule exists because the person said in the chat when the work should happen.
 
-A schedule exists because the person said in the chat when the work should happen. The agent creates it, updates it, and deletes it.
+## By button or by chat
+
+Creating a bot, renaming it, changing its job and deleting it work from the sidebar or by telling a bot. A button and the agent run the same operation. A bot never does this on its own, and it cannot delete itself.
+
+## By button only
+
+- Signing in, ending a session, changing the display name and deleting the account.
+- Uploading a file.
+- Downloading a file or a report.
+- Saving a report to Drive, picking a file from Drive and disconnecting Drive.
+- Stopping a reply that is being written, and trying a failed reply again.
+- Confirming a send on a website. The agent never does this. Sending is not available yet.
+
+Deleting a file or a report also works from a button, and the agent does it on request.

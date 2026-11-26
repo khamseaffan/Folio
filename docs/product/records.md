@@ -1,27 +1,33 @@
 # Records
 
-The record picture is `docs/diagrams/schema.html`. Each table below exists in `backend/migrations/`.
+This file explains what Folio stores and what happens to it when something is deleted. The table picture is [docs/diagrams/schema.html](../diagrams/schema.html). Every table listed here has a file in `backend/migrations/`. The database is PostgreSQL.
 
-Every product row carries the account id while the account exists. A child row names the same account as its parent. `bot`, `thread`, `message`, `schedule`, `run`, `file`, `knowledge_file`, and `report` are unique on `id` and `account_id`, and the child link uses that pair.
+## Ownership
 
-An integration is its own table, `integration`. One account has one row per provider. The secret is on that row. Disconnecting deletes the row. A new provider is a new row. A list or a fact that row cannot hold is a separate table, created when that provider is built.
+Every row belongs to an account, and a row that hangs off another row belongs to the same account as its parent. Bots, conversations, messages, schedules, runs, files, knowledge files and reports are all tied to their account in this way, so a row can never point at another account's data.
 
-Knowledge files and abilities are separate tables. Deleting the profile removes the knowledge files and leaves the abilities. A send confirmation has no table, because the send on a website is not built.
+A bot owns its conversation, schedules, own notes and own abilities. Its reports, runs and usage records also carry the bot's id. A note or ability with no bot is shared.
 
-A research run's activity is its own table, `run_activity`. It has one row for each search or page read of the run. Deleting the run deletes its rows.
+## What each kind of record is
 
-A queued run is its own row in `run`, of kind research, schedule, web, or handoff. Its id is the job id. A handoff run records the sending bot in `from_bot_id` and its chain depth in `depth`. The report or the message it writes points at that run. A second delivery cannot write a second result.
+- **Integrations.** One account has one row per provider, such as Google Drive. The secret is on that row. Disconnecting deletes the row. A new provider is a new row.
+- **Knowledge files and abilities.** Each has its own table. Deleting the profile removes the knowledge files and keeps the abilities.
+- **Runs.** A queued job is one row in the run table, of kind research, schedule, web or handoff. Its id is the job id, so a second delivery cannot write a second result. A handoff run also records which bot sent it and how deep the chain is. The report or message a run writes points back at the run.
+- **Research activity.** One row for each search or page read in a research run. Deleting the run deletes its rows.
+- **Plan cards.** One row for each plan card message. It holds the card, whether it is open or answered, and the answer. Deleting the message or the account deletes it.
+- **Usage.** One row for each model call, tied to the chat turn or run that caused it. It keeps the email. The cap for an email is the sum of its rows. The cap and the stop switch for an email are one more row.
+- **Theme.** Not a record. It is stored in the browser.
 
-A usage record is its own table, one row per model call. The row points at the chat turn or the run that caused it. The row keeps the email. Deleting the account clears the account id and leaves the row. Deleting a thread, a message, or a run leaves the account id set. The cap for that email is the sum of these rows. The token cap and the stop are one row for that email. Deleting the account leaves that row. A new account for that email keeps the cap and the stop.
+A send confirmation has no table, because sending on a website does not exist yet.
 
-Deleting an account removes its threads, reports, file rows, integrations, schedules, runs, and run activity by a foreign key. It leaves the usage rows. Deleting a run does not delete its report. A report is deleted by itself, by the Delete button on the Reports screen or by the agent, and takes its sources with it. A file is deleted the same way from the Files screen. A report exists only once its run has finished, so a delete never meets a report that is still being written. A copy saved to Google Drive is not touched. Deleting the account removes the report before the run. The same request deletes the stored bytes, the Firebase sign-in, the integration secrets, and the browser cookies.
+## Where bytes live
 
-A stored file's path is `accounts/{account_id}/.../{row id}/...`. The knowledge text is the row. A report keeps its text in the row, and the file at its path is the download. A PDF or DOCX of a report is built from the row when it is asked for and is not stored.
+A file's bytes are stored at `accounts/{account id}/.../{row id}/...`. A knowledge note's text is its row. A report's text is its row, and the file at its path is the Markdown download. A PDF or Word copy of a report is built when someone asks for it and is not stored.
 
-A bot's thread goes with the bot, and with it its messages and its summary. Knowledge files and other files stay. A schedule, a thread, a run, a report, a usage row, an ability, and a knowledge file carry the id of the bot that owns them. Deleting a bot removes its threads, schedules, own notes, and own abilities. Its reports, runs, and usage rows stay with the tag cleared. A note or ability with no bot is shared. Detail is in `docs/product/bots.md`.
+## Deleting
 
-A plan card is its own table, `plan_card`, with one row for each card message. The message has the kind `plan_card` and holds the plan as plain text, and the row holds the card, its status (`open` or `answered`), and the answer. Deleting the message or the account deletes the row.
+**A report or a file** is deleted by itself, with the Delete button or by telling the agent. A report takes its sources with it. Nothing else is touched, and a copy saved to Google Drive stays in Drive. A report exists only after its run has finished, so a delete never meets a report still being written. Deleting a run does not delete its report.
 
-The theme is not a record. It is stored in the browser.
+**A bot** removes its conversation, messages, summary, schedules, own notes and own abilities. Its reports, runs and usage records stay with the bot's name cleared. Knowledge files and other files stay.
 
-Postgres holds these records. The database major is PostgreSQL 18.
+**An account** removes its conversations, reports, files, integrations, schedules, runs and run activity, the stored bytes and the sign-in. Usage records stay, with the email kept and the account cleared, and so do the cap and the stop switch for that email. A new account for that email keeps them.

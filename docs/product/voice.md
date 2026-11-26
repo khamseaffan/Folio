@@ -1,7 +1,9 @@
 # Voice
 
-Speech is an input. It is uploaded and transcribed with the AssemblyAI key (`ASSEMBLYAI_API_KEY`). The provider is AssemblyAI and the model is `assemblyai-stt-3-7`. No screen changes them. That call writes a usage record and counts toward the token cap in `docs/product/models.md`. Missing usage is stored as missing.
+The person can speak instead of typing. The audio is uploaded and turned into text by AssemblyAI. No screen changes that provider.
 
-The transcript appears in the composer. It becomes a chat message when the person sends it, and then it enters the thread.
+The text appears in the message box. It becomes a chat message only when the person sends it.
 
-The audio is discarded once the transcript exists. It is not stored and it is not part of the 5 GB count.
+The transcription is a model call. It writes a usage record and counts toward the usage cap ([models.md](models.md)). If usage is missing, it is stored as missing.
+
+The audio is discarded as soon as the text exists. It is not stored and does not count toward the storage limit.

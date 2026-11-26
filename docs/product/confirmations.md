@@ -1,15 +1,30 @@
-# Submit confirmation
+# Confirming a send
 
-The send on a website is not built. No `browser_submit` tool and no confirmation table exist. This file states the rule that governs the send, and no run has code that sends today.
+This file states the rule for sending data on a website. Folio has no tool that sends on a website yet, so no run can do it today.
 
-A send on a website is the only action that sends data. A public page read, a file read, a file write inside the account, and a Drive-copy read do not require a confirmation.
+A send on a website is the only action that sends data out. Reading a public page, reading a file, writing a file inside the account and reading a Drive copy need no confirmation.
 
-A submit runs only after the person confirms the card for that submit. The person confirms that card. The agent does not confirm a send, and a message from another bot is never the person's confirmation. The card shows the site, the field names, the field values, and whether money or personal data is in the fields. The model sets whether money or personal data is in the fields. Code does not read the field text to decide that. Code sends only when the card matches the site and the fields.
+## The rule
 
-The confirmation belongs to that account and to that card. A different site, field, value, or amount needs a new card. The card stays in the thread through later messages. It expires 24 hours after it appears. An expired card cannot be confirmed and cannot send. The confirmation is consumed when that submit runs. An unused confirmation does not authorize a later submit.
+A send runs only after the person confirms a card for that send. The agent never confirms a send, and a message from another bot never counts as the person's confirmation.
 
-The person's words are stored with the confirmation as the reason they agreed. Those words do not authorize a submit.
+The card shows:
 
-The model may propose the submit. Code sends only when an unused confirmation for this account matches the site and the fields on the card. A missing confirmation, a used confirmation, an expired confirmation, a confirmation from another account, or a mismatch does not send.
+- the site,
+- the field names and values,
+- whether money or personal data is in the fields.
 
-A task that would cause physical harm stops and asks. The model stops and asks. Code has no separate gate for that judgment. No tool moves money or touches the physical world except through a send on a website.
+The model decides whether money or personal data is involved. Code does not read the field text to decide that.
+
+## What a confirmation covers
+
+- A confirmation belongs to one account and one card. A different site, field, value or amount needs a new card.
+- The card stays in the conversation and expires 24 hours after it appears. An expired card cannot be confirmed.
+- A confirmation is used up when its send runs. An unused confirmation never authorizes a later send.
+- The person's words are saved with the confirmation as the reason they agreed. Those words do not authorize anything.
+
+The model may propose a send. Code sends only when an unused confirmation for this account matches the site and the fields on the card. A missing, used, expired or mismatched confirmation, or one from another account, sends nothing.
+
+## Physical harm
+
+If a task could cause physical harm, the model stops and asks. Code has no separate check for that. No tool moves money or touches the physical world except through a send on a website.
