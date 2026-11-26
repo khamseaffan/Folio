@@ -255,7 +255,7 @@ App secrets live in Secret Manager, Google's store for passwords and keys, and e
 
 ### Reading the web safely
 
-Research and scheduled tasks fetch pages through a proxy, a gatekeeper the browser must go through. The proxy refuses internal addresses, including the cloud's metadata address, which would otherwise hand out credentials. It looks up each address once and connects to exactly that address, so a malicious page cannot redirect it to an internal address. The model can only open addresses it was shown in a search result or on a page it already opened.
+Research and scheduled tasks fetch pages through a proxy, a gatekeeper the browser must go through. The proxy refuses internal addresses, including the cloud's metadata address, which would otherwise hand out credentials. The model can only open addresses it was shown in a search result or on a page it already opened.
 
 ### Limits on cost and on bots
 
@@ -271,7 +271,7 @@ Each email has a usage limit, and I can stop an account by hand. Uploads have a 
 ### What was creative here and why
 
 - **Code checks before the model acts.** Before any tool runs, code checks the account, the web address, the budget and the shape of the request, as described in Section 2.
-- **The proxy looks up each address once and connects to exactly that address.** A malicious page cannot answer a second lookup with an internal address.
+- **The proxy looks up each address once and connects to exactly that address.** Checking a name and then letting the browser look it up again would leave a gap, because a malicious page could answer the second lookup with an internal address. The proxy closes that gap.
 
 ## Appendix
 
