@@ -8,7 +8,7 @@ Every account has a bot named "Folio", made when the account is created. The las
 
 ## Conversation
 
-A bot is one continuous conversation: its current thread, named after the bot. The person never makes a thread. A bot's other threads are older conversations. They can be read and deleted, and a message to one is refused. A bot's current conversation cannot be deleted on its own; it goes with the bot. Detail is in `docs/product/conversations.md`.
+A bot is one continuous conversation: its current thread, named after the bot. The person never makes a thread, and there is no list of threads. A bot's conversation cannot be deleted on its own; it goes with the bot. Detail is in `docs/product/conversations.md`.
 
 ## Creating, renaming, deleting
 
@@ -65,7 +65,7 @@ The heartbeat is checked on the once-a-minute tick that also fires schedules. De
 
 A run started by a schedule, a handoff, or a heartbeat never stops to ask a question. A send on a website waits for the person's confirmation, as the rule in `docs/product/confirmations.md` says; that send is not built yet.
 
-A handoff run and a heartbeat run are started by no person, so they cannot delete or share: `delete_profile`, `delete_knowledge`, `delete_ability`, `delete_thread`, `share_note`, `make_note_private`, `share_ability`, and `make_ability_private` are not offered to them. They write only the bot's own notes and abilities, never shared ones, and can still read the shared ones. A scheduled run keeps what it had. Whether to withhold these operations from every kind of run is an open question for the person; `docs/decisions.md` holds it and says how to turn the rule off.
+A handoff run and a heartbeat run are started by no person, so they cannot delete or share: `delete_profile`, `delete_knowledge`, `delete_ability`, `share_note`, `make_note_private`, `share_ability`, and `make_ability_private` are not offered to them. They write only the bot's own notes and abilities, never shared ones, and can still read the shared ones. A scheduled run keeps what it had. Whether to withhold these operations from every kind of run is an open question for the person; `docs/decisions.md` holds it and says how to turn the rule off.
 
 ## What a bot remembers of its own work
 

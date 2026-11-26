@@ -34,7 +34,6 @@ Folio is an assistant for one person at a time. Each account is private. You sig
 | Several bots per account: create, rename, give a job, delete. Each has its own notes and abilities, and shares a pool with the others | Live (the sidebar and a second bot) |
 | Handoff: a bot sends a message to another bot (`message_bot`) and the other bot answers in its own conversation | Live (Folio to a second bot, which answered) |
 | Heartbeat: a bot wakes on its own at a chosen interval, and a cheap check decides to sleep or act | Tested only |
-| Older conversations of a bot stay readable and cannot take new messages | Tested only |
 | Memory: a profile and knowledge notes in Markdown, and "abilities" (ways of working the assistant remembers) | Live |
 | Deep research: a graph that plans, reads and writes, and a report with a numbered source list. A work card shows which bot works, who asked, the current step, up to four earlier steps, the time and, on a research step, the model | Live for a research run. The handoff and heartbeat variants are in Appendix A. |
 | Reports screen: a list, a reading page with linked citations and an "On this page" outline, Download as Markdown, PDF or DOCX, Save to Drive, and Delete after a confirmation | Tested only |
@@ -230,8 +229,7 @@ A bot is a named member of the person's team with a job, one continuous conversa
 - **Handoff.** A bot sends text to another bot of the same account with `message_bot`. The receiving bot gets a run in its own conversation and replies the same way if it wants to. Both conversations show the message as a plain line. Only the text moves, never the sender's notes. The text reaches the receiving bot between markers, labeled as from another bot, so it cannot pass for the person. A message from a bot is never the person's approval.
 - **Handoff limits in code.** A chain is at most 3 deep. A run or chat turn sends at most 5. A bot receives at most 20 an hour. An account has at most 8 waiting or running at once and at most 60 sent an hour. A message is 1 to 4,000 characters. A stopped account or one at its cap cannot send.
 - **Heartbeat.** It is off by default. The person sets every 30 minutes, hourly, every 3, 6 or 12 hours, or daily. On each wake one light tier call sees the job, the bot's own notes, the end of its conversation and its schedules, and chooses to sleep or to act. A sleep writes nothing. An act writes the line "Woke up and decided to: ..." and starts a standard tier run. A bot has at most 6 acting wakes in 24 hours. A wake is skipped, and costs nothing, while the bot has a run or the account is at its cap or stopped. The tick starts no new wake 40 seconds after it began, and the bots it did not reach stay due.
-- **Away rules.** A run started by a schedule, a handoff or a heartbeat never stops to ask a question. A handoff run and a heartbeat run cannot delete or share notes, abilities or threads, and write only the bot's own notes.
-- **Older conversations.** A bot's other threads can be read and deleted. A message to one is refused.
+- **Away rules.** A run started by a schedule, a handoff or a heartbeat never stops to ask a question. A handoff run and a heartbeat run cannot delete or share notes or abilities, and write only the bot's own notes.
 
 | Choice | Why | When I would change it |
 | --- | --- | --- |
@@ -426,7 +424,6 @@ The design I would add in Terraform:
 | --- | --- | --- |
 | Heartbeat | Turn on a heartbeat for a bot, wait for a wake, and confirm a sleep writes nothing and an act writes "Woke up and decided to: ..." and starts a run. Check a usage row with the operation `heartbeat`. | to fill in |
 | A bot creates a schedule in the chat | Ask a bot to schedule a task, then confirm the run happens and the result lands in that bot's thread. | Checked on the live site: schedules run and the result lands in the thread. |
-| Older conversations are read-only | Open an older thread of a bot, confirm it can be read and a message to it is refused. | to fill in |
 | Anthropic tier | Map one tier to an Anthropic model, send one chat and run one report, and check the usage rows name that model. | to fill in |
 | xAI (Grok) tier | The same check with a Grok model, including tool calls. | to fill in |
 | Ask a question about an uploaded file of each kind (text, CSV, spreadsheet, PDF, image) | Upload on the Files page, then ask in chat. Confirm the answer uses the file. Done for the kinds I tried. The other kinds are to fill in. | partly done |

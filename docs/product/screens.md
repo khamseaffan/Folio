@@ -14,7 +14,7 @@ Settings has an Appearance section with three choices: Light, Dark, and System. 
 
 ## Chat
 
-Chat is the bot list and the open bot's conversation. The sidebar lists the bots under "Your team". Each row shows the bot's face, its name, and a status line: "Working" while a run of that bot is working or waiting, "Wakes" with its interval when its heartbeat is on, and "Ready" otherwise. A "+" asks for a name and a job. Choosing a bot opens its one conversation. A bot's settings, from its row or the conversation header, hold its name, its job (at most 2,000 characters), its heartbeat (off, every 30 minutes, hourly, every 3, 6 or 12 hours, or daily), and delete, which asks first and says what goes. The last bot cannot be deleted. A bot that has older conversations lists them under its row. An older conversation opens read-only, with the message box off and a way back, and can be deleted.
+Chat is the bot list and the open bot's conversation. The sidebar lists the bots under "Your team". Each row shows the bot's face, its name, and a status line: "Working" while a run of that bot is working or waiting, "Wakes" with its interval when its heartbeat is on, and "Ready" otherwise. A "+" asks for a name and a job. Choosing a bot opens its one conversation. A bot's settings, from its row or the conversation header, hold its name, its job (at most 2,000 characters), its heartbeat (off, every 30 minutes, hourly, every 3, 6 or 12 hours, or daily), and delete, which asks first and says what goes. The last bot cannot be deleted.
 
 An empty conversation shows the bot's face, its name, its job, and whether its heartbeat is on. A bot with no job says so.
 
