@@ -6,6 +6,8 @@ Folio is a private AI assistant. You talk to a small team of bots that remember 
 
 ## 1. Service overview
 
+**In short:** Folio is a private AI assistant for about 25 invited people, built to grow to a few hundred. Under my assumptions the first part to run out is deep research, at roughly 450 to 500 people.
+
 ### What Folio is for
 
 Most chat assistants forget you between conversations and only work while you type. Folio is built the other way round. It is a personal assistant for one person, and it behaves like a small team.
@@ -27,33 +29,46 @@ Folio is invite only. A short list of allowed email addresses is checked when yo
 
 ### Assumptions
 
-There are no real usage numbers yet, so the design rests on assumptions. These are my assumptions, not measurements.
+There are no real usage numbers yet, so the design rests on assumptions. They are my assumptions, not measurements, and each has a source or a reason. Numbers I worked out myself are marked as inferred.
 
-- **Users.** About 25 invited people today. The design should grow comfortably to a few hundred.
-- **Activity.** Each person sends about 20 chat messages a day, asks for about one research report a day, and has one or two schedules. At most 5 to 10 percent of people are active in the same hour.
-- **What that means in requests.** About 500 chat requests a day and about 25 reports a day, plus a few dozen scheduled runs. At the busiest hour, one to three people are active, so a handful of requests arrive at once and at most a few reports are running together.
+- **Invited people:** about 25 today, designed to grow to a few hundred. This is the size of a private group I can invite myself.
+- **Active on a given day: 30 percent.** For business software the usual share of monthly users who show up on a given day is 10 to 25 percent, median about 13. I chose a higher value because this is a small invited group that uses it as a daily tool.
+- **Chat messages per active person per day: 10.** ChatGPT handles about 2.5 billion messages a day for about 700 million weekly users, which is 3 to 4 per person (inferred). An assistant with notes and tools is used more, so I took about three times that.
+- **Research reports per person per month: 4, about one a week.** ChatGPT Plus allows about 25 deep research reports a month at most. That is a ceiling, not typical use. A heavy user of Folio would make 15 to 20.
+- **Peak:** traffic falls in about 8 working hours, and the busiest hour is 3 times the average hour. The usual rule is to size for a peak of 2 to 5 times the average.
 
-This small, light load is why I chose a cheap and simple design. Services start more copies when busy and shrink to nothing when idle. There is one database in one place. Every person has limits on uploads and on model work, so one person cannot use up the budget for everyone.
+A worked example for 25 people. Chat: 25 x 30 percent x 10 = about 75 messages a day, far less than one a minute. Research: 25 x 4 = 100 reports a month, about 3 a day. Spread over 8 hours that is 0.4 an hour, and in the busiest hour 3 times that, about 1. The system can run about 22 reports an hour, so it is far below capacity.
 
 ### Where it would break and what I would do
 
-The table shows what I expect to fail first as the group grows. The break points come from the real settings in the infrastructure files. Where I say "I expect", it is reasoning and not a test.
+Capacity today, from the settings: 3 research reports run at once, a report takes about 8 minutes (an early measurement, so the least certain number here), so about 22 reports fit in an hour. A report that waits in the queue for more than 30 minutes is marked as failed. The API runs up to 3 copies and the worker up to 2. The one-minute clock starts at most 50 due schedules per minute. The database is the smallest Cloud SQL tier: shared processor, 0.6 GB of memory, one zone and no standby. Its limit is commonly quoted as about 25 connections at once. Google says the limit depends on memory, so I would check it on the real instance before relying on it. The code opens a short connection for each step and does not pool them.
 
-| Users | What still works | What breaks first | What I would change |
-| --- | --- | --- | --- |
-| About 25 (today) | Everything. Chat is light, and three research reports can run at once. | Nothing. The first request after a quiet period is slow, because the service has to start. | Nothing yet. |
-| About 200 | Chat and the API. Three API copies handle far more than 200 people send. | Research is first. Three reports run at once and each takes around eight minutes, so about twenty reports fit in an hour. A job that waits more than half an hour in the queue is marked as failed, which means about a dozen reports requested in the same half hour is the limit. I also expect the database to get close to its connection limit, because the smallest database tier allows only a few dozen connections and each request opens its own. | Raise the number of research copies and the queue limit together, and accept that each copy needs 4 GiB of memory. Show "waiting in line" instead of failing. Move to a bigger database tier and put a connection pooler in front of it. Add the alerts from Section 6. |
-| About 1,000 | The design of the queues and the services. | The database, which has shared processing power, one zone and no standby, so a slow query or a zone outage hits everyone. Next, the one-minute clock. It starts at most 50 due schedules per minute and one after another, so many people choosing "every morning at 8" would be started late. The model provider and the search service also have rate limits, and I expect to hit them in busy hours. | A dedicated database with a standby copy, and a read copy for reading old messages and reports. Start schedules in parallel and in larger batches. Ask for higher limits from the model provider, move to a paid search plan, keep one copy of each service always warm, and add a staging environment. Add an alert for any one person's spending, because total cost now grows with users even though each person has a limit. |
-| About 10,000 | Little of the first design. | Several parts at once. One database is a single point of failure and a bottleneck. Hundreds of browsers for research cost too much to run as the same kind of service. One region is far from many users and is a single point of failure. | A second region, caching, and a database split by function. Research would move to a dedicated pool of browsers with its own scaling. The website might move into Google Cloud to share one bill and one set of controls. Letting strangers sign up would need abuse controls, which I have not designed. |
+| People | Busiest hour | What still works | What breaks first | What I would change |
+| --- | --- | --- | --- | --- |
+| About 25 (today) | About 1 report. Chat under 1 a minute. | Everything. | Nothing. The first request after a quiet period is slow, because the service must start. | Nothing yet. |
+| About 200 (comfortable) | About 10 reports, 600 chat messages a day. | Everything, with about half of research capacity in the busiest hour. | Nothing yet. | Add alerts and a staging copy (Sections 4 and 6). |
+| About 500 | About 25 reports, more than the 22 an hour that fit. | Chat and the API, easily. | Research is first. The queue starts to back up near 450 to 500 people. Jobs begin to fail when more than about 11 are waiting, because the 12th would wait over 30 minutes. I expect that near 700 people. | Raise the research limit and the number of research copies. Show "waiting in line" instead of failing. |
+| About 1,000 | About 50 reports, over twice the capacity. | Chat, about 3,000 messages a day. | Research. I would need about 7 or 8 copies at once, each with 4 GiB of memory. Schedules come next: if 20 percent of 1,500 schedules share the 8:00 slot, that is 300 at 50 a minute, so the last starts about 6 minutes late. The database is close behind. | A bigger database tier with a connection pooler, then a standby copy. Start schedules in parallel. Keep one copy of each service warm. Ask for higher model and search limits. |
+| About 10,000 | About 500 reports, about 70 browsers at once. | Chat. 30,000 messages a day is about one every 3 seconds, a few a second in the busiest hour, which three API copies handle. | Several parts at once. Research needs a dedicated pool. The 8:00 schedules would start about an hour late. One database in one zone is the largest risk. | A dedicated research pool. A read copy and a standby for the database. Starting schedules in batches. A second region. Per-person spend alerts. |
 
-I am least sure about the exact points where the database and the model provider limits start to bite. I expect them to depend on real usage patterns, which I do not have.
+What I am unsure about: the 8 minutes per report, the 25 connection limit, and whether the model and search providers would limit me before my own limits do. I have not looked up their limits. A paid search plan and higher model limits would be needed before about 500 people. The cost guard at every size is the limit on model use per person, 10 million tokens by default, so one person cannot run up a large bill.
 
 ### What was creative here and why
 
 - **A team, not one chatbot.** I chose to make the bots look like a team, with a face and a status for each one, because people understand "ask my researcher" faster than they understand "start a new chat with a different prompt".
 - **A hard budget.** A personal assistant that browses the web and calls a paid model can spend money by accident. I chose to put every limit in plain numbers in the code and the infrastructure files, so it is easy to read and easy to change.
 
+### Where the assumptions come from
+
+- OpenAI, [How People Use ChatGPT](https://openai.com/index/how-people-are-using-chatgpt/), September 2025: about 2.5 billion messages a day, about 700 million weekly users. The per-person figure is my division.
+- [Engadget on deep research limits](https://www.engadget.com/ai/openai-expands-deep-research-to-all-paying-chatgpt-users-200045108.html), April 2025: 25 reports a month for paying users. I could not confirm the current number on an official page, so I treat it as a ceiling.
+- Share of users active on a given day: [Gainsight](https://www.gainsight.com/product-management-metrics/dau-mau/) and [Statsig](https://statsig.com/perspectives/product-stickiness-b2b-saas) put it at 10 to 25 percent for business software.
+- The method (daily users times requests, spread over the active hours, times a peak factor): [ByteByteGo, back of the envelope estimation](https://bytebytego.com/courses/system-design-interview/back-of-the-envelope-estimation).
+- Database connection limit: [a Cloud SQL write-up](https://dev.to/gleb_otochkin/demystifying-max-connections-limit-in-cloud-sql-for-postgresql-55o6) gives 25 for the smallest tier, and [Google's quota page](https://docs.cloud.google.com/sql/docs/postgres/quotas) says the machine type sets the limit. It can be checked on the instance with one query.
+
 ## 2. Technology and architecture
+
+**In short:** a Python API, a worker and a research service on Google Cloud, one PostgreSQL database, and a website on Vercel. I chose the cheapest design that fits about 25 people and wrote down when each part would change.
 
 ### The pieces
 
@@ -78,7 +93,7 @@ Cloud Run runs a program only when there is work, which is why the service can s
 | Cloud Run that shrinks to nothing | With about 25 people most hours are quiet, so paying for an idle server all month would be waste. The trade-off is a slow first request after a quiet period. | When people notice the slow start, I keep one copy warm. |
 | Three separate services | The browser that opens web pages is the riskiest part, and it needs more memory. Keeping it apart protects the rest, at the price of three things to deploy. | I would not merge them at any size. At large scale I would give research its own pool of browsers. |
 | A queue for slow work | A report takes minutes and a web request cannot wait. The queue also retries and limits how much runs at once. The trade-off is that a busy hour makes jobs wait. | When waiting jobs start to fail, I raise the limit on parallel runs and the number of research copies. |
-| One PostgreSQL database | One place for accounts, messages, notes and usage keeps things simple and consistent at this size. The trade-off is that it is the weakest part: small, in one zone, with no standby. | It is the first part I would enlarge, around a few hundred users: a bigger tier, a connection pooler, then a standby copy. |
+| One PostgreSQL database | One place for accounts, messages, notes and usage keeps things simple and consistent at this size. The trade-off is that it is the weakest part: small, in one zone, with no standby. | It is the part I would enlarge at about 1,000 people: a bigger tier, a connection pooler, then a standby copy. |
 | The database knows what is due | Schedules are rows with a next time, so a lost message in a queue cannot end a schedule. The trade-off is that one clock call does the finding. | With about a thousand users, I would start due schedules in parallel. |
 | Terraform | The whole infrastructure is written down and can be rebuilt. The trade-off is slower small changes. | I would keep it at any size. A second developer would add a staging copy. |
 | The website on Vercel | It is made for Next.js and gives a preview of every change. The trade-off is one piece outside Google Cloud, with a second place to look when something breaks. | If one cloud or one bill matters, I would move it. |
@@ -109,6 +124,8 @@ The website is the only piece outside Google Cloud. It runs on Vercel because Ve
 - **The database knows what is due.** Schedules are rows with a next time. The clock only asks "what is due now?" This means a lost message in the queue can never end a schedule for good.
 
 ## 3. Additional features and ingenuity
+
+**In short:** I built memory, a team of bots with handoff, schedules and a model chosen for each job. Each is limited in code, so it cannot spend without bound.
 
 `Goal.md` asks for two or more original features. I built four.
 
@@ -142,7 +159,6 @@ The person using the app does not choose the model. They see which model is work
 
 - **A work card.** While a bot works, a card shows who it is, what it is doing, who asked for it (you, another bot or a schedule), and its last few steps. A job that takes minutes needs a sign of life.
 - **A plan you can edit.** Before research starts, the plan appears as a card with the steps and questions. You can change a line and confirm. The card is built from a small, fixed set of allowed parts (the A2UI format), so the model can only ask for a card, never for arbitrary page code.
-- **Light and dark themes.** There is a Light, Dark or System setting.
 
 ### What was creative here and why
 
@@ -152,6 +168,8 @@ The person using the app does not choose the model. They see which model is work
 - **A missing count is stored as missing.** When the provider gives no number, the record says so, because a zero would look like a fact and it would not be one.
 
 ## 4. What I left out, and what I would do
+
+**In short:** I left out what a group of 25 does not need yet. Each item names the size or event that would make me build it.
 
 Each item below was left out on purpose. For each one I say why, and what would make me build it.
 
@@ -163,17 +181,11 @@ Each item below was left out on purpose. For each one I say why, and what would 
 
 **Scanned documents.** A scanned PDF is a picture with no text, and Folio says so. Reading it needs an extra paid service. I would add one when scans are a regular part of what people upload, which I do not expect with about 25 people.
 
-**Other writing systems in PDFs.** PDFs written by the assistant handle Western European letters only. I would add a font that covers other scripts if people write in them.
-
 **Search inside Google Drive.** Folio can only open the single file you pick, because I asked Google for the narrowest permission. Searching Drive needs a wider permission, so it needs its own design first.
-
-**A full export of your data, and search across old messages.** These were not required. I would build them when a privacy request or a long history asks for them.
 
 **Teams of people.** One email is one private account. At a few hundred users, groups would ask to share notes, and that needs a new ownership model and its own design.
 
 **Bots that create bots.** A bot never creates or deletes a bot on its own, so a bot cannot multiply itself. I would allow it only with a count limit and your approval.
-
-**Running code in a sandbox.** This opens a large security surface. If a task needed it, I would run the code in a separate service with no network.
 
 **A test environment.** Right now a merged change goes straight to the live site. This is fine for one developer. A second developer, or about 200 users, is the point where I would add a staging copy.
 
@@ -184,6 +196,8 @@ Each item below was left out on purpose. For each one I say why, and what would 
 I wrote this list as triggers, not promises. Each line says what would make the work worth doing. I chose this so the product stays small on purpose, and so a reader can see I thought about each gap.
 
 ## 5. Quality assurance and testing strategy
+
+**In short:** every change is checked automatically before it merges and deploys by itself after. The weakest part is that no test clicks through the screens.
 
 ### The pipeline
 
@@ -211,9 +225,10 @@ Real outside services are not used in the automatic tests. I check the model, vo
 
 - **Fast checks that never block.** A job with nothing to check is reported as passed, so a change that only touches the docs is green at once, and the required checks still protect the main branch. I chose this to keep feedback fast without weakening the gate.
 - **A fake encryption service that is strict.** The fake refuses to open a secret for the wrong account, so the account binding described in Section 7 is tested and not just assumed.
-- **Small stacked pull requests.** I split large work into a stack of small changes, so each one can be read in a few minutes.
 
 ## 6. Monitoring and logging design
+
+**In short:** logs and usage records exist and carry no message text. There are no alerts yet, which I accept at 25 people and would fix before about 200.
 
 ### What exists
 
@@ -242,6 +257,8 @@ At about 25 people I accepted the gap, because I use the site daily and a user w
 - **Usage rows instead of an analytics product.** The usage rows, the run records and the request log already answer the questions I need to ask.
 
 ## 7. Security measures
+
+**In short:** invited people only, every account isolated, and code limits around the model. I know of weak points, listed at the end, and no one else has tested the service.
 
 ### Who gets in
 
