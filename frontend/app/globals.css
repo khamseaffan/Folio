@@ -2769,12 +2769,17 @@ to {
   }
 
   .report-action-row {
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
   }
 
   .action-menu-wrap {
-    flex: 1 1 0;
+    flex: 1 1 8rem;
     min-width: 0;
+  }
+
+  .report-delete {
+    flex: 1 1 100%;
+    justify-content: center;
   }
 
   .action-menu-button {

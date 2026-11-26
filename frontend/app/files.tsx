@@ -1,9 +1,10 @@
 "use client";
 
-import { ArrowDownTrayIcon, ArrowUpTrayIcon } from "@heroicons/react/24/outline";
+import { ArrowDownTrayIcon, ArrowUpTrayIcon, TrashIcon } from "@heroicons/react/24/outline";
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type DragEvent } from "react";
 import {
   completeUpload,
+  deleteFile,
   fileDownloadUrl,
   getFiles,
   getIntegrations,
@@ -12,9 +13,11 @@ import {
   type ApiDown,
   type ApiMessage,
   type DriveIntegration,
+  type FileItem,
   type FileList,
   type ImportedFile,
 } from "../lib/api";
+import { ConfirmDialog } from "./confirm-dialog";
 import { DriveIcon } from "./drive-icon";
 import { startDriveConnect, useDriveImport } from "./drive-import";
 import { ACCEPT, refusal } from "./file-rules";
@@ -72,6 +75,11 @@ export function Files({ onSignedOut, onDown, reloadKey, driveReturned = null }: 
         : null,
   );
   const [driveError, setDriveError] = useState<string | null>(null);
+  const [removing, setRemoving] = useState<FileItem | null>(null);
+  const [removingBusy, setRemovingBusy] = useState(false);
+  const [removeError, setRemoveError] = useState<string | null>(null);
+  const deleteButtons = useRef(new Map<string, HTMLButtonElement>());
+  const listHeading = useRef<HTMLHeadingElement>(null);
 
   // A 401 or a down result is handled for the whole screen. Anything else is a sentence to show in place.
   const section = useCallback(
@@ -244,6 +252,42 @@ export function Files({ onSignedOut, onDown, reloadKey, driveReturned = null }: 
     add(Array.from(event.dataTransfer.files));
   }
 
+  async function confirmRemove() {
+    if (removing === null || removingBusy) return;
+    const file = removing;
+    setRemovingBusy(true);
+    setRemoveError(null);
+    const result = await deleteFile(file.id);
+    if (!mounted.current) return;
+    setRemovingBusy(false);
+    if (result.kind === "value") {
+      const files = list?.files ?? [];
+      const at = files.findIndex((item) => item.id === file.id);
+      const rest = files.filter((item) => item.id !== file.id);
+      setList((previous) =>
+        previous === null
+          ? previous
+          : {
+              ...previous,
+              files: rest,
+              used_bytes: Math.max(0, previous.used_bytes - file.byte_size),
+            },
+      );
+      setRemoving(null);
+      // Focus goes to the delete button now at that place, else the one before, else the heading.
+      const neighbour = rest[Math.min(Math.max(at, 0), rest.length - 1)];
+      requestAnimationFrame(() =>
+        (neighbour !== undefined
+          ? deleteButtons.current.get(neighbour.id)
+          : listHeading.current
+        )?.focus(),
+      );
+      return;
+    }
+    const sentence = section(result);
+    if (sentence !== null) setRemoveError(sentence);
+  }
+
   const counted = list !== null && list.limit_bytes > 0;
   const percentUsed = counted ? Math.min(100, (list.used_bytes / list.limit_bytes) * 100) : 0;
 
@@ -256,7 +300,9 @@ export function Files({ onSignedOut, onDown, reloadKey, driveReturned = null }: 
       onDrop={dropped}
     >
       <div className="settings-head">
-        <h2>Files</h2>
+        <h2 ref={listHeading} tabIndex={-1}>
+          Files
+        </h2>
       </div>
 
       <div className="files-upload">
@@ -406,12 +452,46 @@ export function Files({ onSignedOut, onDown, reloadKey, driveReturned = null }: 
                 <ArrowDownTrayIcon aria-hidden="true" />
                 Download
               </a>
+              <button
+                type="button"
+                className="settings-button settings-danger"
+                ref={(node) => {
+                  if (node === null) deleteButtons.current.delete(file.id);
+                  else deleteButtons.current.set(file.id, node);
+                }}
+                aria-label={`Delete ${file.name}`}
+                onClick={() => {
+                  setRemoveError(null);
+                  setRemoving(file);
+                }}
+              >
+                <TrashIcon aria-hidden="true" />
+                Delete
+              </button>
             </li>
           ))}
         </ul>
       ) : null}
 
-      <p className="settings-note files-delete-note">To delete a file, tell Folio in a chat.</p>
+      <p className="settings-note files-delete-note">
+        Deleting a file removes it from Folio. A copy still in your Google Drive stays there.
+      </p>
+      {removing !== null ? (
+        <ConfirmDialog
+          title={`Delete ${removing.name}?`}
+          body={`${removing.name} is ${formatBytes(removing.byte_size)}. This frees ${formatBytes(removing.byte_size)}. A bot that used this file in the past keeps what it wrote. This cannot be undone.`}
+          confirmLabel="Delete file"
+          error={removeError}
+          busy={removingBusy}
+          onCancel={() => {
+            const id = removing.id;
+            setRemoving(null);
+            setRemoveError(null);
+            requestAnimationFrame(() => deleteButtons.current.get(id)?.focus());
+          }}
+          onConfirm={() => void confirmRemove()}
+        />
+      ) : null}
     </section>
   );
 }
