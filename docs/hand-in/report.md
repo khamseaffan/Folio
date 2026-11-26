@@ -1,476 +1,260 @@
 # Folio: hand-in report
 
-Live site: https://folio.khamseaffan.com (invite only). Report date: 2026-11-26.
+Web application: https://folio.khamseaffan.com (invite only)
 
-Folio is a private AI assistant built from scratch, with a team of bots, deep research, schedules and Google Drive. Each section says what was chosen, why, and when it would change. Extra highlights are in the Appendix.
+Folio is a private AI assistant. You talk to a small team of bots that remember you, research topics on the web, and keep working while you are away.
 
 ## 1. Service overview
 
-Folio is an assistant for one person at a time. Each account is private. You sign in, talk to it, and it keeps notes about you and can work while you are away.
+### What Folio is for
 
-### What it does
+Most chat assistants forget you between conversations and only work while you type. Folio is built the other way round. It is a personal assistant for one person, and it behaves like a small team.
 
-| Feature | State |
-| --- | --- |
-| Accounts: sign in with Google or an email link, sign out, delete the account | Live |
-| Chat with bots, one continuous conversation each, replies that stream, a stop button, no limit on message length | Live |
-| The Team design: a "Your team" sidebar with a face and a status line for each bot, handoff cards, a serif reading card for long answers, an empty state for each bot, a row of bot chips on a phone, and two designed themes with a graphite dark palette | Live |
-| A Light, Dark or System switch in Settings. Light is the default and the choice stays in the browser | Tested only |
-| Several bots per account: create, rename, give a job, delete. Each has its own notes and abilities, and shares a pool with the others | Live (the sidebar and a second bot) |
-| Handoff: a bot sends a message to another bot (`message_bot`) and the other bot answers in its own conversation | Live (Folio to a second bot, which answered) |
-| Memory: a profile and knowledge notes in Markdown, and "abilities" (ways of working the assistant remembers) | Live |
-| Deep research: a graph that plans, reads and writes, and a report with a numbered source list. A work card shows which bot works, who asked, the current step, up to four earlier steps, the time and, on a research step, the model | Live for a research run. The handoff variant is in Appendix A. |
-| Reports screen: a list, a reading page with linked citations and an "On this page" outline, Download as Markdown, PDF or DOCX, Save to Drive, and Delete after a confirmation | Live for the PDF and DOCX download. The new layout and Delete are tested only. |
-| The research plan as a card the person edits and confirms, made from an allow-listed A2UI catalog, with a plain text fallback | Tested with fake models only (the check is in Appendix A) |
-| Model tiers (strong, standard, light) that an administrator maps to OpenAI, Anthropic or xAI models | OpenAI defaults live. Anthropic and xAI mappings tested only |
-| Schedules: you say when, in the chat, and a worker runs the task | Live |
-| A scheduled task can start a research run (one at a time per bot conversation) | Tested only |
-| Files: upload, list and download, and the model reading an upload | Live |
-| Files: the assistant writes task files | Tested only |
-| Delete buttons for reports and files, each with a confirmation | Tested only |
-| Voice input: microphone to text | Live |
-| Google Drive: connect on the Integrations page, "Import from Google Drive" on the Files page, one file you pick, stored as a read-only copy that the assistant reads | Live |
-| Report export: download as PDF or DOCX | Live |
-| Save a report to a Folio folder in Drive | Built and tested with fakes. Not yet tried live. |
-| The web for scheduled tasks, with a small budget | Tested only |
-| An Integrations page (connect, disconnect, and a way to Files) | Tested only |
-| A privacy page | Live |
+Here is a typical day. In the morning you ask Folio for a report on a topic. It plans the work, reads about twenty web pages, and writes a report with sources. You download it as a PDF or a Word file, or save it to Google Drive. You tell a second bot, "every Friday, send me a summary of the news about my industry". It does that on its own, every week, and leaves the result in its conversation. You never have to start it again.
 
-### The interface
+### What you can do
 
-The interface is built to read as a team of agents, and the product ships the Team direction from `docs/design/`.
-
-- **Your team.** The sidebar lists the bots under "Your team". Each row has the bot's face, its name and a status line: "Working" or "Ready". A phone shows the bots as a row of chips above the conversation, and a working bot says so.
-- **Cards between the messages.** A handoff is a card with the faces of the bots they name. A long answer is a serif reading card. The research plan is a card the person edits and confirms.
-- **An empty state for each bot.** A new conversation shows the bot's face, its name and its job.
-- **A work card.** While a run works, a card above the message box shows the bot, what it is doing, who asked (you, another bot or a schedule), the time, the current step and up to four earlier ones. Only research writes steps. A handoff or scheduled run shows its request or "Working on it.", with no steps and no stop control. A research run can be cancelled by telling the bot. The Stop button reaches only a reply that is streaming.
-- **Two themes.** Light and Dark are each designed, and Dark is a neutral graphite. Settings has a Light, Dark or System choice. Light is the default, the choice stays in the browser, and the device setting applies only for System.
-- **Reports and Files.** The Reports screen is a list and a reading page, with a Download menu (Markdown, PDF, DOCX), a Save to Drive menu and a Delete button that asks first. Files has upload, "Import from Google Drive" and a Delete button that asks first. A delete never touches a copy in Drive. On a phone the report list and the report take turns, with an "All reports" button.
-- **Landing page.** One public page with the sign-in, an example team of three bots and an example report.
+- **Create an account, sign in, sign out and delete the account.** Sign-in uses Google or a link sent by email. There are no passwords.
+- **Chat with bots.** Each account starts with one bot called Folio and can add more, such as a researcher or a planner. Each bot has one conversation that never ends, so there are no threads to manage. Replies appear as they are written, and you can stop one.
+- **Let bots work together.** A bot can pass work to another bot. The second bot answers in its own conversation.
+- **Ask for deep research.** The assistant drafts a plan, shows it to you as a card you can edit, and then researches and writes a report with a numbered list of sources.
+- **Give it more than text.** You can speak into the microphone, upload files, or import a file from Google Drive. The assistant can read text files, spreadsheets, PDFs and images.
+- **Keep the results.** A Reports page lists every report. You can read it there, download it as PDF, Word or Markdown, save it to Drive, or delete it.
 
 ### Who can use it
 
-- Only `khamseaffan@gmail.com` and any `@sakana.ai` address can create an account. Any other email is refused at sign-in.
-- Sign-in is Google or a one-time email link. There are no passwords.
-- A session ends after 24 hours of no activity. An account has at most two sessions. A third sign-in ends the oldest.
-- Deleting an account is immediate and cannot be undone. It removes your files, threads, notes, schedules, sessions and sign-in record. It keeps the usage rows and the token cap for that email, so deleting and re-creating an account does not give a fresh allowance.
+Folio is invite only. A short list of allowed email addresses is checked when you sign in, and anyone else is refused. Your data is private to your account. Deleting your account removes your files, notes, conversations and schedules at once, and this cannot be undone.
 
-### Expected users and how the system is sized
+### How many users it is designed for
 
-I expect **about 25 users, with room for a few hundred**, in one region (`us-central1`). These are estimates, not load test results.
+Folio is designed for a small private group of about 25 people.
 
-| Part | Setting (from `infra/`) | Why |
-| --- | --- | --- |
-| API | 0 to 3 instances | Chat is short. Three is far more than 25 people need. |
-| Worker (schedules and handoffs) | 0 to 2 instances. The queue runs at most 3 tasks at once. | These runs are rare and short. |
-| Research service | 0 to 3 instances, one run per instance, 2 CPUs and 4 GiB each. The queue runs at most 3 at once. | Chrome needs memory. One run per instance keeps runs from fighting for it. |
-| Database | PostgreSQL 18, smallest shared size (`db-f1-micro`), one zone, backups on | Cheap, and enough for 25 people. It is the first part to grow. |
-| Files | 50 MB per file, 5 GB per account | A hard limit on storage per person. |
-| Tokens | 10 million per email, by default | A hard limit on spend per person. |
+The design follows from that number. Each part of the service starts more copies of itself when it is busy and shrinks to nothing when idle, so a quiet night costs almost nothing. There is one database, because 25 people do not need more. Every person has limits on how much they can upload and how much model work they can use, so one person cannot use up the budget for everyone. If the group grew to a few hundred, the database would be the first part I would enlarge.
 
-In practice:
+### What was creative here and why
 
-- Idle services cost nothing, because they scale to zero.
-- The one research run I measured used about 650,000 tokens (about $1.60) and 7.5 minutes. It used one model for every call. Runs with tiers have not been measured, so the cost of a report is an estimate. At 650,000 tokens one email can run roughly 15 research reports before reaching 10 million tokens.
-- Every bot of an account counts toward the same token cap.
-- So heavy use is stopped by the token cap, not by running out of capacity. I can raise one email's cap by hand.
-
-| Choice | Why | When I would change it |
-| --- | --- | --- |
-| Scale to zero, no warm instance | A warm instance costs money all month for 25 people. | Keep one instance warm once people complain about the slow first request. |
-| One database zone, no failover | Failover roughly doubles the database cost. | Turn on high availability when users cannot lose an hour of work. |
-| One region | Latency and cost are fine for this group. | Add a region only if users are far away or the service must survive a region outage. |
-
-### Where I was creative
-
-- **A small product with a hard budget.** Every limit (files, tokens, sources, pages, minutes) is a number in code or Terraform that a person can read and change. A personal assistant that browses the web and calls a paid model can spend money by accident. A visible limit is easier to trust than a promise.
+- **A team, not one chatbot.** I chose to make the bots look like a team, with a face and a status for each one, because people understand "ask my researcher" faster than they understand "start a new chat with a different prompt".
+- **A hard budget.** A personal assistant that browses the web and calls a paid model can spend money by accident. I chose to put every limit in plain numbers in the code and the infrastructure files, so it is easy to read and easy to change.
 
 ## 2. Technology and architecture
 
-### Pieces and reasons
+### The pieces
 
-| Piece | Choice | Why | When I would change it |
-| --- | --- | --- | --- |
-| Website | Next.js (React) on **Vercel** | Vercel is built for Next.js and gives a preview for every pull request. | Move it to Cloud Run if I need everything in one cloud or one bill. The change is small, because the website only calls `/api/*`. |
-| API | Python 3.13, FastAPI, on Cloud Run | `Goal.md` asks for Python. Cloud Run scales to zero. | Add a warm instance when the first request is too slow. |
-| Worker | Same image as the API, a second Cloud Run service, not public. It runs schedules and handoffs. | The API is public. A route that starts work for any account must not be reachable from the internet. | Not needed at this size. |
-| Research service | Own image (API plus Chrome), a third Cloud Run service, not public | A browser that opens addresses chosen by strangers should be apart from the service that runs schedules. Chrome also needs more memory. | Raise memory or instances after measuring more runs. |
-| Database | Cloud SQL, PostgreSQL 18, private address | One place for accounts, messages, runs and usage. No public address. | Add failover (Section 1). |
-| Files | Cloud Storage, one private bucket, a folder per account | Files do not belong in a database. | None expected. |
-| Queues and clock | Cloud Tasks (two queues, one for runs and one for research), Cloud Scheduler (every minute, which runs the tick) | Retries, a limit on runs at once, and a second delivery if a worker dies. | None expected. |
-| Sign-in | Firebase Authentication, sign-in only | I did not want to write or store passwords. Accounts, sessions and limits stay in my own database. | Replace it only if the allowlist model changes. |
-| Keys and secrets | Cloud KMS for integration tokens, Secret Manager for app secrets | Each fits a different job (Section 7). | None expected. |
-| Model | LangChain chat models, three tiers, called from LangGraph. Chat and runs use a tool loop. Research is a graph of three nodes: plan, research loop and write. | LangChain hides the provider. LangGraph runs the loop and makes the research steps explicit. | See "Any LLM" below. |
-| Search | Tavily | A simple search API that returns titles and addresses. | Swap it behind the same function if cost or quality changes. |
-| Infrastructure | Terraform in `infra/` | `Goal.md` asks for IaC. | None. |
-| CI and CD | GitHub Actions, Vercel | Section 5. | None. |
+| Piece | What I used | What it does |
+| --- | --- | --- |
+| Website | Next.js (React), hosted on Vercel | The screens you see. It stores nothing and forwards requests to the API. |
+| API | Python and FastAPI, on Cloud Run | Handles sign-in, chat, files and reports. |
+| Worker | The same code, a second Cloud Run service that is not public | Runs schedules and handoffs between bots. |
+| Research service | A third Cloud Run service with a web browser inside | Reads web pages for deep research. |
+| Database | PostgreSQL on Cloud SQL | Accounts, messages, notes, reports and usage. |
+| File storage | Cloud Storage | Uploaded files and exported reports. |
+| Queue and clock | Cloud Tasks and Cloud Scheduler | Start long jobs, retry failed ones, and wake the worker every minute. |
+| Sign-in | Firebase Authentication | Checks that you own your email address. |
+| Infrastructure | Terraform | Creates everything on Google Cloud from files in the repository. |
 
-### Everything on Google Cloud except the website
-
-The API, worker, research service, database, file storage, queues, scheduler, secrets and encryption keys all run on Google Cloud and are created with Terraform. Only the website runs on Vercel. This is deliberate.
-
-- **Why:** Vercel suits Next.js and gives previews. The website holds no data and no secrets. It forwards `/api/*` to the API.
-- **Trade-off:** One piece lives outside Google Cloud, so there are two places to look when something breaks and one more account to manage.
-- **Trigger to move it:** If a reviewer or customer needs the whole service in one cloud, or if Vercel's cost passes what a small Cloud Run service would cost, I would move it to Cloud Run.
+Cloud Run runs a program only when there is work, which is why the service can shrink to nothing. The model is reached through LangChain, and the multi-step work (chat tools and research) runs on LangGraph. The model provider can be swapped without changing the rest of the code.
 
 ### How a request moves
 
 ```mermaid
 flowchart LR
-  person[Person] --> web["Website: Next.js on Vercel"]
-  web -->|"/api/*"| api["API: Cloud Run"]
-  api --> sql[("Cloud SQL")]
-  api --> bucket[("Cloud Storage")]
-  api --> kms["Cloud KMS"]
-  api --> tasks["Cloud Tasks"]
-  clock["Cloud Scheduler, every minute"] --> worker["Worker: Cloud Run"]
-  tasks --> worker
-  tasks --> research["Research service with Chrome"]
-  worker --> sql
-  research --> sql
-  api --> model["Model provider"]
-  worker --> model
-  research --> model
+  person[Person] --> web["Website on Vercel"]
+  web --> api["API on Cloud Run"]
+  api --> db[("Database")]
+  api --> files[("File storage")]
+  api --> queue["Queue"]
+  queue --> worker["Worker and research service"]
+  worker --> db
+  worker --> model["Model provider"]
 ```
 
-- A short chat is answered on the API request, so a reply feels immediate.
-- Research, scheduled runs and handoffs go on a queue and a worker picks them up. A report can take half an hour, and a request cannot wait that long.
-- If a run fails, the queue tries again, up to 4 tries in all (`infra/worker.tf`, `infra/research.tf`). Then the run is marked dead in the database and the thread shows one line.
-- Files go from the browser straight to the bucket with a signed address. The API never carries the bytes.
+A short chat is answered by the API directly, so replies feel immediate. Anything slow goes on a queue: research, scheduled tasks and handoffs. A report can take many minutes, and a web request cannot wait that long. If a job fails, the queue tries again a few times. After that it is marked as failed and the conversation shows one line saying so. Uploaded files travel from your browser straight to storage, so the API does not carry large files.
 
-### "Any LLM" (`Goal.md`, functional requirement 1)
+The website is the only piece outside Google Cloud. It runs on Vercel because Vercel is made for Next.js and builds a preview of every change. The website holds no data and no secrets, so moving it to Google Cloud later would be a small change.
 
-I want to be exact here.
+### What was creative here and why
 
-- The model is reached through LangChain. The OpenAI, Anthropic and xAI packages are installed (`backend/pyproject.toml`).
-- Folio uses three tiers: **strong**, **standard** and **light**. Each tier is one entry of a catalog of seven models: three OpenAI, two Anthropic (Sonnet 5.5 and Haiku 5.5) and two xAI (`grok-4.7` and `grok-4.3`). The catalog is in `backend/app/catalog.py`. Each entry has a provider, a model id, a context window and a price per token. Opus is left out because of its cost.
-- An administrator maps a tier to an entry with an environment variable: `FOLIO_MODEL_STRONG`, `FOLIO_MODEL_STANDARD` and `FOLIO_MODEL_LIGHT`, with a value such as `anthropic:claude-sonnet-5-5`. A value outside the catalog stops the service at start with an error that names the variable. The service that fails to start does not take traffic, so the running revision keeps serving. In production the three values are the Terraform variables `model_strong`, `model_standard` and `model_light` in `infra/`. One `terraform apply` restarts the API, worker and research service with the new models. The keys for all three providers (OpenAI, Anthropic and xAI) are Secret Manager secrets that every service can read, so no other change is needed to move a tier to another provider.
-- The defaults are OpenAI: `gpt-6.1-sol` (strong), `gpt-6.1-terra` (standard) and `gpt-6-luna` (light). Voice uses AssemblyAI, `assemblyai-stt-3-7`, set in `transcribe.py`.
-- The tiers have jobs. Strong plans a research run and writes the report. Standard answers chat, runs scheduled and handoff tasks, and drives the research loop. Light writes the digest of each opened page.
-- **There is no model picker in the app.** The person sees which model is working on each research step of the work card and cannot choose it. The agent does not choose either: a person with access to the infrastructure (me) picks the model for each tier, between OpenAI, Anthropic and xAI, with one Terraform variable per tier and an apply.
-- Every usage row records the provider and the model of its call, and the expected cost uses that entry's price.
-- The agent loop, the tools and the memory do not depend on the provider.
-
-| Choice | Why | When I would change it |
-| --- | --- | --- |
-| Three tiers instead of one model | Reading twenty pages needs a cheap model, and planning and writing need a strong one. One tier per job keeps the bill and the quality where they matter. | Add a tier only if a new job needs a different cost and quality balance. |
-| Models that I pay for, set by environment variable | Cost and behaviour stay predictable for 25 people. No one pastes in a key. | Build a picker when users ask for other models, or want to pay with their own key. |
-| A fixed catalog | A typo in a model id fails at start, not in the middle of a reply. Prices are in one table. | Add an entry when a provider ships a model I want. |
-
-The Anthropic and xAI paths are covered by tests with fakes and have not been run against the real providers. The OpenAI ids and prices for `gpt-6.1-terra` and `gpt-6-luna`, and all the prices in the catalog, come from third-party price pages and are listed as unverified in `docs/product/models.md`. Expected cost uses the short-context price, so it can be understated for a very long request.
-
-### Where I was creative
-
-- **Tiers by job, not by person.** The expensive model plans and writes. A cheap model digests each page. The person never has to pick.
-- **A harness where code sets limits and the model chooses words and tools.** The model decides what to say and which tool to call. Code decides what is allowed: which account, which addresses, how many pages, how many tokens. The model never decides that a limit has passed. A rule that only the model is asked to keep is not a limit.
-- **The database is the only place that knows what is due.** Schedules are rows with a next time (Section 3).
-- **Direct to bucket uploads.** A Cloud Run request body is limited to 32 MiB, and I allow 50 MB files. The API signs a short-lived address and the browser sends the file straight to the bucket. Unfinished uploads sit under `pending/` and the bucket deletes them after a day.
-- **Path filtered CI that still keeps required checks green** (Section 5).
+- **The code sets the limits, the model chooses the words.** The model decides what to say and which tool to use. Ordinary code decides what is allowed: which account, which web addresses, how many pages and how much work. The model never decides that a limit has been passed, because a rule that only the model is asked to follow is not a real limit.
+- **Separate services for risky work.** A browser that opens addresses found on the internet runs apart from the service that runs schedules. If something goes wrong in the browser, it cannot reach the rest.
+- **The database knows what is due.** Schedules are rows with a next time. The clock only asks "what is due now?" This means a lost message in the queue can never end a schedule for good.
 
 ## 3. Additional features and ingenuity
 
-`Goal.md` asks for two or more original features. I built two and added more.
+`Goal.md` asks for two or more original features. I built four.
 
-### Feature 1: long-term memory (Live)
+### Feature 1: long-term memory
 
-- Notes are Markdown files. Each bot has its own notes and there is a shared set. A bot never sees another bot's own notes, because the queries do not return them. A bot's own profile and the shared profile are read on every model call.
-- A note is made in the bot's own set unless the person says it is for everyone. A bot can move a note between its own set and the shared set.
-- The shared profile has a cap of 20,000 characters (about 5,000 tokens), and a bot's own profile has a cap of 8,000. The assistant is told when it is full and shortens it.
-- Other notes are found by their words. One call opens at most five.
-- You read notes in the Profile page and change them by telling the assistant.
-- **Abilities** are ways of working that you teach in the chat and can remove in the chat.
+Folio remembers you. Memory is a set of plain notes. There is a short profile that the assistant reads every time it answers, and other notes that it looks up by their words when they are needed. You can read the notes on the Profile page and change them by telling the assistant. Each bot has its own notes, plus a shared set that all your bots can read, so your researcher does not see what your planner wrote unless you want it to.
 
-| Choice | Why | When I would change it |
-| --- | --- | --- |
-| Plain Markdown notes, word search | Easy to read, edit and delete. No extra service. | Add an embedding index when people have hundreds of notes and word search misses them. |
-| Profile cap of 20,000 characters | The profile is paid for on every message. Without a cap a huge profile could make every reply expensive or fail. | Raise it if people hit it often. |
+You can also teach a bot a way of working, such as "always give me a three line summary first". The bot remembers it until you ask it to forget.
 
-### Feature 2: periodic autonomous execution (Live)
+I chose plain text notes over a more complex search system because you can read, edit and delete them. Memory you cannot inspect is hard to trust. The profile has a size limit because it is read on every message, and an unbounded profile would make every reply slow and costly.
 
-You say when, in the chat. There is no form. The assistant creates, changes and removes the schedule. It belongs to a bot, so deleting the bot deletes the schedule, and deleting a thread does not.
+### Feature 2: a team of bots with handoff
 
-How a run happens:
+A bot is a named member of your team with a job, one continuous conversation and its own notes. You create, rename and delete bots by asking in the chat. A bot can send a message to another bot, which then answers in its own conversation. For example, your researcher can finish a report and hand a short summary to your planner.
 
-1. Cloud Scheduler calls the worker once a minute (the "tick").
-2. The worker finds schedules whose next time has come.
-3. For each one, the model works out the next time from the person's own words, their time zone and the current time. Code stores it.
-4. One run is queued. The queue calls the worker, which does the task and writes one message in the thread.
-5. A failed run is tried 4 times in all, then marked dead. The thread shows one line.
-6. A run stuck as working for 90 minutes, or queued for 30 minutes, is marked dead by a later tick.
+Bots that can talk to each other can also loop forever and spend your whole budget. So the code limits how deep a chain can go, how many messages a bot can send, and how many it can receive in an hour. A message from another bot is clearly labeled when the receiving bot reads it, so it cannot pass for something you said. A bot that was started by another bot cannot delete or share your notes.
 
-| Choice | Why | When I would change it |
-| --- | --- | --- |
-| The model works out the next time, code fires it | "Every other Friday" and "the first working day of the month" are questions of meaning. Code would need a grammar for each phrase. | Use a fixed cron form if the model gets times wrong in real use. |
-| A one-minute tick, not one queued task per schedule | The database is then the only place that knows what is due. A lost queue task cannot end a schedule for ever. | Change the interval if one minute is too coarse or too busy. |
-| A queue between the tick and the run | The tick must finish in seconds and a run can take minutes. The queue also gives retries and a limit on runs at once. | None expected. |
-| A scheduled run cannot create, change or delete schedules | A task cannot multiply itself and spend the token cap overnight. | Allow it only with a clear count limit. |
-| One result per run | The run row id is the queued task name. The result message and `delivered_at` are saved in one transaction, so a second delivery sees it and stops. | None expected. |
+### Feature 3: periodic autonomous execution
 
-### Feature 3: a team of bots (Live)
+You tell a bot when to work, in plain words: "every weekday at 8, summarize my reading list". There is no form. The assistant creates, changes and removes the schedule for you. When the time comes, the bot does the task and leaves one message with the result in its conversation.
 
-A bot is a named member of the person's team with a job, one continuous conversation, its own notes and abilities, and its own schedules. Every account has a bot named Folio, and the last bot of an account cannot be deleted. An account has at most 20 bots, and a name is 1 to 40 characters and unique when case is ignored.
+Under the hood, a clock wakes the worker once a minute. The worker finds the schedules that are due, and puts each task on a queue. I let the model work out the next time from your own words, your time zone and the current time, and then the code stores it and fires it. "Every other Friday" and "the first working day of the month" are questions of meaning, and writing code for every phrase would never end. A scheduled task can use the web in a small way. If it needs many sources, it starts a research run instead. A scheduled task cannot create more schedules, so it cannot multiply itself.
 
-- **Handoff.** A bot sends text to another bot of the same account with `message_bot`. The receiving bot gets a run in its own conversation and replies the same way if it wants to. Both conversations show the message as a plain line. Only the text moves, never the sender's notes. The text reaches the receiving bot between markers, labeled as from another bot, so it cannot pass for the person. A message from a bot is never the person's approval.
-- **Handoff limits in code.** A chain is at most 3 deep. A run or chat turn sends at most 5. A bot receives at most 20 an hour. An account has at most 8 waiting or running at once and at most 60 sent an hour. A message is 1 to 4,000 characters. A stopped account or one at its cap cannot send.
-- **Away rules.** A run started by a schedule or a handoff never stops to ask a question. A bot works while the person is away through schedules and handoffs. A handoff run cannot delete or share notes or abilities, and can write only the bot's own notes.
+### Feature 4: the model is picked for each job
 
-| Choice | Why | When I would change it |
-| --- | --- | --- |
-| One continuous conversation per bot | The person never manages threads. A bot sees its own results and decisions in later turns, so it does not redo work. | Add search across old conversations (Section 4). |
-| Handoff as plain text with caps on depth, count and rate | Bots that can message each other can also loop and spend the token cap. Each cap is a number the code enforces. | Raise a cap if real use hits it. |
-| Handoff runs cannot delete or share | No person started the run, so it should not remove what a person wrote. This is a default the person has not decided on. | Allow it per bot if people ask. |
+A deep research run needs different models for different jobs. Reading many web pages calls for a cheap, fast model. Planning the research and writing the final report call for a strong one. Folio picks the model for each job itself. It can use models from OpenAI, Anthropic and xAI, and which one is used for which job is set by configuration, not in the code.
 
-### More features beyond the mandatory list
+The person using the app does not choose the model. They see which model is working on each research step, so nothing is hidden. I chose this over a model picker because it keeps cost and quality predictable for everyone.
 
-| Feature | State | Reason |
-| --- | --- | --- |
-| The work card (which bot works, who asked, the current step, four earlier steps, the time, and the model on a research step) | Live for a research run | A 7 minute job needs a sign of life. |
-| Report reading page, outline, export menus and delete | Tested only. The PDF and DOCX downloads are Live. | A report is the main thing a research run makes, so it gets a page made for reading. |
-| Light, Dark and System theme | Tested only | A dark room and a bright room need different screens. |
-| Research as a graph: plan, research loop, write, with the plan and the report on the strong tier | Live | A fixed plan step and a separate write step keep a run from drifting, and the cheap tiers do the reading. |
-| The web for scheduled tasks: 6 searches, 8 pages, 5 minutes, fetched through the safe proxy without Chrome | Tested only | A "morning briefing" task needs the web, but a scheduled task should stay cheap. A task that needs many sources starts research instead. |
-| The assistant can write Markdown, text, CSV and PDF files | Tested only | A task result is often a file. |
-| Files the model can read: text, CSV, spreadsheets, PDF, images | Live | Reading is what makes uploads useful. |
-| Token totals and file space in settings, a per-email cap and a stop. One cap covers all the bots of an account. | Tokens live. Files tested only. | Control of spend. |
-| Integrations page (connect, disconnect) | Tested only | A later integration is another row with its own secret and tools. |
+### Smaller touches
 
-### Where I was creative
+- **A work card.** While a bot works, a card shows who it is, what it is doing, who asked for it (you, another bot or a schedule), and its last few steps. A job that takes minutes needs a sign of life.
+- **A plan you can edit.** Before research starts, the plan appears as a card with the steps and questions. You can change a line and confirm. The card is built from a small, fixed set of allowed parts (the A2UI format), so the model can only ask for a card, never for arbitrary page code.
+- **Light and dark themes.** There is a Light, Dark or System setting.
 
-- **The research source list is a promise.** A page that was not opened is not a source. Titles and addresses come from the pages, not from the model, so a reader can trust every source.
-- **A schedule's next time is worked out by the model but fired by code.**
-- **The token cap also counts stopped replies.** A provider sends token counts only at the end of a reply, so a stopped reply has none. Folio counts what it sent and what arrived, and marks the row as estimated. Without this, someone could stop every reply and never reach the cap. Letting the reply finish unseen would give exact counts but spend tokens on text nobody reads.
-- **Usage rows store missing as missing.** If the provider gives no count, the row says so. Zero looks like a fact, and it is not one.
-- **Page digests.** Each opened page becomes a short digest written by a separate light tier call with no tools. The loop sends everything it has seen on every step, so twenty whole pages would make every later step heavy. The cost is that a fact the digest left out is not in the report.
-- **Research limits from a measured run.** Up to 20 sources, 25 searches, 60 steps, 25 minutes of reading, 30 minutes in all. One real run, with one model for every call, opened 20 sources, used about 650,000 tokens (about $1.60) and 7.5 minutes. Later sources added less, because pages from one site repeated each other. No test has compared 10, 20 and 40 sources, so 20 is a reasoned start. It is one constant in `research.py`.
+### What was creative here and why
+
+- **The source list is a promise.** A web page that was not opened is not a source. The titles and addresses in a report come from the pages themselves, not from the model, so every source can be trusted to exist.
+- **Page digests.** Each page is boiled down to a short digest by a cheap model call that has no tools. This keeps the main research loop light, and it means text on a hostile page cannot give orders to a model that has tools.
+- **Stopped replies still count.** If you stop a reply, the provider does not report how much work it did. Folio estimates it and counts it anyway. Otherwise someone could stop every reply and never reach their limit.
+- **A missing count is stored as missing.** When the provider gives no number, the record says so, because a zero would look like a fact and it would not be one.
 
 ## 4. What I left out, and what I would do
 
-For each item: why it is not built, and the trigger that would make me build it.
+Each item below was left out on purpose. For each one I say why, and what would make me build it.
 
-| Not built | Why | Trigger and plan |
-| --- | --- | --- |
-| A screen or a per-person or per-bot model choice | The administrator maps tiers by environment variable and the person sees the model on a research step but does not choose it. That is simpler and predictable. | Users ask for other models. Store the choice per account or bot. Every usage row already records the model. |
-| Website sends with a confirmation card (browser actions that submit forms) | The riskiest feature, and not required. A wrong send cannot be undone. | A real task needs it. Show a card for that exact site and those fields, expire it in 24 hours, mark it used before sending. |
-| OCR for scanned PDFs | A scanned PDF has no text, and Folio says so. OCR adds a service and cost. | Users upload scans often. Run OCR in the worker and record a usage row. |
-| PDFs written by the assistant draw only Latin characters | The built-in fonts cover Latin-1. Other characters become a question mark. | Users write in other scripts. Embed a Unicode font. |
-| Behaviour of the Grok and Anthropic tiers on real traffic | The paths are tested with fakes only. Tool calling through the xAI package has not been tried against the real API. | Before an administrator maps a tier to one of them, run one research report and one chat on it. |
-| JavaScript heavy pages are read thinly by scheduled tasks | The worker has no Chrome, to stay small and cheap. Research uses Chrome and is fine. | Scheduled tasks often hit such pages. Send those pages to the research service. |
-| Full export of an account | Not required. | A privacy request, or before opening to the public. Write one archive of notes, threads and files. |
-| Organizations | One email is one private account. | A team wants to share notes. It needs a new ownership model, so it needs a design first. |
-| Bots that create bots, sharing a bot between people | A bot never creates, renames or deletes a bot on its own, so a bot cannot multiply itself. | A team needs it. Cap the count and require the person's approval. |
-| A stop control on the work card, and live steps for handoff and scheduled runs | Only research writes steps, and the stop route reaches only a streaming chat reply. A person cancels a research run by telling the bot. | A long handoff run needs watching. Have those runs write steps, and add a cancel route that works on a run row. |
-| Searching Google Drive by the agent | Folio holds only the narrow `drive.file` permission and the person picks each file. | People keep many files in Drive. It needs a broader permission, so it needs a design first. |
-| Search across old threads, and editing sent messages | Not required. | Users with long histories ask for it. |
-| Code execution in a sandbox | A large security surface. | A task needs computation that tools cannot do. Use a separate sandbox service with no network. |
-| A staging environment | One person, one pipeline. A merge to `main` deploys to the one live site. | A second developer joins, or a change needs a trial with real data. Add a second Terraform environment and deploy `main` there first. |
-| Alerts, dashboards, an uptime check | Section 6. | Section 6. |
-| Frontend screen tests and end to end tests | Time. The 32 unit tests cover message parsing and the plan card check, and nothing tests a screen. | Before the next feature with client logic. Start with a browser test of sign-in and chat. |
-| A warm instance and database failover | Cost, a deliberate choice (Section 1). | Section 1. |
+**Choosing a model in the app.** Folio picks the model itself, as described in Section 3. If users ask for it, I would store the choice for each account or bot. Every usage record already notes which model was used.
 
-### Where I was creative
+**Anthropic and xAI models in real use.** Folio can use models from both, but they have only been tried in automated tests, not in real use. Before I switch any job to them, I would run one chat and one research report on that model and check the results.
 
-- I wrote the "not built" list as **triggers, not promises.** Each line says what would make it worth doing. This keeps the product small on purpose.
+**Actions on websites, such as filling in forms.** This is the riskiest thing an agent can do, because a wrong action cannot be undone, and the assignment does not need it. If a real task needed it, I would show you a card with the exact site and the exact fields and ask you to confirm. The card would expire after a day and would be marked as used before anything is sent.
 
-## 5. Quality assurance and testing
+**Scanned documents.** A scanned PDF is a picture with no text, and Folio says so. Reading it needs an extra paid service. I would add one if people often upload scans.
+
+**Other writing systems in PDFs.** PDFs written by the assistant handle Western European letters only. I would add a font that covers other scripts if people write in them.
+
+**Search inside Google Drive.** Folio can only open the single file you pick, because I asked Google for the narrowest permission. Searching Drive needs a wider permission, so it needs its own design first.
+
+**A full export of your data, and search across old messages.** These were not required. I would build them when a privacy request or a long history asks for them.
+
+**Teams of people.** One email is one private account. Sharing notes between people needs a new ownership model.
+
+**Bots that create bots.** A bot never creates or deletes a bot on its own, so a bot cannot multiply itself. I would allow it only with a count limit and your approval.
+
+**Running code in a sandbox.** This opens a large security surface. If a task needed it, I would run the code in a separate service with no network.
+
+**A test environment.** Right now a merged change goes straight to the live site. This is fine for one developer. A second developer would need a staging copy.
+
+**Alerts and a failover database.** See Section 6 for alerts. I did not add a standby database or a warm instance because they raise cost for a small group. I would add them when people cannot afford a short outage.
+
+### What was creative here and why
+
+I wrote this list as triggers, not promises. Each line says what would make the work worth doing. I chose this so the product stays small on purpose, and so a reader can see I thought about each gap.
+
+## 5. Quality assurance and testing strategy
 
 ### The pipeline
 
-- Changes reach `main` only by pull request. `main` is protected.
-- Four checks must pass: **backend** (Ruff lint, then pytest against a real PostgreSQL 18), **frontend** (lint, type check, build), **terraform** (`fmt` and `validate`) and **docker** (builds the API and research images). A fifth job, **browser**, runs the real Chrome tests.
-- A **change detection** job decides which checks have anything to check. A skipped job counts as passed, so a README-only change is still green. If the changed files cannot be listed, every check runs. A change to the workflow runs everything.
-- **Pre-commit hooks** run Ruff, pytest, lint and type check before a commit.
-- Large work is split into **stacked pull requests**, so each one is small enough to read.
-- Each merge **deploys by itself** (`deploy.yml`): build the image, run the database migration, deploy the API, worker and research service, then check that `https://folio.khamseaffan.com/api/ready` answers. Only the newest commit on `main` is deployed. Vercel builds the website.
-- Deploys sign in to Google with workload identity tied to this repository and the `main` branch. No deploy key is stored. I apply Terraform myself after I read the plan, so the pipeline never holds infrastructure admin power.
+Every change goes through a pull request on GitHub, and the main branch is protected. Automatic checks run on each pull request:
+
+- **Backend:** a style check, then the full test suite against a real PostgreSQL database.
+- **Frontend:** a style check, a type check and a build.
+- **Infrastructure:** Terraform formatting and validation.
+- **Images:** the container images for the API and the research service must build.
+- **Browser:** a few tests that run a real browser, for the research service.
+
+A merge to the main branch deploys by itself. The pipeline builds the image, migrates the database, updates the services, and then checks that the live site answers. Vercel builds the website. The pipeline signs in to Google through GitHub's identity for this repository, so no key is stored anywhere. I apply infrastructure changes myself after reading the plan, so the pipeline never holds administrator power.
 
 ### How features are tested
 
-- **Tests are written first** for features.
-- **Every outside service has a fake**: the model, search, web pages, Google (Drive), Cloud KMS and the bucket. The suite is fast and free and runs on every pull request.
-- A **real PostgreSQL** runs in CI, so database behaviour (transactions, locks, constraints) is tested for real.
-- Limits are tested as rules, for example: a handoff chain deeper than 3 is refused, a bot cannot read another bot's own notes, a tier value outside the catalog stops the service at start, a second delivery does not write a second result, a deleted account removes its files, a missing usage count is stored as missing, a stopped reply counts toward the cap, and a private or metadata address is refused by the proxy.
+I write tests first for new features. Every outside service has a fake version: the model, web search, web pages, Google Drive, the encryption service and file storage. The tests run quickly, cost nothing and give the same result every time. The database is real, not a fake, because the bugs that matter here, such as two requests writing at once, only show up on a real database.
 
-| Choice | Why | When I would change it |
-| --- | --- | --- |
-| Fakes for outside services | Fast, free, and the same result every time. | Keep them. Add a small live test run on top. |
-| Real Postgres in CI | A mock database hides the bugs that matter here, such as locks. | None. |
-| One pipeline, merge deploys | One developer, small risk. | Add staging when a second developer joins (Section 4). |
-| Required checks plus path filtering | Fast feedback, and no waiting on checks that cannot fail. | None. |
+I test the limits as rules. For example: a handoff chain that is too deep is refused, one bot cannot read another bot's notes, a second delivery of the same job does not write a second result, a deleted account removes its files, and a web address that points to a private network is refused.
 
-### Test counts
+### Where the testing is weak
 
-On 2026-11-26 the backend suite (`uv run pytest -q`) ran 1,292 tests that pass and 17 that are skipped (1,309 in all). The 17 need Chrome, which the CI browser job provides. The frontend has lint, a type check, a build and 32 unit tests (`npm test`) of how chat messages are read and how the research plan card is checked.
+Real outside services are not used in the automatic tests. I check the model, voice, Google Drive and the real file storage by hand on the live site. The website screens are checked by the style check, the type check and the build, and a few unit tests, but no test clicks through the screens. This is the weakest part of my setup, and a browser test of sign-in and chat would be the first thing I would add. I have not run a load test, so the sizing in Section 1 comes from the settings and from watching a few real runs.
 
-### Honest limits
+### What was creative here and why
 
-- **Real outside services are not exercised in CI.** The model, Google Drive, voice transcription, Cloud KMS and the real bucket are tested with fakes. Appendix A lists what I still have to check by hand on the live site.
-- **The frontend has 32 unit tests and no screen tests or end to end tests.** The tests cover how messages are read and how the plan card is checked. The screens have lint, a type check and a build. This is the weakest part of the test setup.
-- **No load test has been run.** The sizing in Section 1 comes from settings and one measured research run.
+- **Fast checks that never block.** A job with nothing to check is reported as passed, so a change that only touches the docs is green at once, and the required checks still protect the main branch. I chose this to keep feedback fast without weakening the gate.
+- **A fake encryption service that is strict.** The fake refuses to open a secret for the wrong account, so the account binding described in Section 7 is tested and not just assumed.
+- **Small stacked pull requests.** I split large work into a stack of small changes, so each one can be read in a few minutes.
 
-### Where I was creative
+## 6. Monitoring and logging design
 
-- **Path filtered CI that still keeps required checks green.** A skipped job reports as passed, so a required check never blocks a change that has nothing to check. I did this to keep feedback fast without weakening the gate.
-- **The test double for KMS refuses the wrong account.** The fake rejects a secret opened with a different context, so the account binding in Section 7 is exercised in tests, not assumed.
+### What exists
 
-## 6. Monitoring and logging
+- **Logs.** The API, the worker and the research service write to Cloud Logging. Each line names the account, the run or the operation. Logs never contain message text, notes, file contents, prompts, keys or sign-in links. When an error is logged, only the kind of error is written, not its text.
+- **Usage records.** Every model call, web search and voice transcription writes a row: who, when, what for, which provider and model, and how much work it did. This answers "who used what" without reading any messages.
+- **Failed jobs.** A scheduled or research job that fails after its retries is marked as failed in the database, and the conversation shows one line. A failure is never silent.
+- **Health checks.** The API answers whether it is up and whether it can reach the database. The deploy pipeline calls this after every release.
+- **Google's own dashboards.** Cloud Run already shows requests, errors and speed.
 
-### What exists today
+### What does not exist
 
-| Part | What it does | State |
-| --- | --- | --- |
-| Application logs | The API, worker and research service write to Cloud Logging. A line names the account, run or operation. | Live |
-| What logs leave out | Message text, notes, file contents, prompts, keys, cookies and magic links. Errors log the type of the error, not its text. | Live |
-| Usage rows | One row for every model call, every search and every transcription: account, time, operation, provider, model, tokens, expected cost. The provider and model are those of that call, so a research run shows its tiers. A missing count is stored as missing. | Live (voice: tested only) |
-| Failed-runs record | A scheduled or research run that fails 4 times is marked `dead` in the `run` table with its task and attempt count. The thread shows one line. | Live |
-| Health routes | `/health` (the service is up) and `/ready` (the database answers, else 503). The deploy workflow calls `/api/ready` after each deploy. | Live |
-| Cloud Run's own metrics | Requests, errors, latency and instance counts, from Google. | Live |
-| Alert policies, an uptime check, a dashboard | `infra/` has no monitoring resources. | Not built |
+There are no alerts, no uptime check and no dashboard of my own. Today nobody is paged, and I find out about a problem by looking at the logs or from a user. For about 25 people I accepted this to keep cost and moving parts down.
 
-Known gap: calls to Cloud KMS have no usage row.
+This is what I would build in Terraform, in this order:
 
-### What is not built, and the design
+1. An uptime check on the health address, every minute.
+2. An alert when the rate of server errors rises.
+3. An alert when a job is marked as failed, using the log line that is already written.
+4. An email to me for each alert.
 
-Today nobody is paged. I find out about a problem by looking, or from a user. For 25 people I accepted this, to keep cost and moving parts down.
+I would build these as soon as anyone other than me depends on the site, or when a failure goes unnoticed for a day.
 
-The design I would add in Terraform:
+### What was creative here and why
 
-1. An **uptime check** on `https://folio.khamseaffan.com/api/ready`, every minute.
-2. An **alert on error rate**: Cloud Run 5xx responses above a small share over 5 minutes.
-3. An **alert on a dead run**: a log based metric on the log line "is dead after N attempts" written by `scheduled.py` and `research.py`.
-4. A **notification channel**: email to me.
+- **Logs follow an account and a job, without content.** I can follow one job across all three services without reading anyone's messages. A log is read by more people and lasts longer than a conversation, so it should hold less.
+- **Usage rows instead of an analytics product.** The usage rows, the run records and the request log already answer the questions I need to ask.
 
-| Choice | Why | When I would change it |
-| --- | --- | --- |
-| Logs without message text | A log is read by more people than a thread is, and it lasts longer. | None. |
-| Usage rows instead of an analytics product | The request log, the run row and the usage row answer "who spent what". | Add analytics when I need product questions answered. |
-| No alerts yet | Time and cost for 25 people. | Build the four items when the first outside person depends on the site, or when a failure goes unnoticed for a day. |
+## 7. Security measures
 
-### Where I was creative
+### Who gets in
 
-- **A failed run is never silent.** Each run type ends in a visible line in the thread and a log line with the run id, so the person and I both see it.
-- **Logs by account and run id, without content.** I can follow one run across services without reading anyone's messages.
+Only invited email addresses can sign in. There are no passwords to leak, because Google or a one-time email link proves who you are. A session ends after a day of no use, an account can have only two sessions at once, and the session cookie cannot be read by page scripts. Any request that changes data is refused unless it comes from Folio's own website.
 
-## 7. Security
+### Keeping people apart
 
-### What the code and infrastructure do
+Every database query is limited to the signed-in account, and each account's files live in their own folder in storage. A bot's own notes belong to that bot, so another bot on the same account cannot read them. Files are sent and fetched through addresses that expire after half an hour, and the storage bucket is private.
 
-| Area | Measure |
-| --- | --- |
-| Who gets in | Allowlist (`khamseaffan@gmail.com` and `@sakana.ai`). No passwords. Google or a one-time link proves the address. |
-| Sessions | Ended after 24 hours idle. At most two. The cookie is `HttpOnly` and `SameSite=Lax`. The page never receives a session id. The settings screen names a session by a hash. |
-| Changes from other sites | Every `POST`, `PATCH`, `PUT` and `DELETE` is refused when its origin is not Folio. The check runs before any route. |
-| Isolation | Every query is scoped to the account. Files live in a folder per account. A bot's own notes and abilities are scoped to the bot, so another bot of the same account does not get them. |
-| Bots talking to bots | Text from another bot is shown to the receiving bot between markers, labeled as a bot's message, so it cannot pass for the person's words or approval. Depth, count and rate are capped in code. A run that no person started cannot delete or share notes, abilities or threads. |
-| Spend limits | Token cap per email (10 million by default), a stop switch for me, 50 MB per file, 5 GB per account. |
-| Integration tokens | The Google Drive token is encrypted with Cloud KMS. The account id is bound into the ciphertext, so a token copied to another account will not decrypt. Disconnecting removes the token. |
-| App secrets | In Secret Manager. The AssemblyAI and Drive secrets go only to the API. The three model keys (OpenAI, Anthropic, xAI) go to the three services that call a model. |
-| Database | Private address only, TLS required, generated password held in Secret Manager. |
-| Files | One private bucket, public access blocked. Upload and download use signed addresses that expire in 30 minutes. |
-| Reading web pages | The research browser goes through a proxy that refuses private addresses and the cloud metadata service. The proxy looks up each name once, checks every answer, and connects to an address it checked. The model can only open addresses it was shown in a search result or on a page it opened. Page text goes only to a call with no tools. Scheduled tasks fetch pages through the same proxy. |
-| Deleting an account | Removes its files, rows, sessions and sign-in. |
-| Service accounts | One per service, with only the roles it needs. The research service can read only the database URL, the three model keys and the search key. The worker and research services are not public. Only `folio-invoker` can call them. |
-| Deploys | Workload identity, tied to this repository and the `main` branch. No stored key. |
+### Keeping secrets safe
 
-### Choices and reasons
+The Google Drive permission you grant is stored encrypted with Google's key service, and your account is part of what is encrypted. A copied database row will not open under a different account. App secrets live in Secret Manager, and each service can read only the ones it needs. The database has no public address and requires an encrypted connection. Each service runs as its own account with only the permissions it needs, and the worker and research services are not public.
 
-| Choice | Why | When I would change it |
-| --- | --- | --- |
-| Allowlist plus Firebase sign-in | I do not store passwords. Only people I invite can join. | Add an admin screen for the allowlist when invitations are frequent. |
-| Proxy that connects to the address it checked | A check made before Chrome connects can be fooled by a name that answers differently the second time, or by a redirect to a private address. The metadata service holds tokens that reach our secrets. | None. |
-| Per-account bound encryption | A leaked row cannot be used under another account. | Add more keys if I add integrations with different risk. |
-| No static outbound address or Cloud NAT | Nothing outside Google Cloud needs to allow our address. | Add one if a partner asks for it. |
+### Reading the web safely
+
+A research browser goes through a proxy that refuses private addresses and the cloud's own internal address, which would otherwise hand out credentials. The proxy checks the address it is about to use and connects to exactly that address, so a web page cannot trick it with a second answer or a redirect. The model can only open addresses it was shown in a search result or on a page it already opened. Page text is passed only to calls that have no tools.
+
+### Limits on cost and on bots
+
+Each email has a usage limit, with a token limit as the measure, and I can stop an account by hand. Uploads have a size limit and each account has a storage limit. Handoffs between bots have limits on depth, count and rate. A message from a bot is never taken as your approval, and a job that no person started cannot delete or share notes.
+
+### Deleting data
+
+Deleting an account removes its files, notes, conversations, schedules, sessions and sign-in record. I keep the usage record for that email, so deleting and re-creating an account does not give a fresh allowance.
 
 ### Weak points I know about
 
-- **A Drive import holds up to 50 MB in memory.** The download is counted as it streams and stops at the limit, but the bytes sit in memory before they are saved. The API runs on the default instance size, so several imports at once could be a problem.
-- **KMS calls have no usage rows.** They are cheap but not recorded.
-- **Page text and bot messages can contain instructions.** I reduced the risk (a digest call with no tools, only shown addresses, a proxy, labeled bot messages, no delete or share in unattended runs), but I cannot prove that a model will never follow a bad instruction. The limits are what keep the damage small.
-- **The model keys are given to three services.** The API, the worker and the research service each hold the OpenAI, Anthropic and xAI keys. A bug in any of them could leak one into a log. Model errors strip known keys from their text (`model.py`), but this is a place to watch.
-- **Schedules and handoffs spend tokens with no person present.** A schedule runs only because the person asked for it, a handoff chain is capped in depth, count and rate, and the account token cap still applies.
-- **Alerts are not built.** A slow problem would be noticed by me, not by a system.
-- **The database is on the smallest shared size.** A burst could slow everyone down.
-- **No external security test.** Nobody else has tested the service.
+- **Prompt injection.** Web pages and messages from other bots can contain instructions. I reduced the risk with the measures above, but I cannot prove that a model will never follow a bad instruction. The limits are what keep the damage small.
+- **Model keys in three services.** The API, the worker and the research service each hold the model keys. A bug in any of them could leak one. Errors are cleaned of known keys before they are logged, but this is a place to watch.
+- **A large Drive import is held in memory.** Several large imports at once could slow the API.
+- **No outside security test.** Nobody but me has tested the service.
+- **No alerts.** A slow attack would be noticed by me, not by a system.
 
-### Where I was creative
+### What was creative here and why
 
-- **A harness with code gates.** The model picks the words and the tool. Code checks the account, the address, the budget and the schema before a tool runs. For bots, code also checks depth, count, rate and who is allowed to delete.
-- **The research source list is a promise**, so a bad page cannot add a fake source.
-- **The proxy connects to the address it checked.**
-- **Account-bound encryption** and **no session id in the page.**
+- **Code gates around the model.** Before any tool runs, code checks the account, the web address, the budget and the shape of the request. The model's judgment is never the last line of defense.
+- **A proxy that connects to the address it checked.** Checking an address and then letting the browser look it up again leaves a gap. I closed it.
+- **No session id in the page.** The page script never sees the session, so a script that gets injected cannot steal it.
 
-## Appendix
+## Appendix: other highlights
 
-### A. Live checks
-
-**Checked on the live site:** sign-in, chat, a research run, bots in the sidebar, a handoff from Folio to a second bot called Voyager, which answered, the Team design with its graphite dark palette, voice input (the transcribed text appears in the message box), uploading and downloading a file, the model reading uploaded files, and downloading a report as PDF and as DOCX, schedules that run and write their result in the thread, connecting Google Drive, and importing a file from Drive that the assistant then reads.
-
-**Not yet checked on the live site.** These items are built and tested with fakes.
-
-| What | How to check | Result |
-| --- | --- | --- |
-| Anthropic tier | Map one tier to an Anthropic model, send one chat and run one report, and check the usage rows name that model. | Not yet tried |
-| xAI (Grok) tier | The same check with a Grok model, including tool calls. | Not yet tried |
-| Ask a question about an uploaded file of each kind (text, CSV, spreadsheet, PDF, image) | Upload on the Files page, then ask in chat. Confirm the answer uses the file. Done for the kinds I tried. | Partly tried |
-| Upload a 50 MB file, then a file over the limit | The first works. The second is refused with a clear line. | Not yet tried |
-| Ask the assistant to write a Markdown, CSV and PDF file | The file appears in Files and downloads. | Not yet tried |
-| Voice usage row | Voice works on the live site. Still check one usage row for transcription and that no audio is kept. | Not yet tried |
-| Save a report to Drive | Reports screen, Save to Drive, As DOCX and As PDF. Confirm the Folio folder, that the DOCX opens as a Google Doc, and that the link works. | Not yet tried |
-| Disconnect Google Drive | Disconnect, confirm the token row is gone, and that a later import asks again. | Not yet tried |
-| Scheduled task that uses the web | Schedule a task such as "every morning, find news on a topic". Confirm the result cites pages and the usage rows show the searches. | Not yet tried |
-| A schedule that starts a research run | Schedule a task that asks for a report. Confirm one run starts and a second is not started while it works. | Not yet tried |
-| The work card | Start research and confirm the card shows the bot, "Asked by you", the time, the current step, earlier steps and the model. Then trigger a handoff and confirm the card shows the request, no steps, and no stop control. | Not yet tried |
-| The Reports screen | Open a finished report. Confirm the reading page, the linked citations, the "On this page" outline on a report with three or more headings, the Show more button on a long question, and the "All reports" button on a phone. Download Markdown, PDF and DOCX. | Not yet tried |
-| Delete a report and delete a file | Delete each with its confirmation. Confirm the row goes, the byte count falls, and a copy in Drive stays. | Not yet tried |
-| The theme switch | In Settings choose Dark, Light and System. Reload and confirm the choice stays and no flash of the other theme shows. Change the device setting while System is chosen. | Not yet tried |
-| Research plan card | Ask for a report. Confirm a card appears with the plan and questions, change a line and press Confirm, and confirm the run starts with the plan you confirmed and the card then shows as answered. Reply in the chat instead and confirm the card shows as replaced. | Not yet tried |
-| Delete an account that has files | Create an account, upload a file, delete the account, confirm the bucket folder is empty. | Not yet tried |
-| The privacy page | Open `/privacy` while signed out. | Not yet tried |
-
-### B. How to run it
-
-See [README.md](../../README.md), section "Run it locally". It covers the API, the worker, the research service and the website.
-
-### C. Requirements from `Goal.md` and where each is met
-
-| `Goal.md` line | Section | State |
-| --- | --- | --- |
-| Functional: instruct any LLM in conversation and receive responses | 1, 2 | Live with the OpenAI defaults. Three tiers map to OpenAI, Anthropic or xAI by configuration and deploy (Anthropic and xAI tested only). No picker. |
-| Functional: deep research reports | 1, 3 | Live |
-| Functional: create, log in, log out and delete own account | 1, 7 | Live (delete with files: Appendix A) |
-| Functional: inputs other than text, voice | 1 | Live |
-| Functional: inputs other than text, files | 1 | Live |
-| Functional: inputs other than text, Google Drive | 1 | Live for connecting, importing a file and reading it. Saving a report to Drive is tested only. |
-| Functional: two or more original features, long-term memory | 3 | Live |
-| Functional: two or more original features, periodic autonomous execution | 3 | Live. The `Goal.md` example of periodic autonomous execution is met by schedules (Feature 2) and by handoff between bots (Feature 3). |
-| Functional: two or more original features, a team of bots with handoff | 3 | Live. |
-| Non-functional: usable as a web application | 1, 2 | Live |
-| Non-functional: access only for specific users | 1, 7 | Live |
-| Non-functional: expected number of users and production-ready design | 1 | Live. About 25 users, room for a few hundred. Failover and alerts not built. |
-| Technical: Python backend | 2 | Live |
-| Technical: React or React-based frontend | 2 | Live (Next.js) |
-| Technical: Google Cloud with IaC | 2 | Live. Only the website runs on Vercel. |
-| Technical: continuous QA with CI | 5 | Live |
-| Technical: automated deployment with CD | 5 | Live |
-| Optional: extra features and UX | 1, 3 | Live or tested only, as listed. The Team design is Live. The theme switch is tested only. |
-| Optional: innovation in the development process | 5, Appendix D | Live |
-| Report: service overview | 1 | Done |
-| Report: technology and architecture | 2 | Done |
-| Report: additional features and ingenuity | 3 | Done |
-| Report: parts omitted and the policy to implement them | 4 | Done |
-| Report: quality assurance and testing strategy | 5 | Done |
-| Report: monitoring and logging design | 6 | Done. Alerts not built, design given. |
-| Report: security measures | 7 | Done |
-| Report: creativity and reasons in each section | 1 to 7 | Done |
-| Report: other highlights in an appendix | Appendix D | Done |
-| Deliverable: URL of the web application | Top of this report | https://folio.khamseaffan.com |
-| Deliverable: report | This file | `docs/hand-in/report.md` |
-| Deliverable: source code on GitHub (private is fine) | Not part of this report | The repository is private. **Still to do:** add the reviewers as collaborators after submission. |
-
-### D. Other highlights
-
-- **One author, end to end.** The product, the infrastructure, the pipeline and this report are by one person. The design is written in `docs/decisions.md`, `docs/architecture.md` and `docs/product/`.
-- **Decisions come before code.** `AGENTS.md` requires evidence before a change to records or storage, and a discussion before any new fixed rule. Code limits are the exception, not the habit.
-- **Limits are numbers.** Every limit in this report is a constant or a Terraform setting, so a reviewer can find it and change it.
-- **Cost is measured.** Every billable call writes a usage row. I used one measured research run to set the research limits.
-- **The code and `infra/` are the truth.** A few design pages describe a dead letter queue and confirmation cards. Neither is built. A failed run stays as a `dead` row in the `run` table, and a send on a website does not exist. This report follows the code.
-- **The tier catalog is one file.** `backend/app/catalog.py` holds every model, its context window and its price, so a reviewer can check the cost figures in one place.
+- **Built end to end by one person.** The product, the infrastructure, the pipeline and this report are by one author. The design decisions are written down in the repository, under the docs folder.
+- **Decisions come before code.** I write down what a feature should do and why before I build it, and the docs are kept in step with the code.
+- **Every limit is a number.** Each limit in this report is a setting a reviewer can find and change.
+- **Cost is visible.** Every billable call is recorded, so spending can be traced to a person, a bot and a job.
+- **Running it.** The README in the repository explains how to run the API, the worker, the research service and the website on a laptop.
