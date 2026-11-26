@@ -299,7 +299,7 @@ For each item: why it is not built, and the trigger that would make me build it.
 
 ### Test counts
 
-On 2026-11-26 the backend suite (`uv run pytest -q`) ran 1,296 tests that pass and 17 that are skipped (1,313 in all). The 17 need Chrome, which the CI browser job provides. The frontend has lint, a type check, a build and 32 unit tests (`npm test`) of how chat messages are read and how the research plan card is checked.
+On 2026-11-26 the backend suite (`uv run pytest -q`) ran 1,292 tests that pass and 17 that are skipped (1,309 in all). The 17 need Chrome, which the CI browser job provides. The frontend has lint, a type check, a build and 32 unit tests (`npm test`) of how chat messages are read and how the research plan card is checked.
 
 ### Honest limits
 
