@@ -25,11 +25,28 @@ Here is a typical day. In the morning you ask Folio for a report on a topic. It 
 
 Folio is invite only. A short list of allowed email addresses is checked when you sign in, and anyone else is refused. Your data is private to your account. Deleting your account removes your files, notes, conversations and schedules at once, and this cannot be undone.
 
-### How many users it is designed for
+### Assumptions
 
-Folio is designed for a small private group of about 25 people.
+There are no real usage numbers yet, so the design rests on assumptions. These are my assumptions, not measurements.
 
-The design follows from that number. Each part of the service starts more copies of itself when it is busy and shrinks to nothing when idle, so a quiet night costs almost nothing. There is one database, because 25 people do not need more. Every person has limits on how much they can upload and how much model work they can use, so one person cannot use up the budget for everyone. If the group grew to a few hundred, the database would be the first part I would enlarge.
+- **Users.** About 25 invited people today. The design should grow comfortably to a few hundred.
+- **Activity.** Each person sends about 20 chat messages a day, asks for about one research report a day, and has one or two schedules. At most 5 to 10 percent of people are active in the same hour.
+- **What that means in requests.** About 500 chat requests a day and about 25 reports a day, plus a few dozen scheduled runs. At the busiest hour, one to three people are active, so a handful of requests arrive at once and at most a few reports are running together.
+
+This small, light load is why I chose a cheap and simple design. Services start more copies when busy and shrink to nothing when idle. There is one database in one place. Every person has limits on uploads and on model work, so one person cannot use up the budget for everyone.
+
+### Where it would break and what I would do
+
+The table shows what I expect to fail first as the group grows. The break points come from the real settings in the infrastructure files. Where I say "I expect", it is reasoning and not a test.
+
+| Users | What still works | What breaks first | What I would change |
+| --- | --- | --- | --- |
+| About 25 (today) | Everything. Chat is light, and three research reports can run at once. | Nothing. The first request after a quiet period is slow, because the service has to start. | Nothing yet. |
+| About 200 | Chat and the API. Three API copies handle far more than 200 people send. | Research is first. Three reports run at once and each takes around eight minutes, so about twenty reports fit in an hour. A job that waits more than half an hour in the queue is marked as failed, which means about a dozen reports requested in the same half hour is the limit. I also expect the database to get close to its connection limit, because the smallest database tier allows only a few dozen connections and each request opens its own. | Raise the number of research copies and the queue limit together, and accept that each copy needs 4 GiB of memory. Show "waiting in line" instead of failing. Move to a bigger database tier and put a connection pooler in front of it. Add the alerts from Section 6. |
+| About 1,000 | The design of the queues and the services. | The database, which has shared processing power, one zone and no standby, so a slow query or a zone outage hits everyone. Next, the one-minute clock. It starts at most 50 due schedules per minute and one after another, so many people choosing "every morning at 8" would be started late. The model provider and the search service also have rate limits, and I expect to hit them in busy hours. | A dedicated database with a standby copy, and a read copy for reading old messages and reports. Start schedules in parallel and in larger batches. Ask for higher limits from the model provider, move to a paid search plan, keep one copy of each service always warm, and add a staging environment. Add an alert for any one person's spending, because total cost now grows with users even though each person has a limit. |
+| About 10,000 | Little of the first design. | Several parts at once. One database is a single point of failure and a bottleneck. Hundreds of browsers for research cost too much to run as the same kind of service. One region is far from many users and is a single point of failure. | A second region, caching, and a database split by function. Research would move to a dedicated pool of browsers with its own scaling. The website might move into Google Cloud to share one bill and one set of controls. Letting strangers sign up would need abuse controls, which I have not designed. |
+
+I am least sure about the exact points where the database and the model provider limits start to bite. I expect them to depend on real usage patterns, which I do not have.
 
 ### What was creative here and why
 
@@ -53,6 +70,19 @@ The design follows from that number. Each part of the service starts more copies
 | Infrastructure | Terraform | Creates everything on Google Cloud from files in the repository. |
 
 Cloud Run runs a program only when there is work, which is why the service can shrink to nothing. The model is reached through LangChain, and the multi-step work (chat tools and research) runs on LangGraph. The model provider can be swapped without changing the rest of the code.
+
+### Why these choices fit the assumed scale
+
+| Choice | Why it fits | When I would change it |
+| --- | --- | --- |
+| Cloud Run that shrinks to nothing | With about 25 people most hours are quiet, so paying for an idle server all month would be waste. The trade-off is a slow first request after a quiet period. | When people notice the slow start, I keep one copy warm. |
+| Three separate services | The browser that opens web pages is the riskiest part, and it needs more memory. Keeping it apart protects the rest, at the price of three things to deploy. | I would not merge them at any size. At large scale I would give research its own pool of browsers. |
+| A queue for slow work | A report takes minutes and a web request cannot wait. The queue also retries and limits how much runs at once. The trade-off is that a busy hour makes jobs wait. | When waiting jobs start to fail, I raise the limit on parallel runs and the number of research copies. |
+| One PostgreSQL database | One place for accounts, messages, notes and usage keeps things simple and consistent at this size. The trade-off is that it is the weakest part: small, in one zone, with no standby. | It is the first part I would enlarge, around a few hundred users: a bigger tier, a connection pooler, then a standby copy. |
+| The database knows what is due | Schedules are rows with a next time, so a lost message in a queue cannot end a schedule. The trade-off is that one clock call does the finding. | With about a thousand users, I would start due schedules in parallel. |
+| Terraform | The whole infrastructure is written down and can be rebuilt. The trade-off is slower small changes. | I would keep it at any size. A second developer would add a staging copy. |
+| The website on Vercel | It is made for Next.js and gives a preview of every change. The trade-off is one piece outside Google Cloud, with a second place to look when something breaks. | If one cloud or one bill matters, I would move it. |
+| LangChain and LangGraph | LangChain hides the model provider, and LangGraph makes the research steps explicit and testable. The trade-off is a dependency on two fast-changing libraries. | I would replace them if they get in the way of a feature I need. |
 
 ### How a request moves
 
@@ -131,7 +161,7 @@ Each item below was left out on purpose. For each one I say why, and what would 
 
 **Actions on websites, such as filling in forms.** This is the riskiest thing an agent can do, because a wrong action cannot be undone, and the assignment does not need it. If a real task needed it, I would show you a card with the exact site and the exact fields and ask you to confirm. The card would expire after a day and would be marked as used before anything is sent.
 
-**Scanned documents.** A scanned PDF is a picture with no text, and Folio says so. Reading it needs an extra paid service. I would add one if people often upload scans.
+**Scanned documents.** A scanned PDF is a picture with no text, and Folio says so. Reading it needs an extra paid service. I would add one when scans are a regular part of what people upload, which I do not expect with about 25 people.
 
 **Other writing systems in PDFs.** PDFs written by the assistant handle Western European letters only. I would add a font that covers other scripts if people write in them.
 
@@ -139,15 +169,15 @@ Each item below was left out on purpose. For each one I say why, and what would 
 
 **A full export of your data, and search across old messages.** These were not required. I would build them when a privacy request or a long history asks for them.
 
-**Teams of people.** One email is one private account. Sharing notes between people needs a new ownership model.
+**Teams of people.** One email is one private account. At a few hundred users, groups would ask to share notes, and that needs a new ownership model and its own design.
 
 **Bots that create bots.** A bot never creates or deletes a bot on its own, so a bot cannot multiply itself. I would allow it only with a count limit and your approval.
 
 **Running code in a sandbox.** This opens a large security surface. If a task needed it, I would run the code in a separate service with no network.
 
-**A test environment.** Right now a merged change goes straight to the live site. This is fine for one developer. A second developer would need a staging copy.
+**A test environment.** Right now a merged change goes straight to the live site. This is fine for one developer. A second developer, or about 200 users, is the point where I would add a staging copy.
 
-**Alerts and a failover database.** See Section 6 for alerts. I did not add a standby database or a warm instance because they raise cost for a small group. I would add them when people cannot afford a short outage.
+**Alerts and a failover database.** See Section 6 for alerts. I did not add a standby database or a warm instance because they raise cost for a small group. I would add both at about 1,000 users, or sooner if people cannot afford a short outage (see the table in Section 1).
 
 ### What was creative here and why
 
@@ -165,7 +195,7 @@ Every change goes through a pull request on GitHub, and the main branch is prote
 - **Images:** the container images for the API and the research service must build.
 - **Browser:** a few tests that run a real browser, for the research service.
 
-A merge to the main branch deploys by itself. The pipeline builds the image, migrates the database, updates the services, and then checks that the live site answers. Vercel builds the website. The pipeline signs in to Google through GitHub's identity for this repository, so no key is stored anywhere. I apply infrastructure changes myself after reading the plan, so the pipeline never holds administrator power.
+A merge to the main branch deploys by itself, which is right for one developer and a small group. The pipeline builds the image, migrates the database, updates the services, and then checks that the live site answers. Vercel builds the website. The pipeline signs in to Google through GitHub's identity for this repository, so no key is stored anywhere. I apply infrastructure changes myself after reading the plan, so the pipeline never holds administrator power.
 
 ### How features are tested
 
@@ -204,7 +234,7 @@ This is what I would build in Terraform, in this order:
 3. An alert when a job is marked as failed, using the log line that is already written.
 4. An email to me for each alert.
 
-I would build these as soon as anyone other than me depends on the site, or when a failure goes unnoticed for a day.
+At about 25 people I accepted the gap, because I use the site daily and a user would tell me. I would build these as soon as the group passes about 200 people, anyone other than me depends on the site, or a failure goes unnoticed for a day.
 
 ### What was creative here and why
 
