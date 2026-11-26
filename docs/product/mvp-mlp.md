@@ -11,7 +11,7 @@
 **Bots and chat**
 
 - A person has bots. Each has one continuous conversation, its own notes, abilities and schedules, and can hand work to another bot. [bots.md](bots.md)
-- Replies appear as they are written, and the person can stop one. There is no limit on message length.
+- Replies appear as they are written, and the person can stop a reply that is still being written. There is no limit on message length.
 - The agent writes, changes and deletes notes and abilities when told, and the person reads them on the Profile panel. [profile.md](profile.md)
 
 **Work the bots do**
@@ -25,9 +25,9 @@
 
 **Models and limits**
 
-- Folio picks a model tier for each job from OpenAI, Anthropic and xAI models. The person sees which model runs and cannot choose it. [models.md](models.md)
+- Folio picks the model for each job. The live tiers are OpenAI. Anthropic and xAI are in the catalog. A research step names the model. The person cannot choose it. [models.md](models.md)
 - Each email has a usage cap. Reaching it stops the account, and so does the owner's stop switch.
-- A failed run leaves a line in the conversation, and queued work is never done twice. [failure.md](failure.md)
+- A failed run leaves a line in the conversation. A dead model provider is retried, up to four tries in all. A second queue of the same run is refused. [failure.md](failure.md)
 
 ## What does not exist yet
 

@@ -30,7 +30,7 @@ flowchart LR
   api -->|"report saved by the person"| drive
   api -->|"read and write"| sql
   api -->|"file bytes"| storage
-  api -->|"wrap key"| kms
+  api -->|"encrypt Drive token"| kms
   api -->|"handoff runs"| runs
   api -->|"research runs"| researchq
   scheduler -->|"every minute"| worker
@@ -48,13 +48,13 @@ flowchart LR
 ```
 
 - **Chat** is answered on the API request.
-- **Queues.** Three services put runs on Cloud Tasks. The API queues handoff runs on `folio-runs` and research runs on `folio-research`. The worker queues the runs the tick starts (schedules and recovered runs) and the handoffs a run sends on `folio-runs`, and research runs on `folio-research`. The research service takes its runs from `folio-research`. Each queue tries a task up to four times and runs three at once.
+- **Queues.** The API and the worker put runs on Cloud Tasks. The API queues handoff runs on `folio-runs` and research runs on `folio-research`. The worker queues the runs the tick starts (schedules and recovered runs) and the handoffs a run sends on `folio-runs`, and research runs on `folio-research`. The research service takes its runs from `folio-research`. Each queue tries a task up to four times and runs three at once.
 - **Dead providers.** A dead model provider is retried three times after the first attempt. The failed run then stays in the `run` table with its status and attempt count. Cloud Tasks has no dead letter queue.
 - **Reading the web.** A scheduled run reads a page with a plain request through the proxy. A research run reads it with Chrome in the research service.
 - **Files and keys.** A file path belongs to one account. The platform holds the model keys.
 - **Hosting.** Vercel hosts the website. Google Cloud holds the data, jobs, keys and API, and Terraform in `infra/` describes it. A person applies Terraform.
 - **Sign-in and data.** Firebase Authentication holds the sign-in, and PostgreSQL 18 holds the account. The API runs on Python 3.13.
-- **Deploys.** After each merge to `main`, GitHub Actions runs the migration job and deploys the worker, the API and the research service, in that order. Vercel builds the website from its GitHub connection.
+- **Deploys.** After a merge to `main`, when that commit is still the tip, GitHub Actions runs the migration job and deploys the worker, the API and the research service, in that order. Vercel builds the website from its GitHub connection.
 - **Network.** The browser calls one origin, and the website forwards `/api/*` to the API. The API reaches Cloud SQL on a private address and verifies Firebase sign-ins with its own Google identity.
 
 ## The agent harness
@@ -89,7 +89,7 @@ flowchart LR
 
 - The `bot` table holds the account's bots. A thread, schedule, run, report, usage row, note and ability carries `bot_id`. A note or ability with no bot is shared. A foreign key on `(bot_id, account_id)` keeps a bot's rows in its account.
 - A bot is one continuous conversation. `bot.current_thread_id` points at it, and it is the bot's only thread. `GET /threads` lists those threads, one per bot. `GET /bots` is a plain read. Only a bot whose thread was deleted takes the repair path that locks rows.
-- A handoff is two message rows, one in each conversation, plus a `handoff` run for the receiving bot on the existing queue. The worker runs it as it runs a schedule. A send locks the account row and then both bot rows, so the per-bot and per-account counts (at most 8 open, 60 an hour) are exact.
+- A handoff is two message rows, one in each conversation, plus a `handoff` run for the receiving bot on `folio-runs`. The worker runs it as it runs a schedule. A send locks the account row and then both bot rows, so the counts are exact: a bot receives at most 20 an hour, and an account has at most 8 open and 60 an hour.
 - The every-minute tick starts due schedules, frees stuck runs and queues runs that were never queued.
 - A run's kind decides its tools. A `handoff` run is not offered the operations that delete or share, and writes only its bot's own notes and abilities (`LIMIT_AUTONOMOUS_RUNS` in `operations.py`). A schedule run has every operation a run has.
 - A chat turn's history holds the chat lines, the handoff lines, the `result` lines and the plan card lines (as plain text), within the same token budget.

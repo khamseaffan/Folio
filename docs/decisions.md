@@ -5,13 +5,13 @@
 ## Product
 
 - Folio is for ongoing personal use. The submission checklist is the minimum.
-- Chat with memory, research reports, scheduled tasks, and files with Google Drive are all required.
-- The two original features are long-term memory and scheduled tasks.
+- Chat, deep research, accounts, and inputs other than text are the requirements.
+- Beyond that list, the product has long-term memory, abilities, a team of bots with handoff, schedules, a model picked per job, and a research plan the person confirms.
 - [docs/product/mvp-mlp.md](product/mvp-mlp.md) lists what exists and what is planned.
 
 ## Interface
 
-- **A team of agents.** The product reads as a team: a "Your team" sidebar with a face and a status line for each bot, handoff cards, a serif reading card for long answers, an empty state for each bot, and a row of bot chips on a phone. [design/directions.html](design/directions.html) shows the three directions that were weighed.
+- **A team of agents.** The product reads as a team: a "Your team" sidebar with a face and a status line for each bot, a handoff line in each conversation, a serif reading card for long answers, an empty state for each bot, and a row of bot chips on a phone. [design/directions.html](design/directions.html) shows the three directions that were weighed.
 - **Two themes.** Light and Dark are each designed, not one palette swapped. Light is the default, so a person who has not chosen sees the same screen on every device. Dark is a neutral graphite, so the page does not glare and the accent does not vibrate. The colors are in `frontend/app/globals.css`. Text pairs keep a 4.5 to 1 contrast and control edges 3 to 1.
 - **Theme is a browser setting.** It is Light, Dark or System, stored in the browser and not on the account. It is a display preference, so it needs no database row and no route. A script in the page head applies it before the first paint, so there is no flash.
 - **Cards.** A card that code can build is a typed React component, such as the work card. A2UI is used only for a card that a model composes where code cannot know the layout, which is the research plan card. A model never writes progress, and never writes what a confirmation shows, because then a model would decide what the person is shown before they agree. [design/a2ui.md](design/a2ui.md) has the reasons.
@@ -42,17 +42,17 @@
 - Chat runs inside the API request. It reads the profile, the recent messages and any files it looks up.
 - Research runs on its own service as a graph of three steps: plan, research and write. Each step uses the tier that suits it. The model ends reading with the `finish_reading` tool, and code enforces the limits. [product/research.md](product/research.md)
 - A scheduled run uses the worker. It does the task the person described and writes a message or a report. [product/schedules.md](product/schedules.md)
-- A scheduled run and a handoff run never stop to ask a question. A scheduled run does not send email or write to Drive. It may open the web when the task needs it. A send on a website runs only after the person confirms that exact send. [product/confirmations.md](product/confirmations.md)
+- A scheduled run and a handoff run never stop to ask a question. A scheduled run does not send email or write to Drive. It may open the web when the task needs it. There is no tool for sending on a website. [product/confirmations.md](product/confirmations.md)
 
 ## Bots
 
 - A bot is one continuous conversation. The person does not create conversations, and the app has no list of them. The sidebar lists bots, and choosing one opens its conversation. A conversation goes only with its bot.
 - A handoff is a message line in each bot's conversation plus a queued run for the receiver, on the queue that schedules already use. The limits are in [product/bots.md](product/bots.md).
-- An account's handoffs are limited as a whole as well as per bot, because every account shares one queue: at most 8 waiting or running, and 60 created in an hour.
+- An account has at most 8 handoffs waiting or running, and creates at most 60 in an hour. Handoffs go on `folio-runs`.
 - A bot's history includes the result of every run in its conversation, as the bot's own words, so it knows what it already did alone. Failure and question lines stay out. The message being answered is always last, so a prompt never ends with an assistant message.
 - Privacy between bots is enforced by the database queries, not by the model.
 - A bot's deletion removes its conversation, schedules, own notes and own abilities, and clears the bot's name on reports, runs and usage records.
-- The migrations hold only the final table definitions. There is no code for older shapes.
+- The migrations hold the table definitions and are safe to run again. They do not backfill. A constraint that still allows the removed heartbeat operation is replaced only after no usage row has it.
 
 ### Open question: runs that nobody started
 
@@ -91,20 +91,20 @@ To turn the rule off, set `LIMIT_AUTONOMOUS_RUNS = False` in `backend/app/operat
 - Every row and file path has an owner.
 - A request that changes something is refused when it names an origin other than the website. The check runs before any route.
 - The page never sees a session id. The settings screen names a session by a hash of its id.
-- Model keys and integration secrets are encrypted with Cloud KMS. Secret Manager holds app secrets only.
+- Model keys and the Drive client secret are in Secret Manager. The Drive refresh token is encrypted with Cloud KMS, and the account is bound into the ciphertext.
 - The database has a private address.
 - Cloud Scheduler and Cloud Tasks call Cloud Run with Google identity tokens.
 - Deleting an account is immediate and cannot be undone. It leaves only the usage records for that email.
 
 ## Scale
 
-Folio is designed for about 25 people, with room for a few hundred, in one region (`us-central1`). A second live region is out of scope. If the database primary is lost, a few minutes of data may be lost and failover takes a few minutes. While the database is down, the app stops and says so.
+Folio is designed for about 25 people, with room for a few hundred, in one region (`us-central1`). A second live region is out of scope. The database is zonal, with backups on and no standby. There is no automatic failover. While the database is down, the app stops and says so.
 
 ## How it is built and delivered
 
 - Accounts and sign-in come first, then the chat turn and its summary, then files and memory, then research and schedules, then one Drive copy, dictation, token totals and the public page. Bots, handoff and the model tiers follow.
-- Every pull request runs four checks. A merge deploys the website through Vercel and the services through GitHub Actions. A person applies Terraform after reading the plan, so CI holds no infrastructure admin power. [superpowers/specs/2026-11-13-deployment-design.md](superpowers/specs/2026-11-13-deployment-design.md)
-- No further stage is planned.
+- A pull request runs the checks for the paths it changes: backend lint and tests, frontend lint, typecheck and production build, Terraform format and validate, both image builds, and the browser test. A merge to `main` deploys the worker, the API and the research service through GitHub Actions when that commit is still the tip. Vercel builds the website from its GitHub connection. A person applies Terraform after reading the plan, so CI holds no infrastructure admin power. [superpowers/specs/2026-11-13-deployment-design.md](superpowers/specs/2026-11-13-deployment-design.md)
+- What is planned next is in [product/mvp-mlp.md](product/mvp-mlp.md). Ideas that are not planned are in [product/later.md](product/later.md).
 
 ## Hand-in
 
