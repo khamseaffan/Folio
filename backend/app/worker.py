@@ -47,9 +47,8 @@ def health() -> dict[str, str]:
 
 @app.post("/tick")
 def post_tick() -> dict[str, int]:
-    # Schedules use the standard tier, and the heartbeat check the light tier.
     models = open_models()
-    counts = scheduled.tick(models.standard, models.light)
+    counts = scheduled.tick(models.standard)
     try:
         # An upload whose bytes never arrived is dropped after a day, and stops counting.
         with connect() as connection:

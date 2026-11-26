@@ -121,9 +121,10 @@ HANDOFF_SENTENCE = (
     "conversation."
 )
 # The lines a model sees again in a later turn. A handoff line is shown as a labeled note. The
-# result of a run (schedule, handoff, heartbeat, research) and a heartbeat line are the bot's own
-# words, so it knows what it already did on its own. A plan card is shown as its plain text, the
-# plan the bot offered. Failure and question lines stay out.
+# result of a run (schedule, handoff, research) is the bot's own words, so it knows what it
+# already did on its own. A plan card is shown as its plain text, the plan the bot offered.
+# Failure and question lines stay out. A line of the removed heartbeat kind, if one is still
+# stored, is read as the bot's own words too.
 _HISTORY_KINDS = ("chat", "handoff_in", "handoff_out", "result", "heartbeat", "plan_card")
 
 
@@ -230,7 +231,7 @@ def _chat_messages(
 ) -> list[MessageRow]:
     """The history lines in time order, with the person message being answered moved last.
 
-    A result or heartbeat line (an assistant block) can be written after that message: by a run
+    A result line (an assistant block) can be written after that message: by a run
     that finished after a failed turn, before its retry, or that committed while a turn started.
     A prompt must not end with an assistant block (on Anthropic it is a prefill the model
     continues or refuses), so such lines are shown just before the message being answered.

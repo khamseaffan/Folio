@@ -54,7 +54,6 @@ BOT_REFUSALS = {
     "bad_job": f"A bot's job can be at most {bot.JOB_LIMIT:,} characters.",
     "name_taken": "Another bot already has that name.",
     "limit": f"An account can have at most {bot.MAX_BOTS} bots.",
-    "bad_heartbeat": "A heartbeat is every 30, 60, 180, 360, 720, or 1440 minutes, or off.",
     "last_bot": "The last bot cannot be deleted.",
 }
 DELETE_SELF = (
@@ -62,17 +61,18 @@ DELETE_SELF = (
     "bot's chat or in the app."
 )
 OWN_ONLY = (
-    "A run started by another bot or by your heartbeat can change only your own notes and "
+    "A run started by another bot can change only your own notes and "
     "abilities, not the shared ones."
 )
 READ_LIMIT = 5
 PROFILE_LIMIT = 20_000
 
-# Runs no person started: one bot's message to another, or a bot's own heartbeat. Their task
-# can come from text the person never saw (a web page in a result, another bot's message), so
-# the operations that delete or share are withheld from them and they write only the bot's own
-# notes and abilities. A decision the person has not made yet (docs/decisions.md): set this to
-# False and handoff and heartbeat runs get exactly what a schedule run gets again.
+# Runs no person started: one bot's message to another. Their task can come from text the
+# person never saw (a web page in a result, another bot's message), so the operations that
+# delete or share are withheld from them and they write only the bot's own notes and
+# abilities. A decision the person has not made yet (docs/decisions.md): set this to False and
+# handoff runs get exactly what a schedule run gets again. A leftover run of the removed
+# heartbeat kind stays limited the same way, until the schema stops allowing that kind.
 LIMIT_AUTONOMOUS_RUNS = True
 AUTONOMOUS_KINDS = frozenset({"handoff", "heartbeat"})
 
@@ -104,7 +104,7 @@ class Context:
     bot_id: uuid.UUID = field(kw_only=True)
     # The run that is calling, found when it started. None in a chat turn or a route call.
     run: run_table.RunRow | None = None
-    # The kind of the calling run (schedule, handoff, heartbeat). None in a chat turn or a route.
+    # The kind of the calling run (schedule, handoff). None in a chat turn or a route.
     run_kind: str | None = None
 
 
@@ -139,7 +139,7 @@ class Operation:
     agent: bool
     # Left out of a scheduled run, so a task cannot make more schedules.
     chat_only: bool = False
-    # Left out of a handoff or heartbeat run: it deletes or shares, which no person asked for.
+    # Left out of a handoff run: it deletes or shares, which no person asked for.
     autonomous_denied: bool = False
 
 
@@ -164,12 +164,6 @@ class _RenameBot(_Input):
 class _SetBotJob(_Input):
     bot: str
     job: str
-
-
-class _SetHeartbeat(_Input):
-    bot: str
-    # Required, so that a missing value is not read as "turn it off".
-    every_minutes: int | None
 
 
 class _BotName(_Input):
@@ -299,12 +293,11 @@ def bot_item(row: bot.BotRow) -> dict[str, object]:
         "id": str(row[0]),
         "name": row[2],
         "job": row[3],
-        "heartbeat_every_minutes": row[4],
     }
 
 
 def bot_refusal(error: bot.BotError) -> Result:
-    code = "invalid" if error.code in ("bad_name", "bad_job", "bad_heartbeat") else error.code
+    code = "invalid" if error.code in ("bad_name", "bad_job") else error.code
     return _refused(code, BOT_REFUSALS[error.code])
 
 
@@ -366,24 +359,6 @@ def _set_bot_job(
         return _refused("not_found", NO_BOT_FOUND)
     try:
         changed = bot.set_job(connection, account_id, found[0], given.job)
-    except bot.BotError as error:
-        return bot_refusal(error)
-    if changed is None:
-        return _refused("not_found", NO_BOT_FOUND)
-    return {"ok": True, "bot": bot_item(changed)}
-
-
-def _set_heartbeat(
-    connection: psycopg.Connection,
-    account_id: uuid.UUID,
-    context: Context,
-    given: _SetHeartbeat,
-) -> Result:
-    found = _named_bot(connection, account_id, given.bot)
-    if found is None:
-        return _refused("not_found", NO_BOT_FOUND)
-    try:
-        changed = bot.set_heartbeat(connection, account_id, found[0], given.every_minutes)
     except bot.BotError as error:
         return bot_refusal(error)
     if changed is None:
@@ -1194,7 +1169,7 @@ OPERATIONS: dict[str, Operation] = {
         ),
         Operation(
             "list_bots",
-            "List the person's bots with their names, jobs, and heartbeats.",
+            "List the person's bots with their names and jobs.",
             _NoInput,
             _list_bots,
             True,
@@ -1221,15 +1196,6 @@ OPERATIONS: dict[str, Operation] = {
             "Change the job of a bot, named by its name. The job is in plain words.",
             _SetBotJob,
             _set_bot_job,
-            True,
-            True,
-        ),
-        Operation(
-            "set_heartbeat",
-            "Set how often a bot, named by its name, wakes by itself, in minutes: 30, 60, 180, "
-            "360, 720, or 1440. Give null to turn the heartbeat off.",
-            _SetHeartbeat,
-            _set_heartbeat,
             True,
             True,
         ),

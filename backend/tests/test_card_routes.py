@@ -64,7 +64,7 @@ class Who:
         self.account_id = _account(self.email)
         with connect() as connection:
             bot = default_bot(connection, self.account_id)
-            self.thread_id: uuid.UUID = bot[6]
+            self.thread_id: uuid.UUID = bot[4]
 
     def card(self, thread_id: uuid.UUID | None = None) -> uuid.UUID:
         with connect() as connection:

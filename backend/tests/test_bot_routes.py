@@ -10,7 +10,7 @@ from app.session import apply as apply_session
 from app.sign_in_proof import VerifiedSignIn
 from fastapi.testclient import TestClient
 
-SHAPE = {"id", "name", "job", "heartbeat_every_minutes", "current_thread_id", "working"}
+SHAPE = {"id", "name", "job", "current_thread_id", "working"}
 
 
 def _remove(email: str) -> None:
@@ -67,7 +67,6 @@ def test_bots_route_lists_folio_first(client, email):
     assert set(listed[0]) == SHAPE
     assert listed[0]["name"] == "Folio"
     assert listed[0]["job"] == ""
-    assert listed[0]["heartbeat_every_minutes"] is None
     assert listed[0]["working"] is False
     assert listed[0]["current_thread_id"] is not None
     client.post("/bots", json={"name": "Scout", "job": "Find things"})
@@ -79,12 +78,12 @@ def test_bots_route_repairs_a_missing_current_thread_and_commits_it(client, emai
     account = _account_id(email)
     with connect() as connection:
         folio = bot.default_bot(connection, account)
-        connection.execute("DELETE FROM thread WHERE id = %s", (folio[6],))
+        connection.execute("DELETE FROM thread WHERE id = %s", (folio[4],))
     listed = client.get("/bots").json()
     assert listed[0]["current_thread_id"] is not None
-    assert listed[0]["current_thread_id"] != str(folio[6])
+    assert listed[0]["current_thread_id"] != str(folio[4])
     with connect() as connection:
-        assert str(bot.default_bot(connection, account)[6]) == listed[0]["current_thread_id"]
+        assert str(bot.default_bot(connection, account)[4]) == listed[0]["current_thread_id"]
 
 
 def test_a_normal_poll_reads_the_bots_without_a_row_lock(client, email, monkeypatch):
@@ -153,29 +152,18 @@ def test_create_bot_route_stops_at_the_limit(client):
     assert len(client.get("/bots").json()) == bot.MAX_BOTS
 
 
-def test_patch_bot_route_renames_sets_the_job_and_the_heartbeat(client):
+def test_patch_bot_route_renames_and_sets_the_job(client):
     made = client.post("/bots", json={"name": "Scout", "job": ""}).json()
     patched = client.patch(
         f"/bots/{made['id']}",
-        json={"name": "Ranger", "job": "Watch prices", "heartbeat_every_minutes": 60},
+        json={"name": "Ranger", "job": "Watch prices"},
     )
     assert patched.status_code == 200
     body = patched.json()
     assert set(body) == SHAPE
-    assert (body["name"], body["job"], body["heartbeat_every_minutes"]) == (
-        "Ranger",
-        "Watch prices",
-        60,
-    )
+    assert (body["name"], body["job"]) == ("Ranger", "Watch prices")
     only_job = client.patch(f"/bots/{made['id']}", json={"job": "Other"}).json()
-    assert (only_job["name"], only_job["job"], only_job["heartbeat_every_minutes"]) == (
-        "Ranger",
-        "Other",
-        60,
-    )
-    off = client.patch(f"/bots/{made['id']}", json={"heartbeat_every_minutes": None})
-    assert off.status_code == 200
-    assert off.json()["heartbeat_every_minutes"] is None
+    assert (only_job["name"], only_job["job"]) == ("Ranger", "Other")
 
 
 def test_patch_bot_route_refusals_change_nothing(client):
@@ -193,20 +181,17 @@ def test_patch_bot_route_refusals_change_nothing(client):
     assert (after["name"], after["job"]) == ("Scout", "keep")
 
 
-def test_heartbeat_value_outside_the_choices_is_refused(client):
+def test_the_heartbeat_field_is_no_longer_taken(client):
     made = client.post("/bots", json={"name": "Scout", "job": ""}).json()
     url = f"/bots/{made['id']}"
-    for bad in (45, 0, -30, 1441, "60", True, 60.5):
-        refused = client.patch(url, json={"heartbeat_every_minutes": bad})
-        assert refused.status_code == 400, bad
-        assert "minutes" in refused.json()["error"]
-    for good in (30, 60, 180, 360, 720, 1440):
-        assert client.patch(url, json={"heartbeat_every_minutes": good}).status_code == 200
-    # The job given with a bad heartbeat is not applied.
-    assert client.patch(url, json={"job": "lost", "heartbeat_every_minutes": 45}).status_code == 400
+    for value in (60, None):
+        refused = client.patch(url, json={"heartbeat_every_minutes": value})
+        assert refused.status_code == 400
+    # The job given with it is not applied.
+    assert client.patch(url, json={"job": "lost", "heartbeat_every_minutes": 60}).status_code == 400
     after = [item for item in client.get("/bots").json() if item["id"] == made["id"]][0]
     assert after["job"] == ""
-    assert after["heartbeat_every_minutes"] == 1440
+    assert "heartbeat_every_minutes" not in after
 
 
 def test_delete_bot_route(client, email):
@@ -258,16 +243,13 @@ def test_another_accounts_bot_is_404(monkeypatch, client, email):
         for response in (
             client.patch(url, json={"name": "Taken"}),
             client.patch(url, json={"job": "x"}),
-            client.patch(url, json={"heartbeat_every_minutes": 30}),
             client.delete(url),
         ):
             assert response.status_code == 404
             assert response.json() == {"error": "Bot not found."}
         assert [item["name"] for item in client.get("/bots").json()] == ["Folio"]
         still = [item for item in other.get("/bots").json() if item["id"] == theirs["id"]]
-        assert [(item["name"], item["job"], item["heartbeat_every_minutes"]) for item in still] == [
-            ("Secret", "private", None)
-        ]
+        assert [(item["name"], item["job"]) for item in still] == [("Secret", "private")]
         assert mine["id"] != theirs["id"]
     finally:
         _remove(other_email)

@@ -254,7 +254,7 @@ def test_schedules_and_working_show_only_the_callers_rows(
         ]
         assert threads.status_code == 200
         with connect() as connection:
-            own_folio = str(default_bot(connection, account_id)[6])
+            own_folio = str(default_bot(connection, account_id)[4])
         # Only Folio's own current thread is listed, and idle. A foreign thread would add a row.
         marks = {item["id"]: item["working"] for item in threads.json()}
         assert marks == {own_folio: False}

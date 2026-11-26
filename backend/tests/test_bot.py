@@ -33,7 +33,7 @@ def test_create_bot_makes_its_current_thread(account_id):
         current = bot.current_thread(connection, account_id, created[0])
         assert current is not None
         assert current[2] == "Scout"
-        assert created[6] == current[0]
+        assert created[4] == current[0]
         assert created[3] == "Find things"
         assert bot.bot_for_thread(connection, account_id, current[0]) == created
 
@@ -84,20 +84,9 @@ def test_new_accounts_get_folio(account_id):
         assert bot.current_thread(connection, account_id, folio[0]) is not None
 
 
-def test_heartbeat_and_rename_and_job(account_id):
+def test_rename_and_job(account_id):
     with connect() as connection:
         folio = bot.default_bot(connection, account_id)
-        on = bot.set_heartbeat(connection, account_id, folio[0], 60)
-        assert on is not None
-        assert on[4] == 60
-        assert on[5] is not None
-        off = bot.set_heartbeat(connection, account_id, folio[0], None)
-        assert off is not None
-        assert off[4] is None
-        assert off[5] is None
-        with pytest.raises(bot.BotError) as raised:
-            bot.set_heartbeat(connection, account_id, folio[0], 7)
-        assert raised.value.code == "bad_heartbeat"
         renamed = bot.rename_bot(connection, account_id, folio[0], "Prime")
         assert renamed is not None
         assert renamed[2] == "Prime"
@@ -109,27 +98,27 @@ def test_heartbeat_and_rename_and_job(account_id):
 def test_a_deleted_current_thread_is_made_again(account_id):
     with connect() as connection:
         folio = bot.default_bot(connection, account_id)
-        assert folio[6] is not None
-        assert delete_thread(connection, account_id, folio[6])
-        assert bot.get_bot(connection, account_id, folio[0])[6] is None
+        assert folio[4] is not None
+        assert delete_thread(connection, account_id, folio[4])
+        assert bot.get_bot(connection, account_id, folio[0])[4] is None
 
         fresh = bot.current_thread(connection, account_id, folio[0])
 
         assert fresh is not None
-        assert fresh[0] != folio[6]
-        assert bot.get_bot(connection, account_id, folio[0])[6] == fresh[0]
+        assert fresh[0] != folio[4]
+        assert bot.get_bot(connection, account_id, folio[0])[4] == fresh[0]
 
 
 def test_two_repairs_make_only_one_thread(account_id):
     with connect() as connection:
         folio = bot.default_bot(connection, account_id)
-        delete_thread(connection, account_id, folio[6])
+        delete_thread(connection, account_id, folio[4])
 
         first = bot.current_thread(connection, account_id, folio[0])
         second = bot.default_bot(connection, account_id)
 
         assert first is not None
-        assert second[6] == first[0]
+        assert second[4] == first[0]
         assert _count(connection, "thread", account_id) == 1
 
 
@@ -208,14 +197,14 @@ def test_deleting_a_bot_removes_its_threads_notes_abilities_and_schedules(accoun
         folio = bot.default_bot(connection, account_id)
         scout = bot.create_bot(connection, account_id, "Scout")
         older = thread.create_thread(connection, account_id, "older", scout[0])
-        scout_threads = {scout[6], older[0]}
-        insert_message(connection, account_id, scout[6], "person", "chat", "hello")
+        scout_threads = {scout[4], older[0]}
+        insert_message(connection, account_id, scout[4], "person", "chat", "hello")
         insert_message(connection, account_id, older[0], "person", "chat", "older hello")
         folio_thread = bot.current_thread(connection, account_id, folio[0])
         assert folio_thread is not None
         insert_message(connection, account_id, folio_thread[0], "person", "chat", "kept")
         mine = schedule.create_schedule(
-            connection, account_id, scout[6], "scout task", "daily", None, scout[0]
+            connection, account_id, scout[4], "scout task", "daily", None, scout[0]
         )
         kept = schedule.create_schedule(
             connection, account_id, folio_thread[0], "folio task", "daily", None, folio[0]
@@ -269,29 +258,29 @@ def test_deleting_a_bot_keeps_its_reports_with_the_tag_cleared(account_id):
             made = run_table.create_run(
                 connection,
                 account_id,
-                scout[6],
+                scout[4],
                 None,
                 "research",
                 "q",
                 None,
                 scout[0],
-                bot_id=bot_for_thread(connection, account_id, scout[6])[0],
+                bot_id=bot_for_thread(connection, account_id, scout[4])[0],
             )
             assert made is not None
             kept_run = run_table.create_run(
                 connection,
                 account_id,
-                folio[6],
+                folio[4],
                 None,
                 "research",
                 "q",
                 None,
                 folio[0],
-                bot_id=bot_for_thread(connection, account_id, folio[6])[0],
+                bot_id=bot_for_thread(connection, account_id, folio[4])[0],
             )
             assert kept_run is not None
             filed = report.create_report(
-                connection, account_id, made[0], scout[6], "r", "q", "body", "", [], scout[0]
+                connection, account_id, made[0], scout[4], "r", "q", "body", "", [], scout[0]
             )
             assert filed is not None
             spent = record_usage(
@@ -315,7 +304,7 @@ def test_deleting_a_bot_keeps_its_reports_with_the_tag_cleared(account_id):
                 connection,
                 "SELECT id, bot_id, thread_id FROM run WHERE account_id = %s",
                 account_id,
-            ) == {(made[0], None, None), (kept_run[0], folio[0], folio[6])}
+            ) == {(made[0], None, None), (kept_run[0], folio[0], folio[4])}
             connection.execute("DELETE FROM report WHERE account_id = %s", (account_id,))
     finally:
         with connect() as connection:
@@ -331,13 +320,13 @@ def test_deleting_a_bot_cancels_its_working_run(account_id):
         tagged = run_table.create_run(
             connection,
             account_id,
-            scout[6],
+            scout[4],
             None,
             "research",
             "q",
             None,
             scout[0],
-            bot_id=bot_for_thread(connection, account_id, scout[6])[0],
+            bot_id=bot_for_thread(connection, account_id, scout[4])[0],
         )
         assert tagged is not None
         run_table.start_attempt(connection, tagged[0])
@@ -372,13 +361,13 @@ def test_deleting_a_bot_cancels_its_working_run(account_id):
         mine = run_table.create_run(
             connection,
             account_id,
-            folio[6],
+            folio[4],
             None,
             "research",
             "q",
             None,
             folio[0],
-            bot_id=bot_for_thread(connection, account_id, folio[6])[0],
+            bot_id=bot_for_thread(connection, account_id, folio[4])[0],
         )
         assert mine is not None
         run_table.start_attempt(connection, mine[0])
@@ -402,19 +391,19 @@ def test_deleting_a_bot_cancels_its_working_schedule_run(account_id):
     with connect() as connection:
         scout = bot.create_bot(connection, account_id, "Scout")
         planned = schedule.create_schedule(
-            connection, account_id, scout[6], "task", "daily", None, scout[0]
+            connection, account_id, scout[4], "task", "daily", None, scout[0]
         )
         assert planned is not None
         fired = run_table.create_run(
             connection,
             account_id,
-            scout[6],
+            scout[4],
             planned[0],
             "schedule",
             "task",
             None,
             scout[0],
-            bot_id=bot_for_thread(connection, account_id, scout[6])[0],
+            bot_id=bot_for_thread(connection, account_id, scout[4])[0],
         )
         assert fired is not None
         run_table.start_attempt(connection, fired[0])

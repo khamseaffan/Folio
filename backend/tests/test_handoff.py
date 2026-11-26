@@ -823,7 +823,7 @@ def test_a_current_thread_repair_and_a_send_at_once_do_not_deadlock(
         "UPDATE bot SET current_thread_id = NULL WHERE id = %s AND account_id = %s",
         (ann[0], account_id),
     )
-    ann_lost = (*ann[:6], None, ann[7])
+    ann_lost = (*ann[:4], None, ann[5])
     paused = threading.Event()
     real_create = bot_module.thread.create_thread
     first = [True]

@@ -42,7 +42,7 @@ def _world() -> World:
     account_id = ensure_account(f"local:{email}", email)
     with connect() as connection:
         bot = default_bot(connection, account_id)
-        current = bot[6]
+        current = bot[4]
         first = create_thread(connection, account_id, "My Travel to tokyo", bot[0])[0]
         second = create_thread(connection, account_id, "New thread", bot[0])[0]
         kept_message = insert_message(connection, account_id, current, "person", "chat", BODY)
