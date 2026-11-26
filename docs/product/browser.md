@@ -1,17 +1,22 @@
 # Browser
 
-## Built
+The agent reads web pages in two ways.
 
-Chrome runs in the research service (`folio-research`), whose image is the API image plus Chrome. Each page opens in a new empty context, so no cookie or sign-in carries from one page to the next. A research run opens public pages only, reads them, and never sends data. A page read needs no confirmation. Detail is in `docs/product/research.md`.
+## Research: a real browser
 
-The scheduled-run worker has no browser. It fetches a page with a plain request through the proxy that refuses private and metadata addresses. Detail is in `docs/product/schedules.md`.
+A research run uses Chrome. Chrome runs in the research service, which is the API plus a browser. Each page opens in a fresh, empty browser context, so no cookie or sign-in carries from one page to the next.
 
-The person watches a research run in the work card above the message box, and sees the searches and pages it read. A run has no time limit beyond the 30 minutes in `docs/product/research.md`. Page text goes to the model, and those calls count toward the token cap in `docs/product/models.md`.
+The run opens public pages only. It reads them and never sends anything. Reading a page needs no confirmation. [research.md](research.md) has the details.
 
-## Not built
+The person watches the run in the work card above the message box. It shows the searches and the pages read. Page text goes to the model, and those calls count toward the usage cap in [models.md](models.md).
 
-- A browser task that drives a site for the person.
-- Cookies kept between tasks, encrypted with Cloud KMS.
-- Signing the browser into a site, and more than one browser task per account at a time.
-- A send on a website. The rule that governs it is in `docs/product/confirmations.md`.
-- A list of sites the browser may not open, or a list that skips a confirmation. Neither list is planned.
+## Scheduled tasks: a plain request
+
+A scheduled run has no browser. It fetches a page with a plain request through a proxy that refuses private and internal addresses. [schedules.md](schedules.md) has the details.
+
+## Not available
+
+- A browser task that works on a site for the person.
+- Staying signed in to a site between tasks.
+- Sending anything on a website. The rule for that is in [confirmations.md](confirmations.md).
+- A list of sites the browser may not open, or a list that skips a confirmation. Neither is planned.

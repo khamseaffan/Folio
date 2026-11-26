@@ -21,7 +21,7 @@ Read the plan before you apply it. CI only checks formatting and syntax (`terraf
 | `OPENAI_API_KEY` | Key for OpenAI models. Without a key for any provider a tier uses, the API gives a fixed placeholder reply. |
 | `ANTHROPIC_API_KEY` | Key for Anthropic models |
 | `GROK_AI_API_KEY` | Key for xAI models |
-| `FOLIO_MODEL_STRONG`, `FOLIO_MODEL_STANDARD`, `FOLIO_MODEL_LIGHT` | The model each tier uses, as `provider:model_id`. The defaults are in [docs/product/models.md](../docs/product/models.md). |
+| `FOLIO_MODEL_STRONG`, `FOLIO_MODEL_STANDARD`, `FOLIO_MODEL_LIGHT` | The model each tier uses, as `provider:model_id`. See Models below. An empty value means the default. |
 | `TAVILY_API_KEY` | Web search for research |
 | `ASSEMBLYAI_API_KEY` | Voice input |
 | `DATABASE_URL` | The database. Locally it defaults to `postgresql://folio:folio@localhost:5432/folio`. |
@@ -84,7 +84,7 @@ To set it up:
 
 ## Models
 
-Each tier (strong, standard, light) uses one model from the catalog in `backend/app/catalog.py`. The defaults are OpenAI models. Three Terraform variables set the choice for the API, the worker and the research service together, each as `provider:model_id`:
+Each tier (strong, standard, light) uses one model from the catalog in `backend/app/catalog.py`. The defaults are three OpenAI models: `openai:gpt-6.1-sol` (strong), `openai:gpt-6.1-terra` (standard) and `openai:gpt-6-luna` (light). Three Terraform variables set the choice for the API, the worker and the research service together, each as `provider:model_id`:
 
 ```hcl
 model_strong   = "anthropic:claude-sonnet-5-5"

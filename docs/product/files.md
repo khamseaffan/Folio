@@ -1,17 +1,33 @@
 # Files
 
-A person can upload a PDF, plain text, Markdown, CSV, XLSX, JPEG, PNG, WebP, or HEIC file. One upload is at most 50 MB.
+Folio keeps the files a person gives it and the files the assistant makes for them.
 
-Plain text is read as text, a spreadsheet as cells, a PDF as a document, and an image as the image. The model receives the opened file. A file that fits in the call is sent whole. A file that does not fit is read in successive parts in that same run. Folio keeps no embedding index.
+## Uploading
 
-The assistant writes a task file when the person's task needs that file as its result. That file is Markdown, PDF, or another type the task needs. A reply that stays in the thread writes no task file. Knowledge files are specified in `docs/product/profile.md`.
+A person can upload a PDF, plain text, Markdown, CSV, XLSX, JPEG, PNG, WebP or HEIC file. One upload is at most 50 MB.
 
-A person can also import one file from Google Drive on the Files page. The copy is listed there as "Imported from Drive". See `docs/product/drive.md`.
+There are three ways to add a file:
 
-A person can also attach a file in the chat with the paperclip beside the message box. It is stored like any other upload, so it is counted, listed on the Files page, and available to every thread. The message names the file by its id, and the page shows the message without the id.
+- The upload button on the Files page.
+- The paperclip beside the message box. The file is stored like any other upload, listed on the Files page and available to every bot. The chat shows the message without the file's id.
+- An import from Google Drive. The copy is listed as "Imported from Drive". [drive.md](drive.md) has the details.
 
-The person can download one uploaded file, one task file, or one report. The person deletes one file with a button on the Files screen, or tells the agent to delete it, and both do the same thing. The button asks first and says the file's size and that a copy still in Google Drive stays there. Deleting a file leaves the messages that mentioned it and what a bot wrote from it. A knowledge file is not one of these files and is not deleted from Files.
+An unfinished upload is discarded after 24 hours.
 
-An upload is a file after its bytes are stored and its ownership row commits. Its path is `accounts/{account_id}/files/{file id}/...`. An unfinished upload is discarded after 24 hours.
+## How the model reads a file
 
-Each account has a byte count of uploads and task files, including an upload whose row has not committed yet. The person can see this count. Knowledge files and Drive copies are outside that count. A file is not stored when the count plus that file would exceed 5 GB. Deleting a file lowers the count. Discarding an unfinished upload lowers the count.
+The model gets the opened file. Plain text is read as text, a spreadsheet as cells, a PDF as a document and an image as an image. A file that fits in the call is sent whole. A larger file is read in parts during the same run. Folio keeps no search index of files.
+
+## Files the assistant writes
+
+The assistant writes a file when the person's task needs a file as its result, such as a Markdown or PDF document. A reply that stays in the chat writes no file. Knowledge files are a separate thing, described in [profile.md](profile.md).
+
+## Downloading and deleting
+
+The person can download an uploaded file, a file the assistant wrote, or a report.
+
+The person deletes a file with the button on the Files page, or by telling the agent. Both do the same thing. The button asks first and tells the person the file's size and that a copy in Google Drive stays there. Deleting a file keeps the messages that mentioned it and anything a bot wrote from it. A knowledge file is not deleted from the Files page.
+
+## Storage limit
+
+Each account can store up to 5 GB of uploads and assistant files. The person can see how much is used. Knowledge files and Drive copies do not count. A file that would push the total over 5 GB is not stored. Deleting a file, or discarding an unfinished upload, lowers the total.

@@ -1,21 +1,31 @@
 # Access
 
-An account requires an email address. The address is stored in lowercase. One email holds one account.
+Folio is invite only. Only people on the allowlist can sign in.
 
-An account can be created for `khamseaffan@gmail.com`, or for an address at `sakana.ai`. Any other email is refused at sign-in with the line "This email is not an allowed account."
+## Who can sign in
 
-`khamseaffan@gmail.com` is the first account.
+An account needs an email address. The address is stored in lowercase, and one email holds one account.
 
-The site opens on one public page. The person signs in from that page, and sign-in opens the app.
+Folio accepts `khamseaffan@gmail.com` and any address at `sakana.ai`. Any other address is refused with "This email is not an allowed account." The first account is `khamseaffan@gmail.com`.
 
-The person signs in through Firebase Authentication with Google or a magic link. Firebase holds that sign-in. The Google account's email must be on the allowlist. The magic link works once and expires after 6 hours. That sign-in verifies the email. The account stores no password.
+## How people sign in
 
-The person sets a display name when the account is created. The name is required and is 1 to 40 characters. The agent uses that name. Settings can change it.
+The site opens on one public page. The person signs in there with a Google account or a magic link sent by email. Firebase Authentication handles both. A magic link works once and expires after 6 hours. Folio stores no password.
 
-A session ends after 24 hours in which the person sends nothing and the assistant does nothing. An account may have two sessions. A third sign-in locks the account row and ends the oldest session in that same save. The person can see the sessions and end one. Ending a session is logging out.
+When the account is created, the person chooses a display name of 1 to 40 characters. The agent uses that name. Settings can change it.
 
-Ending a session does not stop a running reply. The reply continues on the server. Another browser, or a refresh, shows the stream still running or the finished reply.
+## Sessions
 
-Deleting the account is immediate and cannot be restored. It removes the Firebase sign-in. Detail is in `docs/product/failure.md`.
+A session ends after 24 hours in which the person sends nothing and the assistant does nothing. An account may have two sessions. A third sign-in ends the oldest session. The person can see their sessions and end one, and ending a session is logging out.
 
-Accounts are personal. The token cap and the stop belong to the email, in its `email_limit` row, and stay with that email after the account is deleted. The owner changes that row in the database. No screen or route raises a cap or stops an email. No account can read another account's threads, files, or knowledge.
+Ending a session does not stop a reply that is being written. The reply finishes on the server. In another browser, or after a refresh, the person sees it still being written or already finished.
+
+## Deleting an account
+
+Deleting an account happens at once and cannot be undone. It also removes the Firebase sign-in. [failure.md](failure.md) has the details.
+
+## Limits belong to the email
+
+The usage cap and the stop switch belong to the email address, not to the account. They stay with the address even after the account is deleted. Only the owner changes them, in the database. No screen raises a cap or stops an email.
+
+No account can read another account's conversations, files or notes.
