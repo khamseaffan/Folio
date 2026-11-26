@@ -138,3 +138,40 @@ A deploy is a merge to `main`. The workflow runs the migration job and then depl
 3. **Locks.** A migration that changes a constraint on `message`, `run`, or `usage` takes brief table locks. That is fine at the current size.
 
 The state holds the generated database password. Keep the bucket private.
+
+## Removing the old conversations
+
+Folio no longer has older conversations, so the threads that are not a bot's current thread are deleted for good. This is a command, not a migration, because a deploy runs migrations by itself and a delete must not. Notes, reports, files, schedules, bots, usage rows and each bot's current conversation are not touched. Reports, runs and schedules that pointed at an old thread keep their rows and lose only that link.
+
+`python -m app.purge_older_threads` is a dry run: it prints counts per account and changes nothing. `--apply` deletes in one transaction, counts every other table before and after, and rolls back if any of them changed. It refuses to run when a bot has no current thread or a thread has no bot, and a second run deletes nothing. It prints no message text.
+
+Run it after the deploy that carries it, as a temporary job built like `folio-migrate` (same image, service account `folio-api`, `DATABASE_URL` secret, and private network). Make the job once:
+
+```bash
+PROJECT=khamsebot REGION=us-central1
+IMAGE=$(gcloud run jobs describe folio-migrate --region $REGION --project $PROJECT --format='value(spec.template.spec.template.spec.containers[0].image)')
+gcloud run jobs create folio-purge --region $REGION --project $PROJECT --image "$IMAGE" \
+  --service-account folio-api@$PROJECT.iam.gserviceaccount.com --max-retries 0 \
+  --command python --args=-m,app.purge_older_threads \
+  --set-secrets DATABASE_URL=database-url:latest \
+  --network folio --subnet folio-run --vpc-egress private-ranges-only
+```
+
+1. The dry run. Read its counts in the log and check them against what you expect.
+
+```bash
+gcloud run jobs execute folio-purge --region $REGION --project $PROJECT --wait
+gcloud logging read 'resource.type="cloud_run_job" AND resource.labels.job_name="folio-purge"' --project $PROJECT --limit 20 --freshness 1h --format='value(textPayload)'
+```
+
+2. The delete. `--args` replaces the job's arguments for this one execution only. This cannot be undone.
+
+```bash
+gcloud run jobs execute folio-purge --region $REGION --project $PROJECT --args=-m,app.purge_older_threads,--apply --wait
+```
+
+Read the log again: it ends with `older threads left after: 0`. Then delete the job:
+
+```bash
+gcloud run jobs delete folio-purge --region $REGION --project $PROJECT --quiet
+```
