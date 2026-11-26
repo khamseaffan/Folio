@@ -157,3 +157,40 @@ def test_another_accounts_file_is_not_found_on_every_route(account, monkeypatch,
         assert other.post(f"/files/{uuid.uuid4()}/complete").status_code == 404
     finally:
         _remove(other_id, other_email)
+
+
+def test_deleting_a_file_frees_its_bytes_and_a_second_delete_is_not_found(
+    account, monkeypatch, storage
+) -> None:
+    account_id, email = account
+    client = _signed_in(monkeypatch, email)
+    started, _done = _send(client, storage)
+    final = f"accounts/{account_id}/files/{started['id']}/notes.pdf"
+    assert storage.has(final)
+
+    gone = client.delete(f"/files/{started['id']}")
+
+    assert gone.status_code == 204 and gone.content == b""
+    assert not storage.has(final)
+    listed = client.get("/files").json()
+    assert listed["files"] == [] and listed["used_bytes"] == 0
+    assert client.delete(f"/files/{started['id']}").status_code == 404
+    assert client.get(f"/files/{started['id']}/download").status_code == 404
+
+
+def test_deleting_a_file_needs_a_session_and_hides_other_accounts_and_bad_ids(
+    account, monkeypatch, storage
+) -> None:
+    _, email = account
+    assert TestClient(public_app).delete(f"/files/{uuid.uuid4()}").status_code == 401
+    other_id, other_email = _new_account()
+    try:
+        client = _signed_in(monkeypatch, email)
+        started, _done = _send(client, storage)
+        other = _signed_in(monkeypatch, other_email)
+
+        assert other.delete(f"/files/{started['id']}").status_code == 404
+        assert other.delete("/files/not-an-id").status_code == 404
+        assert client.get("/files").json()["used_bytes"] == 3000
+    finally:
+        _remove(other_id, other_email)
