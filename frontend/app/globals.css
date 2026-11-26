@@ -1004,39 +1004,6 @@ a svg {
   min-height: 36px;
 }
 
-.older {
-  margin: 0.1rem 0 0.4rem 0.9rem;
-  padding-left: 0.4rem;
-  border-left: 1px solid var(--line);
-}
-
-.older-toggle {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-  min-height: 32px;
-  padding: 0 0.4rem;
-  border: 0;
-  background: none;
-  color: var(--ink-3);
-  font-size: var(--text-sm);
-}
-
-.older-toggle svg {
-  width: 14px;
-  height: 14px;
-  transform: rotate(-90deg);
-}
-
-.older-toggle[aria-expanded="true"] svg {
-  transform: none;
-}
-
-.older .thread-open {
-  min-height: 34px;
-  font-size: var(--text-ui);
-}
-
 /* ---------- Bot settings ---------- */
 
 .bot-settings {
@@ -1269,10 +1236,6 @@ a svg {
   white-space: nowrap;
 }
 
-.top .chip {
-  flex: none;
-}
-
 .top-settings {
   display: grid;
   place-items: center;
@@ -1407,22 +1370,6 @@ a svg {
   color: var(--ink);
   font-size: var(--text-ui);
   font-weight: 600;
-}
-
-.readonly-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.6rem;
-  flex: none;
-  width: min(44rem, calc(100% - 2.5rem));
-  margin: 0 auto 0.5rem;
-  color: var(--ink-3);
-  font-size: var(--text-ui);
-}
-
-.readonly-bar .quiet {
-  min-height: 36px;
 }
 
 .failure-row {
