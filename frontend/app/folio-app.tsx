@@ -17,7 +17,6 @@ import { useCallback, useEffect, useRef, useState, type FormEvent, type Keyboard
 import {
   createBot,
   deleteBot,
-  deleteThread,
   getBots,
   getReady,
   getSession,
@@ -106,8 +105,6 @@ function toolStatus(name: string): string {
   switch (name) {
     case "list_threads":
       return "Looking at your conversations";
-    case "delete_thread":
-      return "Deleting an older conversation";
     case "message_bot":
       return "Messaging another bot";
     case "list_bots":
@@ -264,13 +261,6 @@ function withListed(page: Thread, listed: Thread | undefined): Thread {
     latest_message_at: listed?.latest_message_at ?? page.latest_message_at,
     botId: page.botId,
   };
-}
-
-// A bot's older conversations: its threads other than any bot's current one.
-function olderOf(bot: Bot | null, bots: Bot[], threads: Thread[]): Thread[] {
-  if (bot === null) return [];
-  const current = new Set(bots.map((item) => item.currentThreadId));
-  return threads.filter((thread) => !current.has(thread.id) && thread.botId === bot.id);
 }
 
 // A handoff or heartbeat line sits apart from the chat bubbles. A handoff draws the two bots,
@@ -443,7 +433,7 @@ export function FolioApp() {
   const [threads, setThreads] = useState<Thread[]>([]);
   const [threadsLoaded, setThreadsLoaded] = useState(false);
   const [bots, setBots] = useState<Bot[]>([]);
-  // The selected bot. The open thread is its current conversation or one of its older ones.
+  // The selected bot. The open thread is its conversation.
   const [openBotId, setOpenBotId] = useState<string | null>(null);
   // The bot whose settings are open, if any.
   const [settingsBotId, setSettingsBotId] = useState<string | null>(null);
@@ -705,7 +695,7 @@ export function FolioApp() {
           // A turn of the person's own records its result itself, so it is left alone here.
           if (acting.current || id === null) return;
           if (now === undefined) {
-            // Deleted elsewhere, with its bot or as an older conversation. Show the bot's own
+            // Deleted elsewhere, with its bot. Show the bot's own
             // conversation, or the first bot's when the bot is gone.
             const generation = ++requestGeneration.current;
             knownOpen.current = null;
@@ -897,7 +887,7 @@ export function FolioApp() {
     setMessages(page.messages);
   }
 
-  // Shows a thread of a bot: its current conversation, or one of its older ones.
+  // Shows a bot's conversation.
   async function onOpenThread(id: string, botId: string) {
     if (pending || id === openId) return;
     if (acting.current) {
@@ -1017,20 +1007,6 @@ export function FolioApp() {
     setDraft("");
   }
 
-  async function onDeleteOlder(id: string): Promise<string | null> {
-    const result = await deleteThread(id);
-    if (result.kind !== "value") return refusal(result);
-    listEdits.current += 1;
-    setThreads((current) => current.filter((thread) => thread.id !== id));
-    if (id === openId) {
-      // Back to the bot's own conversation.
-      closeOpen();
-      const bot = bots.find((item) => item.id === openBotId);
-      if (bot !== undefined) void onOpenThread(bot.currentThreadId, bot.id);
-    }
-    return null;
-  }
-
   async function onCreateBot(name: string, job: string): Promise<string | null> {
     const result = await createBot(name, job);
     if (result.kind !== "value") return refusal(result);
@@ -1058,7 +1034,7 @@ export function FolioApp() {
     const remaining = bots.filter((bot) => bot.id !== botId);
     listEdits.current += 1;
     setBots(remaining);
-    // Its conversation and older conversations went with it.
+    // Its conversation went with it.
     setThreads((current) =>
       current.filter((thread) => thread.botId !== botId && thread.id !== gone?.currentThreadId),
     );
@@ -1078,8 +1054,6 @@ export function FolioApp() {
     const sentFiles = attach.ready;
     if (typed.trim() === "" && sentFiles.length === 0) return;
     if (openId === null || acting.current || pending || streaming || attach.busy) return;
-    // An older conversation is read-only. The server refuses a message to it as well.
-    if (!bots.some((bot) => bot.currentThreadId === openId)) return;
     // The message names each attached file, so the assistant knows which stored file is meant.
     const text =
       sentFiles.length === 0
@@ -1350,9 +1324,6 @@ export function FolioApp() {
   const openThread = visibleThreads.find((thread) => thread.id === openId) ?? null;
   const openBot = bots.find((bot) => bot.id === openBotId) ?? null;
   const settingsBot = bots.find((bot) => bot.id === settingsBotId) ?? null;
-  const olderThreads = olderOf(openBot, bots, visibleThreads);
-  // The open thread is an older conversation when it is no bot's current one.
-  const readOnly = openThread !== null && !bots.some((bot) => bot.currentThreadId === openThread.id);
   const speaker = openBot?.name ?? "Folio";
   const speakerTone = toneFor(openBot?.id ?? speaker);
   // A peer on a handoff line is known by name only, so look its colour up from the bots we have.
@@ -1599,20 +1570,13 @@ export function FolioApp() {
               <BotList
                 bots={bots}
                 openBotId={openBotId}
-                openThreadId={openId}
-                older={olderThreads}
                 disabled={pending}
                 onOpen={(id) => {
                   go("chat");
                   onOpenBot(id);
                 }}
-                onOpenOlder={(id) => {
-                  go("chat");
-                  if (openBotId !== null) void onOpenThread(id, openBotId);
-                }}
                 onSettings={setSettingsBotId}
                 onCreate={onCreateBot}
-                onDeleteOlder={onDeleteOlder}
               />
               <nav aria-label="Account">
                 {navItems.map((item) => (
@@ -1718,7 +1682,7 @@ export function FolioApp() {
                 openThread ? (
                   <section
                     className={messages.length === 0 ? "thread thread-empty" : "thread"}
-                    aria-label={readOnly || openBot === null ? openThread.name : openBot.name}
+                    aria-label={openBot === null ? openThread.name : openBot.name}
                   >
                     <header className="top">
                       {openBot !== null ? (
@@ -1726,13 +1690,12 @@ export function FolioApp() {
                       ) : null}
                       <div className="top-text">
                         <h1 className="thread-name">
-                          {readOnly || openBot === null ? openThread.name : openBot.name}
+                          {openBot === null ? openThread.name : openBot.name}
                         </h1>
-                        {openBot !== null && !readOnly && openBot.job.trim() !== "" ? (
+                        {openBot !== null && openBot.job.trim() !== "" ? (
                           <p className="top-job">{openBot.job}</p>
                         ) : null}
                       </div>
-                      {readOnly ? <span className="chip">Older conversation</span> : null}
                       {openBot !== null ? (
                         <button
                           type="button"
@@ -1746,7 +1709,7 @@ export function FolioApp() {
                     </header>
                     {messages.length === 0 ? (
                       <div className="welcome">
-                        {readOnly || openBot === null ? (
+                        {openBot === null ? (
                           <h2>This conversation is empty.</h2>
                         ) : (
                           <>
@@ -1796,7 +1759,7 @@ export function FolioApp() {
                           ) : message.kind === "failure" ? (
                             <div className="failure-row" key={message.id}>
                               <p className="failure-line">{message.body}</p>
-                              {streaming || readOnly ? null : (
+                              {streaming ? null : (
                                 <button
                                   type="button"
                                   className="quiet retry"
@@ -1863,39 +1826,21 @@ export function FolioApp() {
                           : []
                       }
                     />
-                    {readOnly ? (
-                      <div className="readonly-bar">
-                        <p id="readonly-reason">
-                          This is an older conversation. It can be read, not continued.
-                        </p>
-                        {openBot !== null ? (
-                          <button
-                            type="button"
-                            className="quiet"
-                            onClick={() => onOpenBot(openBot.id)}
-                            disabled={pending}
-                          >
-                            Back to {openBot.name}
-                          </button>
-                        ) : null}
-                      </div>
-                    ) : null}
                     <AttachmentChips items={attach.items} notice={attach.notice} onRemove={attach.remove} />
                     <form className="composer" onSubmit={(event) => void sendDraft(event)}>
-                      <AttachButton disabled={pending || streaming || readOnly} onFiles={attach.add} />
+                      <AttachButton disabled={pending || streaming} onFiles={attach.add} />
                       <textarea
                         rows={1}
                         value={draft}
-                        placeholder={readOnly ? "Read-only" : `Message ${speaker}`}
+                        placeholder={`Message ${speaker}`}
                         aria-label="Message"
-                        aria-describedby={readOnly ? "readonly-reason" : undefined}
                         autoComplete="off"
-                        disabled={pending || readOnly}
+                        disabled={pending}
                         onChange={(event) => setDraft(event.target.value)}
                         onKeyDown={onComposerKey}
                         ref={composerText}
                       />
-                      <VoiceButton disabled={pending || readOnly} onText={addTranscript} />
+                      <VoiceButton disabled={pending} onText={addTranscript} />
                       {streaming ? (
                         <button type="button" className="primary send" onClick={() => void onStop()}>
                           <StopIcon aria-hidden="true" />
@@ -1907,7 +1852,6 @@ export function FolioApp() {
                           className="primary send"
                           disabled={
                             pending ||
-                            readOnly ||
                             attach.busy ||
                             (draft.trim() === "" && attach.ready.length === 0)
                           }

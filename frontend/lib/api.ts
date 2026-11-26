@@ -23,7 +23,7 @@ export type Thread = {
   botId: string;
 };
 
-// A bot is one conversation: its current thread. Its other threads are older conversations.
+// A bot is one conversation: its current thread.
 export type Bot = {
   id: string;
   name: string;
@@ -265,14 +265,6 @@ export async function listThreads(): Promise<ApiResult<Thread[]>> {
   const result = await call("/threads", "GET");
   if ("kind" in result) return result;
   return threadCall(result, threadListFrom);
-}
-
-// Deletes an older conversation. A bot's current conversation is refused with a sentence.
-export async function deleteThread(id: string): Promise<ApiResult<true>> {
-  const result = await call(`/threads/${encodeURIComponent(id)}`, "DELETE");
-  if ("kind" in result) return result;
-  if (result.status === 204) return { kind: "value", value: true };
-  return threadCall(result, () => true);
 }
 
 export async function getThread(id: string): Promise<ApiResult<ThreadWithMessages>> {
