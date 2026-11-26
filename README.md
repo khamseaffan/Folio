@@ -24,20 +24,29 @@ Only an allowlisted email can sign in. Deleting an account removes its files, no
 
 ```mermaid
 flowchart LR
-  person[Person] --> web["Website<br/>Next.js on Vercel"]
-  web -->|"/api/*"| api["API<br/>FastAPI on Cloud Run"]
-  api --> sql[("PostgreSQL")]
-  api --> bucket[("Cloud Storage")]
+  web["Website on Vercel"] --> api["API on Cloud Run"]
+  web --> auth["Firebase Authentication"]
+  api --> db[("Cloud SQL")]
+  api --> files[("Cloud Storage")]
+  api --> kms["Cloud KMS"]
+  api --> drive["Google Drive"]
   api --> runs["Queue: folio-runs"]
   api --> researchq["Queue: folio-research"]
-  runs --> worker["Worker<br/>schedules and handoffs"]
-  researchq --> research["Research service<br/>with Chrome"]
+  clock["Cloud Scheduler"] --> worker["Worker"]
+  runs --> worker
+  researchq --> research["Research service"]
+  worker --> runs
+  worker --> researchq
+  worker --> db
+  research --> db
   api --> model["Model providers"]
   worker --> model
   research --> model
+  worker --> search["Web search: Tavily"]
+  research --> search
 ```
 
-The website forwards `/api/*` to the API. A short chat is answered on the request. Schedules and handoffs go on `folio-runs`, and the worker runs them. Research goes on `folio-research`, and its own service runs it. The database is reachable only from the services. [docs/architecture.md](docs/architecture.md) has the full picture.
+The website forwards `/api/*` to the API. A short chat is answered on the request. Schedules and handoffs go on `folio-runs`, and the worker runs them. Research goes on `folio-research`, and its own service runs it. Firebase is sign-in. Cloud KMS encrypts the Drive token. The clock wakes the worker, and search is Tavily. The database is reachable only from the services. [docs/architecture.md](docs/architecture.md) has the full picture.
 
 ## Run it locally
 
