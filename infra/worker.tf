@@ -68,7 +68,7 @@ resource "google_cloud_tasks_queue" "runs" {
 }
 
 # What code needs to put a handoff or schedule run on the runs queue. The API does it for a
-# handoff sent during a chat turn, the worker for schedules and heartbeats.
+# handoff sent during a chat turn, the worker for schedules.
 locals {
   run_queue_env = {
     RUN_QUEUE       = google_cloud_tasks_queue.runs.id
