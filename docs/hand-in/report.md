@@ -25,7 +25,7 @@ Here is a typical day. In the morning you ask Folio for a report on a topic. It 
 
 Folio is invite only. A short list of allowed email addresses is checked when you sign in, and anyone else is refused. Each account is private. Deleting an account removes its files, notes, conversations and schedules at once, and this cannot be undone.
 
-Each person also has a usage limit. Model providers bill by the token, the unit of text a model reads or writes, so the limit is counted in tokens. It stops one person from running up a large bill.
+Each person also has a cap on model usage, counted in tokens, the unit models bill by. It stops one person from running up a large bill.
 
 ### Assumptions
 
@@ -54,7 +54,7 @@ Each part of the design is sized for these assumptions. The weakest part is deep
 ### What was creative here and why
 
 - **Bots shown as a team.** Each bot has a face, a name and a status such as "Working". I chose this because "ask my researcher" is easier to understand than "start a new chat with a different prompt".
-- **Every limit is visible.** A personal assistant that calls a paid model and browses the web can spend money by accident. I put each limit in the code or the infrastructure files as a plain number, so a reader can see it and change it.
+- **Limits are plain numbers.** An assistant that calls a paid model and browses the web can spend money by accident, so each limit (tokens, files, pages, minutes) is a constant in the code or the infrastructure files that anyone can find and change.
 
 ### Where the assumptions come from
 
@@ -84,7 +84,22 @@ Cloud Run runs a program only when there is work, and a service with no work has
 
 ### How a request moves
 
-A short chat is answered by the API directly, so replies feel immediate. Anything slow goes on the queue: research, scheduled tasks and handoffs. A report can take many minutes and a web request cannot wait that long. If a job fails, the queue tries again a few times. After that the job is marked as failed and the conversation shows one line saying so. Uploaded files travel from your browser straight to storage, so the API does not carry large files. A diagram is in the appendix.
+A short chat is answered by the API directly, so replies feel immediate. Anything slow goes on the queue: research, scheduled tasks and handoffs. A report can take many minutes and a web request cannot wait that long. If a job fails, the queue tries again a few times. After that the job is marked as failed and the conversation shows one line saying so. Uploaded files travel from your browser straight to storage, so the API does not carry large files. The diagram below shows the pieces.
+
+```mermaid
+flowchart LR
+  web["Website on Vercel"] --> api["API on Cloud Run"]
+  web --> auth["Sign-in: Firebase"]
+  api --> db[("Database")]
+  api --> files[("File storage")]
+  api --> queue["Queue: Cloud Tasks"]
+  clock["Clock: Cloud Scheduler"] --> worker["Worker"]
+  queue --> worker
+  queue --> research["Research service with a browser"]
+  worker --> db
+  research --> db
+  worker --> model["Model provider"]
+```
 
 ### Why these choices fit the assumed size
 
@@ -100,7 +115,7 @@ A short chat is answered by the API directly, so replies feel immediate. Anythin
 
 ### What was creative here and why
 
-- **Limits are enforced in code. The model cannot override them.** The model decides what to say and which tool to call. Ordinary code decides what is allowed: which account, which web addresses, how many pages and how much work. A rule that only the model is asked to follow is not a real limit.
+- **Limits are enforced in code. The model cannot override them.** The model decides what to say and which tool to call. Ordinary code decides what is allowed: which account, which web addresses, how many pages and how much work.
 - **A separate service for the browser.** Research opens addresses found on the internet, so it runs apart from the service that runs schedules. If something goes wrong in the browser, it cannot reach the rest.
 - **Direct uploads.** A request to Cloud Run is limited to 32 MiB, and I allow files of 50 MB. The API hands the browser a short-lived address and the file goes straight to storage.
 
@@ -124,7 +139,7 @@ Bots that can message each other can also loop and spend your whole budget. So c
 
 You tell a bot when to work, in plain words: "every weekday at 8, summarize my reading list". There is no form. The assistant creates, changes and removes the schedule. When the time comes, the bot does the task and leaves one message in its conversation.
 
-A clock wakes the worker once a minute. The worker asks the database which schedules are due and puts each task on the queue. The database is the only place that knows what is due, so a lost queue message cannot end a schedule for good. The model works out each next time from your own words, your time zone and the current time, and then code stores it. "Every other Friday" and "the first working day of the month" are questions of meaning, and code for every phrase would never end. A scheduled task cannot create more schedules, so it cannot multiply itself.
+A clock wakes the worker once a minute. The worker asks the database which schedules are due and puts each task on the queue. The database is the only place that knows what is due, so a lost queue message cannot end a schedule for good. The model works out each next time from your own words, your time zone and the current time, and then code stores it. A phrase such as "every other Friday" is easy for a model to read and hard to cover with code. A scheduled task cannot create more schedules, so it cannot multiply itself.
 
 ### Feature 4: the model is picked for each job
 
@@ -141,7 +156,6 @@ Deep research needs different models for different jobs. Reading many pages call
 - **Each page becomes a digest.** A digest is a short summary of a page, written by a cheap model call that has no tools. It keeps the main research loop light, and a hostile page cannot give orders to a model that has tools.
 - **If you stop a reply, the provider does not report its cost, so Folio estimates it and still counts it toward your limit.** Without this, someone could stop every reply and never reach the limit.
 - **If the provider gives no token count, Folio records "unknown", not zero.** A zero would look like a fact.
-- **A schedule's time is worked out by the model, fired by code.** For example, "the first working day of the month" is understood by the model and then stored as one exact time.
 
 ## 4. What I left out, and what I would do
 
@@ -167,7 +181,7 @@ Each item below was left out on purpose. I say why, and at what size or event I 
 
 ### What was creative here and why
 
-- **Every omission has a trigger.** For example, scanned documents wait for "scans are a regular upload", not for "later". This keeps the product small on purpose and shows what I considered.
+- **Every omission has a trigger.** For example, scanned documents wait for "scans are a regular upload", not for "later".
 
 ## 5. Quality assurance and testing strategy
 
@@ -181,7 +195,7 @@ Every change goes through a pull request on GitHub, and the main branch is prote
 - **Images:** the container images for the API and the research service must build.
 - **Browser:** tests that drive a real browser for the research service.
 
-A merge to the main branch deploys by itself. The pipeline builds the image, migrates the database, updates the services, and then checks that the live site answers. Vercel builds the website. The pipeline signs in to Google through GitHub's identity for this repository, so no key is stored anywhere. I apply infrastructure changes myself after reading the plan, so the pipeline never holds administrator power.
+A merge to the main branch deploys by itself. The pipeline builds the image, migrates the database, updates the services, and then checks that the live site answers, including that it can reach the database. Vercel builds the website. The pipeline signs in to Google as this repository, using GitHub's built-in identity (workload identity federation), so no key is stored anywhere. I apply infrastructure changes myself after reading the plan, so the pipeline never holds administrator power.
 
 ### How features are tested
 
@@ -195,7 +209,6 @@ Real outside services are not used in the automatic tests. I check the model, vo
 
 ### What was creative here and why
 
-- **The fake encryption service is strict.** It refuses to open a secret for the wrong account, so the account binding in Section 7 is tested and not just assumed.
 - **The fake model can report a missing token count.** This lets me test the "unknown, not zero" rule from Section 3 without paying a provider.
 - **A release that cannot reach the database fails.** The last deploy step calls the site's readiness address, which checks the database, so a bad release is caught before people use it.
 
@@ -257,8 +270,7 @@ Each email has a usage limit, and I can stop an account by hand. Uploads have a 
 ### What was creative here and why
 
 - **Code checks before the model acts.** Before any tool runs, code checks the account, the web address, the budget and the shape of the request, as described in Section 2.
-- **The proxy removes a gap between checking and connecting.** If the browser looked up the name a second time, a malicious page could answer differently. Connecting to the address that was checked closes that gap.
-- **Bound encryption.** Binding a Drive token to the account means a copied database row is useless to anyone else.
+- **The proxy looks up each address once and connects to exactly that address.** A malicious page cannot answer a second lookup with an internal address.
 
 ## Appendix
 
@@ -278,23 +290,6 @@ This appendix shows the arithmetic behind the table in Section 1. The assumption
 - **About 10,000 people.** About 830 reports in the busiest hour, roughly 110 browsers at 8 minutes or 55 at 4 minutes, so research needs a dedicated pool. The 8:00 schedules would start about an hour late. Chat is 30,000 messages a day, about one a second over 8 hours and about 3 a second in the busiest hour, which three API instances handle easily. The database would need a read copy and a standby, and a second region would reduce the risk of one place failing. I would add a per-person spend alert, and letting strangers sign up would need abuse controls that I have not designed.
 
 **What I am least sure about.** The report time, because the sample is two runs. The connection limit, which I have not checked on the instance. The activity assumptions, which are reasoned and not measured. And the model and search provider limits, which I expect to matter before I reach my own.
-
-### Architecture
-
-```mermaid
-flowchart LR
-  web["Website on Vercel"] --> api["API on Cloud Run"]
-  web --> auth["Sign-in: Firebase"]
-  api --> db[("Database")]
-  api --> files[("File storage")]
-  api --> queue["Queue: Cloud Tasks"]
-  clock["Clock: Cloud Scheduler"] --> worker["Worker"]
-  queue --> worker
-  queue --> research["Research service with a browser"]
-  worker --> db
-  research --> db
-  worker --> model["Model provider"]
-```
 
 ### Where to find things in the repository
 
