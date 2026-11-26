@@ -16,7 +16,7 @@ I use three states and no others.
 
 Facts used in this report:
 
-- 1,351 backend tests pass and 17 are skipped, out of 1,368. The 17 need Chrome, which the CI browser job provides. I ran the suite with `uv run pytest -q` on 2026-11-25.
+- 1,344 backend tests pass and 17 are skipped, out of 1,361. The 17 need Chrome, which the CI browser job provides. I ran the suite with `uv run pytest -q` on 2026-11-26.
 - The frontend has lint, a type check, a build and 31 unit tests (`npm test`), which cover how the chat messages are read and how the research plan card is validated. The type check, the lint and the 31 tests pass. It has no tests of the screens and no end to end tests. This is a known gap.
 
 ## 1. Service overview
