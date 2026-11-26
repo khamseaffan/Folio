@@ -28,7 +28,7 @@ The agent is built for this project: its own chat loop, tools, memory, and limit
 | --- | --- |
 | Accounts, chat, memory, schedules | Live |
 | Deep research and reports, with the work card | Live |
-| Bots: the team list, one conversation each, settings, older conversations | Live |
+| Bots: the team list, one conversation each, settings | Live |
 | Handoff between bots | Live |
 | The Team design and the graphite dark palette | Live |
 | Files: upload, download, and the model reading an upload | Live |

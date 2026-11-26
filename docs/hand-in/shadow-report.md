@@ -16,7 +16,6 @@ Folio is a private assistant for one person.
 - An account has a bot named Folio and can have up to 20 bots. The last bot cannot be deleted.
 - A reply appears as it is written, and you can stop it.
 - A message has no length limit.
-- A bot's older conversations stay readable. A message to one is refused.
 
 **Bots that work together**
 
@@ -148,7 +147,7 @@ The assignment asks for two features of my own. Folio has three.
 **3. A team of bots**
 
 - Handoff and the heartbeat, as in the service overview.
-- A run that no person started (a schedule, a handoff, a heartbeat) never stops to ask a question. A handoff run and a heartbeat run cannot delete or share notes, abilities, or threads.
+- A run that no person started (a schedule, a handoff, a heartbeat) never stops to ask a question. A handoff run and a heartbeat run cannot delete or share notes or abilities.
 
 **Beyond the assignment**
 

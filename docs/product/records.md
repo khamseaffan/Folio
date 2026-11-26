@@ -18,7 +18,7 @@ Deleting an account removes its threads, reports, file rows, integrations, sched
 
 A stored file's path is `accounts/{account_id}/.../{row id}/...`. The knowledge text is the row. A report keeps its text in the row, and the file at its path is the download. A PDF or DOCX of a report is built from the row when it is asked for and is not stored.
 
-Deleting a thread removes its messages and its summary. Schedules, knowledge files, and other files stay. A schedule, a thread, a run, a report, a usage row, an ability, and a knowledge file carry the id of the bot that owns them. Deleting a bot removes its threads, schedules, own notes, and own abilities. Its reports, runs, and usage rows stay with the tag cleared. A note or ability with no bot is shared. Detail is in `docs/product/bots.md`.
+A bot's thread goes with the bot, and with it its messages and its summary. Knowledge files and other files stay. A schedule, a thread, a run, a report, a usage row, an ability, and a knowledge file carry the id of the bot that owns them. Deleting a bot removes its threads, schedules, own notes, and own abilities. Its reports, runs, and usage rows stay with the tag cleared. A note or ability with no bot is shared. Detail is in `docs/product/bots.md`.
 
 A plan card is its own table, `plan_card`, with one row for each card message. The message has the kind `plan_card` and holds the plan as plain text, and the row holds the card, its status (`open` or `answered`), and the answer. Deleting the message or the account deletes the row.
 

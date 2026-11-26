@@ -85,7 +85,7 @@ flowchart LR
 ## Bots
 
 - The `bot` table holds the account's bots. A thread, schedule, run, report, usage row, note, and ability carries `bot_id`, and a row with no bot in the notes and abilities is shared. A foreign key on `(bot_id, account_id)` keeps a bot's rows in its account.
-- A bot is one continuous conversation. `bot.current_thread_id` points at it. Other threads of the bot are older conversations.
+- A bot is one continuous conversation. `bot.current_thread_id` points at it, and it is the bot's only thread. `GET /threads` lists those threads, one per bot.
 - A handoff is two message rows, one in each conversation, and a `handoff` run for the receiving bot put on the existing run queue. The worker runs it as it runs a schedule. A send holds the account row and then both bot rows, so the per-bot and account-wide counts (at most 8 open, 60 an hour) are exact.
 - The heartbeat is on the existing every-minute tick. The tick fires due schedules, frees stuck runs, requeues unqueued runs, and then wakes due bots one at a time until 40 seconds after the tick started. A wake is a light-tier call. An act is a `heartbeat` run on the queue.
 - A run's kind decides its tools. A `handoff` or `heartbeat` run is not offered the operations that delete or share, and writes only its bot's own notes and abilities (`LIMIT_AUTONOMOUS_RUNS` in `operations.py`). A schedule run has every operation a run has.

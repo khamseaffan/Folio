@@ -236,7 +236,7 @@
       },
       {
         id: "thread", name: "thread", x: 250, y: 276, pk: "id", group: "Conversation",
-        blurb: "One conversation of a bot. The bot's current thread is its one continuous conversation, and its other threads are older conversations. Deleting a thread removes its messages and summary and leaves the schedules.",
+        blurb: "One conversation of a bot. The bot's current thread is its one continuous conversation. Deleting a thread removes its messages and summary and leaves the schedules.",
         indexes: "Unique on id and account_id. Index on account_id and created_at. Index on bot_id.",
         attrs: [
           attr("id", "uuid", "yes", "PK"),

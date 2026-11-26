@@ -55,7 +55,7 @@
 ## Bots
 
 - The `bot` table holds a bot. A thread, schedule, run, report, usage row, note, and ability carries a `bot_id`. A note or ability with no bot is shared. A bot's deletion removes its threads, schedules, own notes, and own abilities, and clears the tag on reports, runs, and usage.
-- A bot is one continuous conversation through `bot.current_thread_id`. The person does not make threads. Every other thread of a bot is an older conversation: readable, deletable, and not continued.
+- A bot is one continuous conversation through `bot.current_thread_id`. The person does not make threads, and the app has no thread list: the sidebar lists bots, and choosing a bot opens its one conversation. A conversation goes only with its bot.
 - A handoff is a message line in each bot's conversation and a queued `handoff` run for the receiver on the existing queue. The limits are in code and are listed in `docs/product/bots.md`.
 - The heartbeat runs on the existing once-a-minute tick, after the schedules and the recovery of stuck runs, within a 40 second budget counted from the start of the tick. The check uses the light tier, and an acting run uses the standard tier.
 - A bot's chat history includes the result of every run in its conversation (schedule, handoff, heartbeat, research) and the heartbeat lines, as the bot's own words, so it knows what it already did on its own. Failure and question lines stay out. The person message being answered or retried is always the last block, so a result written after it is shown just before it and no prompt ends with an assistant block (on Anthropic that would be a prefill).
@@ -65,7 +65,7 @@
 
 ### Stored shapes
 
-A bot's other threads stay as older conversations, readable and deletable, because they hold real history. They are not writable. `schedule.thread_id` is an optional column that a thread's deletion clears, because a schedule fires into the bot's current thread. `run.bot_id`, `report.bot_id` and `usage.bot_id` are nullable, because deleting a bot clears the tag and keeps those rows.
+Every thread belongs to a bot, and each bot has exactly one. `schedule.thread_id` is an optional column that a thread's deletion clears, because a schedule fires into the bot's current thread. `run.bot_id`, `report.bot_id` and `usage.bot_id` are nullable, because deleting a bot clears the tag and keeps those rows.
 
 ### Deploying
 
@@ -73,11 +73,11 @@ The order, and the short windows during a rolling deploy, are in `infra/README.m
 
 ### Open question
 
-A scheduled run has operations that cannot be undone: `delete_knowledge`, `delete_profile`, `delete_ability`, `delete_thread`, `share_note`, `make_note_private`, `share_ability`, `make_ability_private`, `message_bot`, and `start_research`. `delete_file` and `delete_schedule` are chat-only, so no run has them. The only rule that a run's task is not the person's approval is in the prompt. The confirmed send on a website is not built, so no run has code that stops a destructive operation for the person's approval.
+A scheduled run has operations that cannot be undone: `delete_knowledge`, `delete_profile`, `delete_ability`, `share_note`, `make_note_private`, `share_ability`, `make_ability_private`, `message_bot`, and `start_research`. `delete_file` and `delete_schedule` are chat-only, so no run has them. The only rule that a run's task is not the person's approval is in the prompt. The confirmed send on a website is not built, so no run has code that stops a destructive operation for the person's approval.
 
 Whether to withhold the destructive operations from runs is for the person to decide. Today the rule is narrow and covers the two kinds of run no person starts:
 
-- A `handoff` run and a `heartbeat` run are not offered, and are refused as unknown, `delete_profile`, `delete_knowledge`, `delete_ability`, `delete_thread`, `share_note`, `make_note_private`, `share_ability`, and `make_ability_private`.
+- A `handoff` run and a `heartbeat` run are not offered, and are refused as unknown, `delete_profile`, `delete_knowledge`, `delete_ability`, `share_note`, `make_note_private`, `share_ability`, and `make_ability_private`.
 - In those runs `write_knowledge`, `append_knowledge`, `edit_knowledge`, and `write_ability` change only the bot's own notes and abilities. A shared write, or a change to a shared note or ability, is refused. Shared notes can still be read.
 - A scheduled run keeps every operation: the person set its task in the chat.
 - The prompts say it too: the handoff rule says never to copy the bot's own notes into a message to another bot unless the person asked, a received message is shown between begin and end markers on one JSON line in the run and in later turns, and a heartbeat task says it came from an automatic check over text that can include web pages and other bots' messages.

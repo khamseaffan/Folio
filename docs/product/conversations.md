@@ -1,6 +1,6 @@
 # Conversations
 
-An account has bots, and a bot is one continuous conversation: its current thread, named after the bot. Every other thread of a bot is an older conversation. An older conversation can be read and deleted, not continued: a message to it is refused. A bot's current conversation cannot be deleted on its own; it goes when the bot is deleted. The person deletes an older conversation with a control in the sidebar, or tells the agent to do it. Both run the same operation.
+An account has bots, and a bot is one continuous conversation: its current thread, named after the bot. The app has no list of threads and no older conversations. A bot's conversation cannot be deleted on its own; it goes when the bot is deleted.
 
 A message block is one Enter from the person, or one reply from the assistant. Several Enters before a reply are several person blocks. A message has no length limit.
 
@@ -10,7 +10,7 @@ Blocks that do not fit stay stored. They are folded into the summary before the 
 
 The person cannot see or edit the summary. A short chat and a long chat look the same. The summary is ready before a call leaves an older message out.
 
-Deleting an older conversation removes its message blocks, its summary, and its name. The bot's schedules stay. Knowledge files and other files stay.
+Deleting a bot removes its conversation: its message blocks, its summary, and its name. Knowledge files and other files stay.
 
 A reply is streamed as tokens arrive. The person can stop a turn while it is streaming. The provider call stops. The partial reply is kept. Ending a session does not stop that call. The stop reaches only a reply that is streaming on a request. A queued run, which is research, a scheduled run, a handoff run, or a heartbeat run, has no stop control.
 
