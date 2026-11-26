@@ -33,6 +33,11 @@ locals {
     FIREBASE_USE_ADC     = "1"
     GOOGLE_CLOUD_PROJECT = var.project_id
     FILES_BUCKET         = google_storage_bucket.files.name
+    # The model of each tier. An empty value means the default, so a service that gets no
+    # choice starts as it did before.
+    FOLIO_MODEL_STRONG   = var.model_strong
+    FOLIO_MODEL_STANDARD = var.model_standard
+    FOLIO_MODEL_LIGHT    = var.model_light
   }
   secret_env = {
     DATABASE_URL      = google_secret_manager_secret.database_url.secret_id

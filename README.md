@@ -40,7 +40,8 @@ The agent is built for this project: its own chat loop, tools, memory, and limit
 | The Reports screen with the Download menu, outline, and Delete | Built and tested. Not yet tried live. |
 | The Light, Dark, and System switch in Settings | Built and tested. Not yet tried live. |
 | Delete buttons for reports and files | Built and tested. Not yet tried live. |
-| Google Drive import and saving a report to Drive | Built and tested with fakes, not verified live. Drive cannot be connected until `DRIVE_CLIENT_ID`, `DRIVE_APP_ID` and `DRIVE_PICKER_API_KEY` are set in production, see [infra/README.md](infra/README.md). |
+| Connecting Google Drive, importing a file, and the assistant reading it | Live |
+| Saving a report to Drive | Built and tested with fakes. Not yet tried live. |
 | Web access for scheduled tasks | Built and tested. Not yet tried live. |
 | Anthropic and Grok models | In the catalog. Not yet run against the real APIs. |
 | Confirmed website sends, choosing the model, alerts, a stop control and live steps for handoff and heartbeat runs, agent search of Drive | Not built |
