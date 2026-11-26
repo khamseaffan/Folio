@@ -28,7 +28,6 @@ export type Bot = {
   id: string;
   name: string;
   job: string;
-  heartbeatEveryMinutes: number | null;
   currentThreadId: string;
   // True while a run of this bot is queued or working.
   working: boolean;
@@ -278,17 +277,14 @@ function botFrom(body: unknown): Bot | null {
   const id = textField(body, "id");
   const name = textField(body, "name");
   const job = textField(body, "job");
-  const every = body.heartbeat_every_minutes;
   const currentThreadId = textField(body, "current_thread_id");
   if (id === null || id === "" || name === null || job === null) return null;
-  if (every !== null && (typeof every !== "number" || !Number.isInteger(every))) return null;
   if (currentThreadId === null || currentThreadId === "") return null;
   if (typeof body.working !== "boolean") return null;
   return {
     id,
     name,
     job,
-    heartbeatEveryMinutes: every,
     currentThreadId,
     working: body.working,
   };
@@ -308,7 +304,6 @@ function botListFrom(body: unknown): Bot[] | null {
 export type BotPatch = {
   name?: string;
   job?: string;
-  heartbeatEveryMinutes?: number | null;
 };
 
 export async function getBots(): Promise<ApiResult<Bot[]>> {
@@ -324,12 +319,9 @@ export async function createBot(name: string, job: string): Promise<ApiResult<Bo
 }
 
 export async function updateBot(id: string, patch: BotPatch): Promise<ApiResult<Bot>> {
-  const body: Record<string, string | number | null> = {};
+  const body: Record<string, string> = {};
   if (patch.name !== undefined) body.name = patch.name;
   if (patch.job !== undefined) body.job = patch.job;
-  if (patch.heartbeatEveryMinutes !== undefined) {
-    body.heartbeat_every_minutes = patch.heartbeatEveryMinutes;
-  }
   const result = await call(`/bots/${encodeURIComponent(id)}`, "PATCH", JSON.stringify(body));
   if ("kind" in result) return result;
   return classify(result, botFrom);

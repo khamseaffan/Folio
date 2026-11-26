@@ -1347,7 +1347,7 @@ a svg {
   }
 }
 
-/* A handoff or heartbeat line: plain text in the thread, not a chat bubble. */
+/* A handoff line: plain text in the thread, not a chat bubble. */
 .event-line {
   align-self: stretch;
   max-width: 100%;

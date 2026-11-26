@@ -36,6 +36,13 @@ test("an unknown kind with extra fields still parses", () => {
   assert.equal(parsed?.card, undefined);
 });
 
+test("an old heartbeat message parses as a plain line of text", () => {
+  const parsed = messageFrom({ ...line, kind: "heartbeat", body: "Checked the notes." });
+  assert.equal(parsed?.kind, "heartbeat");
+  assert.equal(parsed?.body, "Checked the notes.");
+  assert.equal(parsed?.card, undefined);
+});
+
 test("a plan card message with a good card carries the card", () => {
   const parsed = messageFrom({ ...line, card: { payload: good, state: "open", values: null } });
   assert.equal(parsed?.card?.state, "open");

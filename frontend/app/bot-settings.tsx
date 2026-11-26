@@ -5,17 +5,6 @@ import type { Bot, BotPatch } from "../lib/api";
 import { BOT_JOB_LIMIT, BOT_NAME_LIMIT } from "./bot-list";
 import { ConfirmDialog } from "./confirm-dialog";
 
-// The heartbeat choices the API takes, in minutes. Null is off.
-const HEARTBEATS: { label: string; value: number | null }[] = [
-  { label: "Off", value: null },
-  { label: "Every 30 minutes", value: 30 },
-  { label: "Hourly", value: 60 },
-  { label: "Every 3 hours", value: 180 },
-  { label: "Every 6 hours", value: 360 },
-  { label: "Every 12 hours", value: 720 },
-  { label: "Daily", value: 1440 },
-];
-
 const LAST_BOT = "The last bot cannot be deleted. Create another bot first.";
 
 type Props = {
@@ -32,7 +21,6 @@ export function BotSettings({ bot, isLast, onClose, onSave, onDelete }: Props) {
   const id = useId();
   const [name, setName] = useState(bot.name);
   const [job, setJob] = useState(bot.job);
-  const [every, setEvery] = useState<number | null>(bot.heartbeatEveryMinutes);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -64,7 +52,6 @@ export function BotSettings({ bot, isLast, onClose, onSave, onDelete }: Props) {
   const patch: BotPatch = {};
   if (name.trim() !== bot.name) patch.name = name.trim();
   if (job !== bot.job) patch.job = job;
-  if (every !== bot.heartbeatEveryMinutes) patch.heartbeatEveryMinutes = every;
   const changed = Object.keys(patch).length > 0;
 
   async function save(event: FormEvent<HTMLFormElement>) {
@@ -166,27 +153,6 @@ export function BotSettings({ bot, isLast, onClose, onSave, onDelete }: Props) {
           />
           <p id={`${id}-job-note`} className="settings-note">
             At most 2,000 characters. {job.length.toLocaleString("en-US")} used.
-          </p>
-          <label htmlFor={`${id}-heartbeat`}>Heartbeat</label>
-          <select
-            id={`${id}-heartbeat`}
-            aria-describedby={`${id}-heartbeat-note`}
-            value={every === null ? "off" : String(every)}
-            onChange={(event) =>
-              setEvery(event.target.value === "off" ? null : Number(event.target.value))
-            }
-          >
-            {HEARTBEATS.map((choice) => (
-              <option
-                key={choice.label}
-                value={choice.value === null ? "off" : String(choice.value)}
-              >
-                {choice.label}
-              </option>
-            ))}
-          </select>
-          <p id={`${id}-heartbeat-note`} className="settings-note">
-            How often the bot wakes on its own to check whether there is work to do.
           </p>
           {error ? (
             <p role="alert" className="rename-error">
