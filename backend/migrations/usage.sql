@@ -16,7 +16,7 @@ CREATE TABLE IF NOT EXISTS usage (
     estimated boolean NOT NULL DEFAULT false,
     CONSTRAINT usage_email_lowercase CHECK (email = lower(email)),
     CONSTRAINT usage_operation_allowed CHECK (
-        operation IN ('chat', 'research', 'schedule', 'transcription', 'browser', 'heartbeat')
+        operation IN ('chat', 'research', 'schedule', 'transcription', 'browser')
     ),
     CONSTRAINT usage_message_account_fkey FOREIGN KEY (message_id, account_id)
         REFERENCES message (id, account_id) ON DELETE SET NULL (message_id)
@@ -51,3 +51,26 @@ END
 $$;
 
 CREATE INDEX IF NOT EXISTS usage_bot_id ON usage (bot_id) WHERE bot_id IS NOT NULL;
+
+-- A table made before the heartbeat was removed still allows its operation. Safe to run again: it
+-- does nothing once the check no longer names it. It refuses, and changes nothing, while any usage
+-- row still has that operation.
+DO $$
+BEGIN
+    IF EXISTS (
+        SELECT 1
+        FROM pg_constraint
+        WHERE conrelid = 'usage'::regclass
+          AND conname = 'usage_operation_allowed'
+          AND pg_get_constraintdef(oid) LIKE '%''heartbeat''%'
+    ) THEN
+        IF EXISTS (SELECT 1 FROM usage WHERE operation = 'heartbeat') THEN
+            RAISE EXCEPTION 'usage rows still have the operation heartbeat; remove them by hand first';
+        END IF;
+        ALTER TABLE usage DROP CONSTRAINT usage_operation_allowed;
+        ALTER TABLE usage ADD CONSTRAINT usage_operation_allowed CHECK (
+            operation IN ('chat', 'research', 'schedule', 'transcription', 'browser')
+        );
+    END IF;
+END
+$$;

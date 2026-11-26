@@ -2964,7 +2964,7 @@ def test_the_thread_route_answers_the_true_kinds_of_inline_lines(
             for role, kind, body, peer in (
                 ("person", "handoff_in", "From Ann.", "Ann"),
                 ("assistant", "handoff_out", "To Ann.", "Ann"),
-                ("assistant", "heartbeat", "Woke to check the inbox.", None),
+                ("assistant", "result", "Checked the inbox.", None),
                 ("person", "chat", "hello", None),
             ):
                 connection.execute(
@@ -2984,7 +2984,7 @@ def test_the_thread_route_answers_the_true_kinds_of_inline_lines(
             [
                 ("person", "handoff_in", "From Ann.", "Ann"),
                 ("assistant", "handoff_out", "To Ann.", "Ann"),
-                ("assistant", "heartbeat", "Woke to check the inbox.", None),
+                ("assistant", "result", "Checked the inbox.", None),
                 ("person", "chat", "hello", None),
             ]
         )

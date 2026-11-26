@@ -202,7 +202,7 @@ def test_a_scheduled_or_handoff_run_never_gets_a_card_or_a_confirmed_plan(who):
         context = Context(
             who.thread_id, Turn(opened=set()), bot_id=default_bot(connection, who.account_id)[0]
         )
-        for kind in ("schedule", "handoff", "heartbeat"):
+        for kind in ("schedule", "handoff"):
             shown = call(
                 connection,
                 who.account_id,

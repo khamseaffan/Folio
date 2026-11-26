@@ -545,14 +545,14 @@ def _run_kind_check(connection) -> str:
     return row[0]
 
 
-def test_handoff_and_heartbeat_runs_are_stored_and_old_kinds_still_work(connection, account):
+def test_handoff_runs_are_stored_and_old_kinds_still_work(connection, account):
     from app.run import apply
 
     account_id, _ = account
     apply(connection, force=True)
     apply(connection, force=True)
     thread_id, _ = _setup(connection, account_id)
-    kinds = ("research", "schedule", "browser", "web", "handoff", "heartbeat")
+    kinds = ("research", "schedule", "browser", "web", "handoff")
     made = [
         create_run(
             connection,
@@ -566,13 +566,14 @@ def test_handoff_and_heartbeat_runs_are_stored_and_old_kinds_still_work(connecti
         for kind in kinds
     ]
     assert [row[4] for row in made] == list(kinds)
-    with pytest.raises(psycopg.errors.CheckViolation):
-        create_run(
-            connection,
-            account_id,
-            thread_id,
-            None,
-            "bogus",
-            "t",
-            bot_id=bot_for_thread(connection, account_id, thread_id)[0],
-        )
+    for removed in ("bogus", "heartbeat"):
+        with pytest.raises(psycopg.errors.CheckViolation):
+            create_run(
+                connection,
+                account_id,
+                thread_id,
+                None,
+                removed,
+                "t",
+                bot_id=bot_for_thread(connection, account_id, thread_id)[0],
+            )

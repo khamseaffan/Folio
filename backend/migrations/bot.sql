@@ -4,8 +4,6 @@ CREATE TABLE IF NOT EXISTS bot (
     account_id uuid NOT NULL REFERENCES account (id) ON DELETE CASCADE,
     name text NOT NULL,
     job text NOT NULL DEFAULT '',
-    heartbeat_every_minutes integer,
-    heartbeat_next_at timestamptz,
     current_thread_id uuid REFERENCES thread (id) ON DELETE SET NULL,
     created_at timestamptz NOT NULL DEFAULT now(),
     UNIQUE (id, account_id)
@@ -32,7 +30,28 @@ $$;
 
 CREATE INDEX IF NOT EXISTS thread_bot_id ON thread (bot_id);
 
--- The tick finds the bots whose heartbeat is due.
-CREATE INDEX IF NOT EXISTS bot_heartbeat_next_at
-    ON bot (heartbeat_next_at)
-    WHERE heartbeat_every_minutes IS NOT NULL;
+-- A table made before the heartbeat was removed has its two columns. Safe to run again: it does
+-- nothing once they are gone. It refuses, and changes nothing, while any bot still has a value
+-- in one of them, so no setting is lost without being seen.
+DO $$
+BEGIN
+    IF EXISTS (
+        SELECT 1
+        FROM information_schema.columns
+        WHERE table_schema = current_schema()
+          AND table_name = 'bot'
+          AND column_name IN ('heartbeat_every_minutes', 'heartbeat_next_at')
+    ) THEN
+        IF EXISTS (
+            SELECT 1 FROM bot
+            WHERE heartbeat_every_minutes IS NOT NULL OR heartbeat_next_at IS NOT NULL
+        ) THEN
+            RAISE EXCEPTION
+                'bot rows still hold a heartbeat setting; clear them by hand before this migration';
+        END IF;
+        DROP INDEX IF EXISTS bot_heartbeat_next_at;
+        ALTER TABLE bot DROP COLUMN IF EXISTS heartbeat_every_minutes;
+        ALTER TABLE bot DROP COLUMN IF EXISTS heartbeat_next_at;
+    END IF;
+END
+$$;

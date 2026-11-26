@@ -15,8 +15,7 @@ CREATE TABLE IF NOT EXISTS message (
     CONSTRAINT message_role_allowed CHECK (role IN ('person', 'assistant')),
     CONSTRAINT message_kind_allowed CHECK (
         kind IN (
-            'chat', 'question', 'result', 'failure', 'handoff_in', 'handoff_out', 'heartbeat',
-            'plan_card'
+            'chat', 'question', 'result', 'failure', 'handoff_in', 'handoff_out', 'plan_card'
         )
     )
 );
@@ -40,6 +39,31 @@ BEGIN
             kind IN (
                 'chat', 'question', 'result', 'failure', 'handoff_in', 'handoff_out', 'heartbeat',
                 'plan_card'
+            )
+        );
+    END IF;
+END
+$$;
+
+-- A table made before the heartbeat was removed still allows its kind. Safe to run again: it does
+-- nothing once the check no longer names it. It refuses, and changes nothing, while any message
+-- still has that kind.
+DO $$
+BEGIN
+    IF EXISTS (
+        SELECT 1
+        FROM pg_constraint
+        WHERE conrelid = 'message'::regclass
+          AND conname = 'message_kind_allowed'
+          AND pg_get_constraintdef(oid) LIKE '%''heartbeat''%'
+    ) THEN
+        IF EXISTS (SELECT 1 FROM message WHERE kind = 'heartbeat') THEN
+            RAISE EXCEPTION 'message rows still have the kind heartbeat; remove them by hand first';
+        END IF;
+        ALTER TABLE message DROP CONSTRAINT message_kind_allowed;
+        ALTER TABLE message ADD CONSTRAINT message_kind_allowed CHECK (
+            kind IN (
+                'chat', 'question', 'result', 'failure', 'handoff_in', 'handoff_out', 'plan_card'
             )
         );
     END IF;

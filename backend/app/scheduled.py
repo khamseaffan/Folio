@@ -205,9 +205,8 @@ def _failed_line(kind: str) -> str:
 def _put_on_queue(run_id: uuid.UUID, kind: str = "schedule") -> bool:
     # A run that is not queued stays `queued`, and a later tick puts it there again.
     try:
-        # A handoff runs like a schedule, on the same queue. So does a leftover run of the
-        # removed heartbeat kind.
-        if kind in ("schedule", "handoff", "heartbeat"):
+        # A handoff runs like a schedule, on the same queue.
+        if kind in ("schedule", "handoff"):
             enqueue(run_id)
         else:
             enqueue(run_id, kind)

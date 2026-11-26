@@ -1,7 +1,4 @@
-"""Runs no person started (a handoff) cannot delete, share, or write shared.
-
-A leftover run of the removed heartbeat kind stays limited the same way, so it is run here too.
-"""
+"""Runs no person started (a handoff) cannot delete, share, or write shared."""
 
 import uuid
 from collections.abc import Iterator
@@ -112,7 +109,7 @@ def _abilities(connection, account_id):
 # Offered tools
 
 
-@pytest.mark.parametrize("kind", ["handoff", "heartbeat"])
+@pytest.mark.parametrize("kind", ["handoff"])
 def test_the_denied_operations_are_not_offered_to_an_autonomous_run(kind):
     offered = {spec.name for spec in operations.agent_tools(in_run=True, run_kind=kind)}
     schedule = {spec.name for spec in operations.agent_tools(in_run=True, run_kind="schedule")}
@@ -145,17 +142,6 @@ def test_a_handoff_run_is_offered_no_denied_operation(connection, account, enque
     assert "write_knowledge" in model.offered[0]
 
 
-def test_a_leftover_heartbeat_run_is_offered_no_denied_operation(connection, account, enqueued):
-    account_id, _ = account
-    folio = default_bot(connection, account_id)
-    run = _run(connection, account_id, folio, "heartbeat")
-    model = _Tools(reply="done")
-
-    assert execute(run[0], model) == "ready"
-
-    assert model.offered and model.offered[0].isdisjoint(DENIED)
-
-
 def test_a_schedule_run_is_still_offered_every_denied_operation(connection, account, enqueued):
     account_id, _ = account
     folio = default_bot(connection, account_id)
@@ -170,7 +156,7 @@ def test_a_schedule_run_is_still_offered_every_denied_operation(connection, acco
 # Called by name anyway
 
 
-@pytest.mark.parametrize("kind", ["handoff", "heartbeat"])
+@pytest.mark.parametrize("kind", ["handoff"])
 @pytest.mark.parametrize("name", DENIED)
 def test_a_denied_operation_called_by_name_is_refused_as_unknown(connection, account, kind, name):
     account_id, _ = account
@@ -220,7 +206,7 @@ def test_a_schedule_run_and_a_chat_turn_may_still_delete_and_share(connection, a
 def test_one_flag_gives_autonomous_runs_the_schedule_operations_again(monkeypatch):
     monkeypatch.setattr(operations, "LIMIT_AUTONOMOUS_RUNS", False)
 
-    for kind in ("handoff", "heartbeat"):
+    for kind in ("handoff",):
         offered = {spec.name for spec in operations.agent_tools(in_run=True, run_kind=kind)}
         schedule = {spec.name for spec in operations.agent_tools(in_run=True, run_kind="schedule")}
         assert offered == schedule
@@ -229,7 +215,7 @@ def test_one_flag_gives_autonomous_runs_the_schedule_operations_again(monkeypatc
 # Own notes only
 
 
-@pytest.mark.parametrize("kind", ["handoff", "heartbeat"])
+@pytest.mark.parametrize("kind", ["handoff"])
 def test_an_autonomous_run_cannot_write_or_change_a_shared_note(connection, account, kind):
     account_id, _ = account
     folio = default_bot(connection, account_id)
@@ -259,7 +245,7 @@ def test_an_autonomous_run_cannot_write_or_change_a_shared_note(connection, acco
     assert _notes(connection, account_id) == before
 
 
-@pytest.mark.parametrize("kind", ["handoff", "heartbeat"])
+@pytest.mark.parametrize("kind", ["handoff"])
 def test_an_autonomous_run_cannot_write_or_change_a_shared_ability(connection, account, kind):
     account_id, _ = account
     folio = default_bot(connection, account_id)
@@ -282,7 +268,7 @@ def test_an_autonomous_run_cannot_write_or_change_a_shared_ability(connection, a
     assert _abilities(connection, account_id) == before
 
 
-@pytest.mark.parametrize("kind", ["handoff", "heartbeat"])
+@pytest.mark.parametrize("kind", ["handoff"])
 def test_an_autonomous_run_writes_its_own_notes_and_abilities(connection, account, kind):
     account_id, _ = account
     folio = default_bot(connection, account_id)
